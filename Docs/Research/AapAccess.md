@@ -1360,6 +1360,19 @@ I9 判準：
 
 **M2 結果（2026-12-01 00:45）：** 下載 `USBip-0.9.8.1-x64.exe` 到備份資料夾旁的 `downloads\`，SHA-256 與 GitHub digest 相符，Authenticode 有效（與 8.10 相同的簽章者，Microsoft timestamp）。經專案擁有者同意，以 UAC 靜默安裝（`/VERYSILENT /NORESTART`，log 在備份資料夾）：結束碼 0，`ROOT\USB\0000`「USBip 3.X Emulated Host Controller」OK，`usbip2_filter`、`usbip2_ude` 已載入，Driver Store 資料夾名稱與第一台相同；兩個套件的 `.cat`、`.sys` 都是「Microsoft Windows Hardware Compatibility Publisher」，EKU `1.3.6.1.4.1.311.10.3.5`、`…10.3.39`，即 WHQL；沒有測試憑證。RZ616 仍是 BTHUSB／`oem26.inf`、OK。installer 另外註冊排程工作「USBip Detach All On Reboot Or Shutdown」，並要求重開機。
 
+**M2 之後的藍屏（2026-12-01 00:47:48）：** 安裝約 3 分鐘後、閒置中（專案擁有者確認沒有任何操作）發生 `0xA5` ACPI_BIOS_ERROR，參數 `(0x3, 0, 0xC000009A, 0)`：ACPI_FAILED_MUST_SUCCEED_METHOD，interpreter 回傳 `STATUS_INSUFFICIENT_RESOURCES`。經擁有者同意安裝 WinDbg 並以 UAC 複製 minidump（存在備份資料夾的 `crash\`）分析：
+
+| 項目 | 結果 |
+|---|---|
+| 當機堆疊 | `storport!RaDriverPowerIrp` → `RaidAdapterPowerDownDevice` → `RaidAdapterStopOnPowerdown` → `ACPI!ACPIFilterIrpSetPower` → `ACPIBuildRegRequest`（`_REG`）→ `ACPIBuildCompleteMustSucceed` → bugcheck。也就是儲存控制器閒置進入低電源狀態時，ACPI 執行它的 `_REG` 失敗 |
+| usbip-win2 | `usbip2_ude`、`usbip2_filter` 已載入，**不在堆疊上**；卸載清單中 `usbip2_filter` 出現多次（安裝時重啟各 root hub 的正常結果） |
+| 既有紀錄 | 2026-11-18 已有一次與 usbip 無關的 `0xD1`；自 10-01 起共 3 次 Kernel-Power 41。BIOS 為 A.80（2023-11-07） |
+| 判斷 | 證據指向平台（儲存控制器的電源轉換與 ACPI），不是 usbip-win2；但 0.9.8.1 有作者自承的回歸風險，記憶體毀損可能讓別處的配置失敗，無法完全排除（推論） |
+
+處置：重開後 usbip-win2、radio 與藍牙都正常。繼續 M3，但若再出現藍屏、或藍屏發生在 attach 之後且堆疊含 usbip，就停下並改用 0.9.7.7 或移除 usbip-win2。
+
+**M3 結果（2026-12-01 01:08–01:10）：通過。** 經專案擁有者同意以 UAC 執行 `MsiTest/Install-TestDriver.ps1`：`1462:7D76` 由 HidUsb 換成 WINUSB，不需重開機，套件發布為 `oem106.inf`，私鑰已刪除。bridge（不需權限）以 `--test-product-id 7D7F` 匯出；`usbip list` 正確解出 1-1、`1462:7d7f`、一個 HID interface；`usbip attach --once` 成功（Full Speed、zero-copy），虛擬裝置 `USB\VID_1462&PID_7D7F\…` 自動綁上 HID、狀態 OK，實體裝置仍在 WINUSB。detach 後虛擬裝置消失、bridge 回到 listen；重新 attach 一樣成功；最後 detach 時 bridge 取消未完成的 interrupt IN（-104）並結束 session，沒有殘留。之後以 `Uninstall-TestDriver.ps1` 還原：裝置回到 HidUsb、套件與憑證刪除、state 檔刪除。整段期間沒有藍屏。這台的 usbip-win2 與 bridge 都能用；RZ616 本身是 high-speed，M5 才會驗到 high-speed 的路徑。
+
 **第一台注意：** 它的工作目錄停在 4d5bbce，腳本仍是舊名，RESCUE.txt 也寫 `Restore-IntelDriver.ps1`。若更新到新版，改用 `Driver/Takeover/Restore-VendorDriver.ps1`（state 檔名不變）。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
