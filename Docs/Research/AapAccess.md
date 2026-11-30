@@ -1214,6 +1214,30 @@ I9 判準：
 
 **第 0 階段（I0–I9）結論：** 在內建 Intel AX211 上，方案 C 的每一步都已實測通過：WinUSB 接管、Intel 原生驅動在虛擬 radio 上載入並經由 bridge 下載韌體、A2DP 與 HFP（isochronous 轉送）、其他裝置、停用／睡眠／休眠／重開機／停止 bridge 的自行恢復、HCI 觀察、AAP 注入（A4 五項判準全部通過），以及完整還原。已知的未解項目：重開機後恢復需 67 s（usbip-win2 的 attach 等待）、HFP 期間的 `Data_Buffer_Overflow`（無可聽見影響）、休眠修正（Reset 失敗即重建 session）尚未被觸發驗證，以及 16:46 那次與注入無關的 reason 0x14 斷線。
 
+### 8.23 第 1 階段開工（2026-11-30）：AAP 進 app、穩定性
+
+**bridge：**
+
+| 項目 | 內容 |
+|---|---|
+| 常駐通道 | `--aap-hold 0`（`Install-BridgeTask.ps1 -InjectAap` 的預設）不再關閉通道；通道被對端關閉或開啟失敗時，ACL 還在就 15 s 後重開，每條 ACL 最多 3 次。connect 逾時不重試，以免與遲到的回應在同一個本地 CID 上重疊 |
+| 給 app 的 pipe | `\\.\pipe\AirPodsDesktop.Aap.v1`（`AapPipeProtocol.h`、`AapPipeServer.*`）：SDDL 只允許 SYSTEM、Administrators 與互動式使用者，`PIPE_REJECT_REMOTE_CLIENTS`，一次一個 client。訊息為 8 byte header（版本、型別、長度）＋最多 1024 byte payload。bridge 送 Status 與 AAP 封包（不送 0x0031），app 只能送 0x0009 控制命令（injector 的 allow-list 再檢查一次）。app 連上時先補送每種封包最新的一筆（0x0009 依設定 id），不必等下一次變化。pipe 由單一 thread 處理讀寫，慢的 client 只會被斷線，不會卡住 bridge |
+| R15 | radio 不在 WinUSB 上時，等待訊息直接說明可能是 Windows Update 換掉了接管 driver、要重跑 `Install-Takeover.ps1`；bridge 不自行修復 |
+| 開機延遲的真正原因 | 第 1 階段的第一次重開機（17:34:00 開機）中，bridge 在 17:34:46.8 寫下第一行 log 後，下一行在 **82 s 後**才出現。兩行之間只有 log：第一次呼叫 `std::chrono::current_zone()` 要初始化時區資料庫，開機初期花了 82 s，這段時間 bridge 還沒開始 accept，usbip 的 attach 只能等。I6 的「bridge 就緒後還要 54 s」推論也是同一原因。Log 改用 `GetLocalTime`；新版尚未部署，下次重開機驗證 |
+| 主動 attach（實驗） | `--attach-with <usbip.exe>`（`-KickAttach`）：bridge 就緒 3 s 後若沒有 client，就執行一次 `usbip attach --once`。這次它在 15 s 內沒有結束（被上面的 82 s 卡住），17:37:26 才 import；效果待新版重測 |
+
+**app：**
+
+| 項目 | 內容 |
+|---|---|
+| `Core::Aap`（apd_domain） | 解析 0x0004 battery 與 0x0009 設定（0x0D 為 listening mode）；編碼切換命令，切到 Off 時先送 0x34 01（3.1）。pipe 的 frame reader；版本不符、未知型別或過長即視為損壞 |
+| `Core::Aap::Client`（apd_core，`_win`） | 每 3 s 嘗試連 pipe，沒有 bridge 時什麼都不做；以 `SECURITY_IDENTIFICATION` 開啟，並只接受 owner 為 LocalSystem 或 Administrators 的 pipe，避免一般使用者先佔用同名 pipe |
+| Manager | 廣播（BLE）狀態仍是主體；AAP 在上面疊加：電量改用 AAP 的精確百分比與充電狀態（單電池機型除外），`State` 多一個 `listeningMode`。AAP 有更新時以最後一次廣播狀態重新送出；裝置遺失或斷線時清除 |
+| 托盤 | 「Noise control」子選單（Off、Noise cancellation、Transparency、Adaptive），只在 AirPods 經由 AAP 回報 listening mode 時出現 |
+| 測試 | `AirPodsDomainTests` 新增 4 項（battery、listening mode、編碼、pipe frame），全部 16 項 CTest 通過；bridge 新增 `AapPipeTests` |
+
+**第一次端對端（17:45–17:46）：** app 在 17:45:54 連上 pipe；17:46:08 新的 ACL 上注入、handshake 10 ms、0x0F 後 55 ms 收到 battery（左 38%、右 35%）。17:46:27.8 與 17:46:30.4 app 從托盤送出兩次 0x0D，AirPods 各在約 0.9–1.0 s 後回報新的 0x0009（與 3.1 節「約 1 s echo」相符）。使用者看到的結果（電量顯示、聽到的模式變化）尚未記錄。
+
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
