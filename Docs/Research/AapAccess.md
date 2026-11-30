@@ -758,7 +758,7 @@ AirPodsDesktop app ── named pipe（3.6 節的 allow-list 協定）── Apd
 | Q20 | Windows 版 ibtusb 在沒有 ACPI companion 的裝置上能否啟動？它何時呼叫 `_PRR`？ | I5 實測並讀 `ibtusb` 事件 |
 | Q21 | 正常開機時 Intel 控制器下載完韌體後，USB 端會不會重新列舉？[U20] | I0 的 Kernel-PnP 事件；I5 觀察實體裝置 |
 | Q22 | 換綁 WinUSB 的過程中韌體是否保留（F-2 的前提）？ | 只在 F-1 失敗時才測 |
-| Q23 | 要不要、以及用什麼方式阻止 Windows Update 對實體 instance 換 driver？各方式的副作用？ | 專案擁有者決定；先查 Learn 的 device installation 群組原則 |
+| Q23 | 要不要、以及用什麼方式阻止 Windows Update 對實體 instance 換 driver？各方式的副作用？ | **已決定（8.24）：不阻止；偵測後通知、一鍵修復** |
 | Q24 | `Sco Support Type = 0` 的意義；這台機器的 HFP 是否 offload？ | I0、I5 |
 | Q25 | usbip-win2 0.9.8.1 是否為 Microsoft 簽章？ | I2 之前讀 release 檔案本身的簽章 |
 
@@ -1286,7 +1286,29 @@ I9 判準：
 | Wi-Fi | 獨立 | 同一顆晶片，Wi-Fi 在 PCIe（mtkwl6ex） | 接管 USB 藍牙不影響 Wi-Fi 的 bus；但 MediaTek 的藍牙與 Wi-Fi 共存協調是否經由 driver 之間的介面，未知 |
 | 已知案例 | usbip-win2 上 Intel AX201 列舉失敗的 issue [U4]，AX211 實測可用 | 沒有找到 MediaTek 藍牙經 usbip-win2 的成功或失敗報告 | 無前例 |
 
-**結論：** RZ616 與 Intel 在「vendor filter 掛在 BTHUSB 下、韌體由主機每次下載」這個核心結構上相同，所以方案 C 在原理上可行；不同之處是 composite function、EP0 上的 WMT 輪詢、以及帶保留 recipient 的 vendor 請求。後者若被 WinUSB 拒絕，韌體下載會在第一步失敗，方案 C 在這顆晶片上就不成立。要確認只能做一輪對應 I0–I5 的實測（唯讀補查 → 備份與還原點 → WinUSB 接管 `MI_00` → bridge → 虛擬 radio 上 MTKBTFilter 是否載入、韌體是否下載成功），每一步都要擁有者同意。可以先做、且不改機器的是 I0 的唯讀補查：傾印 `MI_00` 的 configuration descriptor（interface 數、interface 1 的 alternate setting、interface 2 的端點），並讀 Kernel-PnP 與 MTKBTFilter 的事件記錄，看開機時是否重新列舉。
+**結論：** RZ616 與 Intel 在「vendor filter 掛在 BTHUSB 下、韌體由主機每次下載」這個核心結構上相同，所以方案 C 在原理上可行；不同之處是 composite function、EP0 上的 WMT 輪詢、以及帶保留 recipient 的 vendor 請求。後者若被 WinUSB 拒絕，韌體下載會在第一步失敗，方案 C 在這顆晶片上就不成立。要確認只能做一輪對應 I0–I5 的實測（唯讀補查 → 備份與還原點 → WinUSB 接管 `MI_00` → bridge → 虛擬 radio 上 MTKBTFilter 是否載入、韌體是否下載成功），每一步都要擁有者同意。不改機器的 I0 唯讀補查已完成，見下。
+
+**RZ616 唯讀補查（對應 I0，2026-11-30）。** 以 hub 的 `IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION` 讀 configuration descriptor（標準 GET_DESCRIPTOR，不經過藍牙驅動、不改任何設定），並讀事件記錄與 `Device Parameters`：
+
+| 項目 | 結果 |
+|---|---|
+| 速度 | **high-speed**（bulk 512 byte）。Intel AX211 是 full-speed（8.8），usbip-win2 0.9.7.7 修的「Invalid Configuration Descriptor」只影響 low／full-speed [U4]，與這顆無關 |
+| 配置 | 254 byte、3 個 interface、self-powered（0xE0）、100 mA；**一個 IAD 涵蓋 interface 0–2**（class E0/01/01），所以 usbccgp 只產生一個 `MI_00`，WinUSB 綁在它上面就能用到三個 interface |
+| Interface 0 | `0x81` interrupt IN 16、`0x82` bulk IN 512、`0x02` bulk OUT 512 |
+| Interface 1（SCO） | alt 0–6，`0x83`／`0x03` isochronous，wMaxPacketSize 0、9、17、25、33、49、63，**bInterval 4**。high-speed 的 bInterval 4 是每 8 個 microframe 一個封包，也就是每 1 ms 一個，與 Intel 的 full-speed 速率相同；WinUSB 對這個 interval 的封包數沒有倍數限制 [U12] |
+| Interface 2 | alt 0：`0x8A`／`0x0A` interrupt 64；alt 1：同端點 512（Linux 用來傳 LE ISO [U27]）。bridge 的 interrupt OUT 走 `WinUsb_WritePipe`，不需新程式（推論） |
+| `Device Parameters` | 與 Intel 相同的 `Sco Support Type = 0`、`SCO Max Channels = 2`、`DeviceSelectiveSuspended = 1`；`VsMsftOpCode = 0xFD30`（Intel 是 0xFC1E）；MTKBTFilterx64 服務為 Manual、執行中 |
+| 事件記錄 | Kernel-PnP Configuration 的保留期間內沒有這顆 radio 的事件（期間沒有重新安裝）；System 中原生 stack 的基準：BTHUSB 18（無法把 link key 存到介面卡）兩次、3（命令逾時）一次、16（相互驗證失敗）一次。是否每次開機重新列舉，要等實測時看 bridge 的 PnP 通知 |
+
+對 8.5 步驟的影響：接管目標是 `MI_00` 而不是 parent；`DiInstallDevice` 指定 WinUSB 時，Mediatek 的 lower filter 會一起被換掉（推論，filter 寫在 `mtkbtfilter.inf` 的 install section）。還原要回到 `mtkbtfilter.inf` 的 `oemNN.inf`；這台的 Driver Store 有兩個版本（1.1038.0.440 使用中，1.1037.0.395 較舊），還原腳本必須記錄並指定使用中的那一個，不能靠「唯一一個廠商套件」的後備規則。
+
+**專案擁有者的決定（2026-12-01，方案 C）。** 3.8 節是為方案 A（自寫、Microsoft 簽章的 kernel driver）寫的；方案 C 的對應決定如下，3.8 的安裝程式設計在方案 C 進入發佈階段前不實作：
+
+| 問題 | 決定 | 理由與後續 |
+|---|---|---|
+| Q23／R15：Windows Update 換掉接管 driver | **偵測後通知，一鍵修復** | 不改群組原則（會擋掉整台電腦的 driver 更新），bridge 也不自行改 driver。bridge 偵測到 radio 不在 WinUSB 上時讓 app 顯示通知，使用者按「修復」後以 UAC 重新接管。待實作：pipe 的 Status 帶出「radio 被換走」的狀態，app 端通知與提升權限的修復動作 |
+| 接管 INF 的簽章 | **每台機器自簽**（現行原型作法） | 安裝時產生只有 code signing EKU 的憑證，簽完 catalog 即刪除私鑰，公開憑證放進 LocalMachine Root 與 TrustedPublisher；driver 本身是 Microsoft 簽章的 `winusb.sys`，不需要 Test Mode。Attestation 簽章等要給一般使用者時再評估 |
+| 發佈方式 | **先只給開發者** | 維持腳本與文件，主安裝程式不變；累積更多機型（例如 RZ616）的實測後再決定是否做獨立的 AAP 外掛安裝程式 |
 
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
