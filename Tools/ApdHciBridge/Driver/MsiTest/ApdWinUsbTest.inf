@@ -1,0 +1,30 @@
+; WinUSB binding for the I3 test device only: the MSI Mystic Light controller (1462:7D99).
+; Development use on one machine; see Docs/Research/AapAccess.md section 8.12.
+; Uses the inbox winusb.inf sections, so the package carries no binaries of its own.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider    = %ProviderName%
+CatalogFile = ApdWinUsbTest.cat
+DriverVer   = 11/30/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\VID_1462&PID_7D99
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[Strings]
+ProviderName = "AirPodsDesktop prototype"
+DeviceName   = "APD WinUSB test device (MSI Mystic Light)"
