@@ -175,7 +175,10 @@ void AapInjector::ForgetPeer()
     _remoteCid = 0;
     _ourConfigDone = _theirConfigDone = false;
     _sawBattery = false;
+    _retries = 0;
+    _plannedClose = false;
     _queue.clear();
+    _rx.clear();
     _state = State::Idle;
     _deadline = -1;
 }
@@ -193,7 +196,57 @@ void AapInjector::Fail(const std::string &why, int64_t nowMs)
         Enter(State::Closing, nowMs, _o.stepTimeoutMs);
         return;
     }
+    if (_state == State::Connecting) {
+        // The connect may still complete: keep its identifier so a late success is closed
+        // (3.1 [P10]), and do not open a second one on the same local CID meanwhile.
+        Enter(State::Done, nowMs);
+        return;
+    }
+    Finish(nowMs, !_plannedClose);
+}
+
+void AapInjector::Finish(int64_t nowMs, bool retry)
+{
+    _pendingId = 0;
+    _remoteCid = 0;
+    _ourConfigDone = _theirConfigDone = false;
+    _sawBattery = false;
+    _rxOursContinuing = false;
+    _rxRemaining = 0;
+    _rxSdu.clear();
+    if (retry && _peerHandle && _retries < _o.maxRetries) {
+        ++_retries;
+        Log(std::format(
+            "reopening in {} s (retry {} of {})", _o.retryMs / 1000, _retries, _o.maxRetries));
+        Enter(State::Settling, nowMs, _o.retryMs);
+        return;
+    }
     Enter(State::Done, nowMs);
+}
+
+std::vector<std::vector<uint8_t>> AapInjector::TakeRxSdus()
+{
+    std::vector<std::vector<uint8_t>> out(
+        std::make_move_iterator(_rx.begin()), std::make_move_iterator(_rx.end()));
+    _rx.clear();
+    return out;
+}
+
+bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
+{
+    // 04 00 04 00 09 00 [id] [d1] [d2] [d3] [d4] (3.1, control command 0x09).
+    return sdu.size() == 11 && sdu[0] == 0x04 && sdu[1] == 0x00 && sdu[2] == 0x04 &&
+           sdu[3] == 0x00 && sdu[4] == 0x09 && sdu[5] == 0x00;
+}
+
+bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
+{
+    if (!ChannelUp() || !AppSduAllowed(sdu)) {
+        return false;
+    }
+    QueueData(sdu);
+    Log(std::format("app sent control 0x{:02X}", sdu[6]));
+    return true;
 }
 
 void AapInjector::OnHostCommand(std::span<const uint8_t> command)
@@ -395,7 +448,7 @@ bool AapInjector::HandleSignaling(
             _pendingId = 0;
             Log("channel closed");
             _remoteCid = 0;
-            Enter(State::Done, nowMs);
+            Finish(nowMs, !_plannedClose);
         }
         return true;
     }
@@ -438,7 +491,7 @@ bool AapInjector::HandleSignaling(
         QueueSignaling(kDiscRsp, id, d);
         Log(std::format("peer closed the channel while {}", StateName(_state)));
         _remoteCid = 0;
-        Enter(State::Done, nowMs);
+        Finish(nowMs, true);
         return true;
     }
     return false;
@@ -489,6 +542,15 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
             }
         }
         Log(std::format("rx opcode 0x{:04X}, {} bytes{}", opcode, sdu.size(), note));
+        if (opcode == 0x0031) {
+            return; // proximity keys: never kept, never forwarded
+        }
+        if (_state == State::Subscribed) {
+            if (_rx.size() >= kMaxRxQueue) {
+                _rx.pop_front();
+            }
+            _rx.emplace_back(sdu.begin(), sdu.end());
+        }
         return;
     }
     Log(std::format("rx {} bytes in state {}", sdu.size(), StateName(_state)));
@@ -625,11 +687,13 @@ void AapInjector::Tick(int64_t nowMs)
         break;
     case State::Subscribed:
         Log("hold time over; closing");
+        _plannedClose = true;
         Fail("closing as planned", nowMs);
         break;
     case State::Closing:
         Log("no Disconnection_Response; giving up");
-        Enter(State::Done, nowMs);
+        _remoteCid = 0;
+        Finish(nowMs, !_plannedClose);
         break;
     default:
         _deadline = -1;

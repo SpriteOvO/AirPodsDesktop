@@ -67,6 +67,9 @@ UsbIpServer::UsbIpServer(WinUsbDevice &device, Options options)
 UsbIpServer::~UsbIpServer()
 {
     Stop();
+    if (_pipe) {
+        _pipe->Stop(); // its callbacks use this object
+    }
     if (_injectorThread.joinable()) {
         _injectorWake.notify_all();
         _injectorThread.join();
@@ -129,8 +132,37 @@ bool UsbIpServer::Start(std::string &error)
     if (_injector) {
         Log("AAP: injection on (I8); the peer address is set but not logged");
         _injectorThread = std::thread([this] { InjectorTimerLoop(); });
+        _pipe = std::make_unique<AapPipeServer>(
+            [this](std::span<const uint8_t> sdu) {
+                std::lock_guard lock(_mutex);
+                const bool accepted = _injector->SendAppSdu(sdu);
+                SendProxyReadyLocked();
+                FlushInjectorLogLocked();
+                return accepted;
+            },
+            [this] {
+                std::lock_guard lock(_mutex);
+                std::vector<std::vector<uint8_t>> greet;
+                greet.push_back(AapPipe::EncodeStatus(_publishedUp, _publishedPeer));
+                for (const auto &sdu : _replay.All()) {
+                    greet.push_back(AapPipe::Encode(AapPipe::Type::AapPacket, sdu));
+                }
+                return greet;
+            });
+        std::string pipeError;
+        if (!_pipe->Start(pipeError)) {
+            // The bridge still serves the radio; only the app link is missing.
+            Log("AAP pipe: not available: {}", pipeError);
+            _pipe.reset();
+        }
     }
     return true;
+}
+
+bool UsbIpServer::HasClient()
+{
+    std::lock_guard lock(_mutex);
+    return _client != INVALID_SOCKET && !_sessionBroken;
 }
 
 void UsbIpServer::Stop()
@@ -961,10 +993,28 @@ void UsbIpServer::SendProxyReadyLocked()
 
 void UsbIpServer::FlushInjectorLogLocked()
 {
-    if (_injector) {
-        for (const auto &line : _injector->TakeLog()) {
-            Log("{}", line);
+    if (!_injector) {
+        return;
+    }
+    for (const auto &line : _injector->TakeLog()) {
+        Log("{}", line);
+    }
+    if (!_pipe) {
+        return;
+    }
+    for (const auto &sdu : _injector->TakeRxSdus()) {
+        _replay.Put(sdu);
+        _pipe->Publish(AapPipe::Encode(AapPipe::Type::AapPacket, sdu));
+    }
+    const bool up = _injector->ChannelUp();
+    const bool peer = _injector->PeerConnected();
+    if (up != _publishedUp || peer != _publishedPeer) {
+        if (!up) {
+            _replay.Clear(); // a new channel starts with a fresh dump
         }
+        _publishedUp = up;
+        _publishedPeer = peer;
+        _pipe->Publish(AapPipe::EncodeStatus(up, peer));
     }
 }
 

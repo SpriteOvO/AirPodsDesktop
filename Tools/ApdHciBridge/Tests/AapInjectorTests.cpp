@@ -340,7 +340,7 @@ void HandlesRefusalAndPeerClose()
     CHECK(Feed(inj, rx, 5100) == 0);
     CHECK(inj.CurrentState() == State::Done);
 
-    // The peer closes an open channel: we answer and stop.
+    // The peer closes an open channel: we answer, and reopen later while the link is up.
     Hci::AapInjector inj2({kAddr});
     inj2.OnEvent(e = ReadBufferSizeComplete(4), 0);
     inj2.OnEvent(e = ConnectionComplete(kPeer, kAddr), 0);
@@ -351,7 +351,7 @@ void HandlesRefusalAndPeerClose()
     Feed(inj2, rx, 5100);
     rx = Acl(kPeer, 0x0001, Signal(0x06, 150, Words({0xFFFF, 0x0A05})));
     CHECK(Feed(inj2, rx, 5200) == 0);
-    CHECK(inj2.CurrentState() == State::Done);
+    CHECK(inj2.CurrentState() == State::Settling);
 
     // The ACL drops mid-way: credits held by the proxy come back.
     Hci::AapInjector inj3({kAddr});
@@ -386,6 +386,94 @@ void HandlesRefusalAndPeerClose()
     CHECK(inj3.ProxyCredits() == 0 && inj3.CurrentState() == State::Idle);
 }
 
+// Opens the channel up to Subscribed; returns the remote CID used.
+uint16_t OpenChannel(Hci::AapInjector &inj, int64_t &now)
+{
+    Bytes e = ReadBufferSizeComplete(4);
+    inj.OnEvent(e, now);
+    inj.OnEvent(e = ConnectionComplete(kPeer, kAddr), now);
+    inj.OnEvent(e = EncryptionChange(kPeer), now);
+    now += 5000;
+    inj.Tick(now);
+    auto conn = Parse(inj.TakeReady()[0]);
+    Bytes rx = Acl(kPeer, 0x0001, Signal(0x03, conn.id, Words({0x0A05, 0xFFFF, 0, 0})));
+    Feed(inj, rx, now);
+    inj.OnEvent(e = Nocp(kPeer, 1), now);
+    auto conf = Parse(inj.TakeReady()[0]);
+    rx = Acl(kPeer, 0x0001, Signal(0x04, 140, Words({0xFFFF, 0})));
+    Feed(inj, rx, now);
+    rx = Acl(kPeer, 0x0001, Signal(0x05, conf.id, Words({0xFFFF, 0, 0})));
+    Feed(inj, rx, now);
+    for (int k = 0; k < 4; ++k) { // config response, handshake
+        inj.OnEvent(e = Nocp(kPeer, 1), now);
+        inj.TakeReady();
+    }
+    rx = Acl(kPeer, 0xFFFF, Bytes{0x01, 0x00, 0x04, 0x00});
+    Feed(inj, rx, now);
+    inj.OnEvent(e = Nocp(kPeer, 1), now);
+    inj.TakeReady(); // subscription
+    inj.OnEvent(e = Nocp(kPeer, 1), now);
+    return 0x0A05;
+}
+
+void KeepsTheChannelAndServesTheApp()
+{
+    Hci::AapInjector::Options o{kAddr};
+    o.holdMs = 0;
+    Hci::AapInjector inj(o);
+    int64_t now = 0;
+    OpenChannel(inj, now);
+    CHECK(inj.ChannelUp());
+    inj.Tick(now + 3600'000);
+    CHECK(inj.ChannelUp()); // persistent: no hold deadline
+    CHECK(!inj.NextDeadline());
+
+    // Packets for the app; keys are never forwarded.
+    Bytes rx = Acl(kPeer, 0xFFFF, Bytes{0x04, 0x00, 0x04, 0x00, 0x06, 0x00, 0x00, 0x00});
+    Feed(inj, rx, now);
+    rx = Acl(kPeer, 0xFFFF, Bytes{0x04, 0x00, 0x04, 0x00, 0x31, 0x00, 0x02, 0x01});
+    Feed(inj, rx, now);
+    auto sdus = inj.TakeRxSdus();
+    CHECK(sdus.size() == 1 && sdus[0][4] == 0x06);
+    CHECK(inj.TakeRxSdus().empty());
+
+    // The app may send control commands only.
+    const Bytes noiseControl{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x02, 0x00, 0x00, 0x00};
+    CHECK(Hci::AapInjector::AppSduAllowed(noiseControl));
+    CHECK(!Hci::AapInjector::AppSduAllowed(Bytes{0x04, 0x00, 0x04, 0x00, 0x30, 0x00, 0x05, 0x00}));
+    CHECK(!Hci::AapInjector::AppSduAllowed(Bytes{0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x41}));
+    CHECK(inj.SendAppSdu(noiseControl));
+    auto ready = inj.TakeReady();
+    CHECK(ready.size() == 1);
+    auto sent = Parse(ready[0]);
+    CHECK(sent.cid == 0x0A05 && sent.data == noiseControl);
+}
+
+void ReopensAfterThePeerCloses()
+{
+    Hci::AapInjector::Options o{kAddr};
+    o.holdMs = 0;
+    o.retryMs = 15000;
+    o.maxRetries = 1;
+    Hci::AapInjector inj(o);
+    int64_t now = 0;
+    OpenChannel(inj, now);
+    Bytes rx = Acl(kPeer, 0x0001, Signal(0x06, 150, Words({0xFFFF, 0x0A05})));
+    Feed(inj, rx, now);
+    CHECK(inj.CurrentState() == State::Settling); // retry scheduled
+    CHECK(!inj.SendAppSdu(Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x02, 0, 0, 0}));
+    CHECK(inj.TakeReady().size() == 1); // the disconnection response
+    Bytes e = Nocp(kPeer, 1);
+    inj.OnEvent(e, now);
+    inj.Tick(now + 15000);
+    CHECK(inj.CurrentState() == State::Connecting);
+    // Refused this time: no retries left.
+    auto conn = Parse(inj.TakeReady()[0]);
+    rx = Acl(kPeer, 0x0001, Signal(0x03, conn.id, Words({0, 0xFFFF, 4, 0})));
+    Feed(inj, rx, now + 15100);
+    CHECK(inj.CurrentState() == State::Done);
+}
+
 } // namespace
 
 int main()
@@ -396,6 +484,8 @@ int main()
     WaitsForHostFragments();
     RunsTheWholeChannel();
     HandlesRefusalAndPeerClose();
+    KeepsTheChannelAndServesTheApp();
+    ReopensAfterThePeerCloses();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

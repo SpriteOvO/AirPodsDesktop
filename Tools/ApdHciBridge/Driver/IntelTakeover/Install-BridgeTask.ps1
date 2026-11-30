@@ -10,12 +10,15 @@
 #      and starts it. If another bridge still holds the radio, the task's bridge waits for it.
 #   4. "usbip port --stash": the currently attached devices become persistent devices.
 #
-# -InjectAap (step I8): the bridge also opens an AAP channel to the paired AirPods, handshakes,
-# subscribes, holds it for -AapHoldSeconds and closes it, once per connection (AapInjector.h).
-# The AirPods address is read from the paired device here, passed to the task only, and never
-# printed. Run again without -InjectAap to turn injection off.
+# -InjectAap: the bridge also opens an AAP channel to the paired AirPods (AapInjector.h) and
+# serves it to the app over a named pipe. -AapHoldSeconds 0 (default) keeps the channel open;
+# a number closes it after that many seconds (the I8 test). The AirPods address is read from
+# the paired device here, passed to the task only, and never printed. Run again without
+# -InjectAap to turn injection off.
 # -AapMask sets the four subscription bytes after opcode 0x0F (default FFFFFFFF; AirPods 5 sends no battery with FFFFFEFF).
-param([switch]$InjectAap, [int]$AapHoldSeconds = 20, [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF')
+# -KickAttach: when the bridge is ready, it asks usbip-win2 once to attach instead of waiting
+# for the client's own retry (experimental; see 8.17).
+param([switch]$InjectAap, [int]$AapHoldSeconds = 0, [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach)
 $ErrorActionPreference = 'Stop'
 $backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
 $instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
@@ -69,6 +72,10 @@ try {
     }
     else {
         'AAP injection off'
+    }
+    if ($KickAttach) {
+        $arguments += " --attach-with `"$usbip`""
+        'Attach kick on'
     }
     $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -AtStartup

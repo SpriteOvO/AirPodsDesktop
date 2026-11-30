@@ -12,6 +12,8 @@
 #pragma once
 
 #include "AapInjector.h"
+#include "AapPipeProtocol.h"
+#include "AapPipeServer.h"
 #include "HciTrace.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
@@ -55,6 +57,8 @@ public:
     UsbIpServer &operator=(const UsbIpServer &) = delete;
 
     bool Start(std::string &error);
+    // A USB/IP client has imported the device and the session is running.
+    bool HasClient();
     void Run();  // returns after Stop()
     void Stop(); // safe to call from a console control handler
 
@@ -173,6 +177,13 @@ private:
     std::thread _injectorThread;
     std::condition_variable _injectorWake;
     uint32_t _proxySeq{0};
+
+    // The app's view of the channel (AapPipeServer). _replay and the last published status are
+    // under _mutex; the pipe has its own thread.
+    std::unique_ptr<AapPipeServer> _pipe;
+    AapPipe::ReplayCache _replay;
+    bool _publishedUp{false};
+    bool _publishedPeer{false};
 
     std::mutex _traceMutex; // commands are traced on the session thread, events on completion
     Hci::Tracer _tracer;

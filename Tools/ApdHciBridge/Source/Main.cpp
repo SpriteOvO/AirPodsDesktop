@@ -7,6 +7,7 @@
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
 //                [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]
 //                [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]
+//                [--attach-with PATH-TO-usbip.exe]
 //
 // --inject-aap (step I8): reserve an ACL buffer from the host and, once the link to that
 // address is encrypted, open an AAP channel, handshake, subscribe, hold it, close it
@@ -33,6 +34,7 @@
 #include <atomic>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -113,7 +115,8 @@ int Usage()
         "usage: ApdHciBridge --list\n"
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
         "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n"
-        "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]\n",
+        "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]\n"
+        "       [--attach-with PATH-TO-usbip.exe]\n",
         stderr);
     return 2;
 }
@@ -127,6 +130,33 @@ enum class Outcome {
 };
 
 // One pass: open the device, serve it until Ctrl+C or removal, close it.
+std::wstring g_attachWith; // --attach-with: path of usbip.exe
+
+// After a (re)start the usbip-win2 client only retries on its own schedule (54 s after the
+// bridge was ready at a reboot, 8.17). Ask it once to attach now; --once so this never adds a
+// second set of automatic attempts next to the persistent one.
+void KickAttach(const std::wstring &usbip, const std::string &busId)
+{
+    std::wstring cmd = L"\"" + usbip + L"\" attach -r 127.0.0.1 -b " +
+                       std::wstring(busId.begin(), busId.end()) + L" --once";
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(
+            nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si,
+            &pi))
+    {
+        Bridge::Log("attach: cannot start usbip: {}", GetLastError());
+        return;
+    }
+    DWORD code = STILL_ACTIVE;
+    if (WaitForSingleObject(pi.hProcess, 15'000) == WAIT_OBJECT_0) {
+        GetExitCodeProcess(pi.hProcess, &code);
+    }
+    Bridge::Log("attach: usbip attach --once exited with {}", code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+}
+
 Outcome ServeOnce(
     const std::wstring &instanceId, const Bridge::UsbIpServer::Options &options, std::string &error)
 {
@@ -169,7 +199,19 @@ Outcome ServeOnce(
     if (StopRequested()) { // Ctrl+C arrived before g_server was set
         server.Stop();
     }
+    std::jthread kicker;
+    if (!g_attachWith.empty()) {
+        kicker = std::jthread([&server, busId = options.busId](std::stop_token stop) {
+            for (int i = 0; i < 30 && !stop.stop_requested(); ++i) {
+                Sleep(100); // give an attach already under way 3 s to arrive
+            }
+            if (!stop.stop_requested() && !server.HasClient()) {
+                KickAttach(g_attachWith, busId);
+            }
+        });
+    }
     server.Run();
+    kicker = {}; // requests stop and joins
     g_server = nullptr;
     SetEvent(watch.serverStopped);
     // Waits for a callback that is still running, so `watch`, the server and the device all
@@ -211,6 +253,9 @@ int wmain(int argc, wchar_t **argv)
         }
         else if (arg == L"--hci-trace") {
             options.hciTrace = true;
+        }
+        else if (arg == L"--attach-with" && hasValue) {
+            g_attachWith = argv[++i];
         }
         else if (arg == L"--persist") {
             persist = true;

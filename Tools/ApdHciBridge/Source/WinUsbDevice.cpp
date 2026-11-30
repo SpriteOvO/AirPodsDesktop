@@ -143,7 +143,11 @@ std::unique_ptr<WinUsbDevice> WinUsbDevice::Open(const std::wstring &instanceId,
         return nullptr;
     }
     if (!EqualsIgnoreCase(service, L"WinUSB")) {
-        error = "device is bound to '" + Narrow(service) + "', not WinUSB; refusing to open it";
+        // Design D2 / risk R15: Windows Update can put a newer vendor package on the device and
+        // replace the takeover. The bridge only reports it; it never repairs it on its own.
+        error = "device is bound to '" + Narrow(service) +
+                "', not WinUSB; refusing to open it (if this was the takeover, another driver "
+                "replaced it, e.g. through Windows Update; run Install-Takeover.ps1 again)";
         return nullptr;
     }
     const auto path = UsbDeviceInterfacePath(instanceId);

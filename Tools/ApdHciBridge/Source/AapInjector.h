@@ -38,7 +38,9 @@ public:
         std::array<uint8_t, 6> peer{}; // BD_ADDR in HCI byte order (least significant first)
         uint16_t reserve{1};           // ACL buffers kept from the host
         int64_t settleMs{5000};        // after encryption, before opening
-        int64_t holdMs{20000};         // after subscribing, before closing
+        int64_t holdMs{20000};         // after subscribing, before closing; 0 keeps it open
+        int64_t retryMs{15000};        // after a failure or a close by the peer, reopen
+        int maxRetries{3};             // per ACL connection
         int64_t stepTimeoutMs{10000};  // each wait (connect, configure, handshake)
         // The four bytes after the 0x0F opcode, in wire order (3.1: FF FF FE FF or FF FF FF FF).
         // FF FF FF FF: AirPods 5 sends battery (0x04) only with the last bit of byte 3 set (8.21).
@@ -81,6 +83,29 @@ public:
 
     std::vector<std::string> TakeLog();
 
+    // AAP packets from the peer since the last call, for the app. Never 0x0031 (proximity keys,
+    // 3.1): the proxy does not request them, and drops them if they come anyway. At most
+    // kMaxRxQueue are kept when nobody reads.
+    std::vector<std::vector<uint8_t>> TakeRxSdus();
+    static constexpr size_t kMaxRxQueue = 256;
+
+    // The app's AAP packets: only control commands (0x0009, 11 bytes, 3.1), only while the
+    // channel is subscribed. Returns false when refused.
+    static bool AppSduAllowed(std::span<const uint8_t> sdu);
+    bool SendAppSdu(std::span<const uint8_t> sdu);
+
+    // An ACL link to the peer exists (it may not be encrypted yet).
+    bool PeerConnected() const
+    {
+        return _peerHandle.has_value();
+    }
+
+    // True between 0x0F and the close: the channel carries AAP.
+    bool ChannelUp() const
+    {
+        return _state == State::Subscribed;
+    }
+
     enum class State {
         Idle,        // no encrypted link to the peer yet
         Settling,    // encrypted; waiting a moment before opening
@@ -116,6 +141,8 @@ private:
     void HandleData(std::span<const uint8_t> sdu, int64_t nowMs);
     void MaybeStartHandshake(int64_t nowMs);
     void ForgetPeer();
+    // The channel is gone: reopen after retryMs while the link is up and retries remain.
+    void Finish(int64_t nowMs, bool retry);
 
     Options _o;
     State _state{State::Idle};
@@ -140,8 +167,11 @@ private:
     int64_t _handshakeSentMs{0};
     int64_t _subscribedMs{0};
     bool _sawBattery{false};
+    int _retries{0};
+    bool _plannedClose{false}; // the proxy closes on purpose (hold over): no retry
 
     std::deque<std::vector<uint8_t>> _queue; // L2CAP frames waiting for a credit
+    std::deque<std::vector<uint8_t>> _rx;    // AAP packets for the app
     std::vector<std::string> _log;
 };
 

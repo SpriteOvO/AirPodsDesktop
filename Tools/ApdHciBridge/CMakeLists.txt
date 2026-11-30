@@ -20,6 +20,7 @@ add_library(apd_usbip STATIC
     Source/UsbDescriptors.cpp
     Source/HciTrace.cpp
     Source/AapInjector.cpp
+    Source/AapPipeProtocol.cpp
 )
 target_include_directories(apd_usbip PUBLIC Source)
 
@@ -27,9 +28,10 @@ add_executable(ApdHciBridge
     Source/Main.cpp
     Source/WinUsbDevice.cpp
     Source/UsbIpServer.cpp
+    Source/AapPipeServer.cpp
 )
 target_compile_definitions(ApdHciBridge PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-target_link_libraries(ApdHciBridge PRIVATE apd_usbip winusb setupapi cfgmgr32 ws2_32)
+target_link_libraries(ApdHciBridge PRIVATE apd_usbip winusb setupapi cfgmgr32 ws2_32 advapi32)
 
 enable_testing()
 add_executable(UsbIpProtocolTests Tests/UsbIpProtocolTests.cpp)
@@ -41,3 +43,6 @@ add_test(NAME HciTraceTests COMMAND HciTraceTests)
 add_executable(AapInjectorTests Tests/AapInjectorTests.cpp)
 target_link_libraries(AapInjectorTests PRIVATE apd_usbip)
 add_test(NAME AapInjectorTests COMMAND AapInjectorTests)
+add_executable(AapPipeTests Tests/AapPipeTests.cpp)
+target_link_libraries(AapPipeTests PRIVATE apd_usbip)
+add_test(NAME AapPipeTests COMMAND AapPipeTests)
