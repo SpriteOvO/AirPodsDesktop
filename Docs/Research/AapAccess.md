@@ -1356,6 +1356,10 @@ I9 判準：
 
 **中止條件：** M5 的韌體下載失敗或 MTKBTFilter 無法在虛擬裝置上啟動時，記錄 log 後立刻執行 M9 還原；這代表方案 C 在 MT7922 上需要 bridge 端額外處理（例如 vendor request 的轉換），要再評估。
 
+**M1 結果（2026-12-01 00:43）：** 專案擁有者以系統管理員執行 `Backup-Radio.ps1`。備份在 repo 之外的 `ApdBluetoothBackup\2026-12-01\`：driver 與裝置清單、`oem26.inf`（`mtkbtfilter.inf`）匯出成功、radio 的 Enum／driver 機碼與 BTHUSB、MTKBTFilterX64 服務機碼、還原點 #372「pre-ApdHciBridge MediaTek」、`RESCUE.txt`。匯出的套件裡附帶 `BT_RAM_CODE_MT7922_1_1_hdr.bin` 等韌體檔，證實 Windows 版 driver 也由主機下載韌體，與 Linux 的 btmtk 相同 [U27]。
+
+**M2 結果（2026-12-01 00:45）：** 下載 `USBip-0.9.8.1-x64.exe` 到備份資料夾旁的 `downloads\`，SHA-256 與 GitHub digest 相符，Authenticode 有效（與 8.10 相同的簽章者，Microsoft timestamp）。經專案擁有者同意，以 UAC 靜默安裝（`/VERYSILENT /NORESTART`，log 在備份資料夾）：結束碼 0，`ROOT\USB\0000`「USBip 3.X Emulated Host Controller」OK，`usbip2_filter`、`usbip2_ude` 已載入，Driver Store 資料夾名稱與第一台相同；兩個套件的 `.cat`、`.sys` 都是「Microsoft Windows Hardware Compatibility Publisher」，EKU `1.3.6.1.4.1.311.10.3.5`、`…10.3.39`，即 WHQL；沒有測試憑證。RZ616 仍是 BTHUSB／`oem26.inf`、OK。installer 另外註冊排程工作「USBip Detach All On Reboot Or Shutdown」，並要求重開機。
+
 **第一台注意：** 它的工作目錄停在 4d5bbce，腳本仍是舊名，RESCUE.txt 也寫 `Restore-IntelDriver.ps1`。若更新到新版，改用 `Driver/Takeover/Restore-VendorDriver.ps1`（state 檔名不變）。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
