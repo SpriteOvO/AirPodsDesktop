@@ -60,16 +60,22 @@ std::optional<Header> ParseHeader(std::span<const uint8_t> b)
     return std::nullopt;
 }
 
-void ReplayCache::Put(std::span<const uint8_t> sdu)
+bool ForwardToApp(std::span<const uint8_t> sdu)
 {
     // 04 00 04 00 [opcode lo] [opcode hi] ...
     if (sdu.size() < 6 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00) {
+        return false;
+    }
+    const uint16_t opcode = static_cast<uint16_t>(sdu[4] | (sdu[5] << 8));
+    return opcode == 0x0004 || opcode == 0x0009;
+}
+
+void ReplayCache::Put(std::span<const uint8_t> sdu)
+{
+    if (!ForwardToApp(sdu)) {
         return;
     }
     const uint32_t opcode = static_cast<uint32_t>(sdu[4] | (sdu[5] << 8));
-    if (opcode == 0x0031) {
-        return;
-    }
     uint32_t key = opcode << 8;
     if (opcode == 0x0009 && sdu.size() >= 7) {
         key |= sdu[6]; // one entry per setting id

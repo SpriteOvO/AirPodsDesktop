@@ -28,8 +28,8 @@ void Log(std::format_string<Args...> fmt, Args &&...args)
     // database, which took 82 s right after a boot (2026-11-30) and held up the whole bridge.
     SYSTEMTIME t{};
     GetLocalTime(&t);
-    std::string line = std::format(
-        "{:02}:{:02}:{:02}.{:03} ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    std::string line =
+        std::format("{:02}:{:02}:{:02}.{:03} ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
     line += std::format(fmt, std::forward<Args>(args)...);
     line += '\n';
     std::fputs(line.c_str(), LogTarget());

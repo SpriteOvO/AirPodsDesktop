@@ -48,7 +48,13 @@ std::vector<uint8_t> EncodeStatus(bool channelUp, bool peerConnected);
 // nullopt when the header is not valid for this version (the connection must end).
 std::optional<Header> ParseHeader(std::span<const uint8_t> header8);
 
-// The latest AAP packet per kind: per opcode, and for control (0x0009) per setting id.
+// Whether an AAP packet from the AirPods goes to the app at all: only what it uses, battery
+// (0x0004) and control settings (0x0009). Others carry more than it needs, such as the known
+// hosts with their addresses (0x002B) and device information (0x001D).
+bool ForwardToApp(std::span<const uint8_t> sdu);
+
+// The latest AAP packet per kind (only ForwardToApp ones): per opcode, and for control (0x0009)
+// per setting id.
 class ReplayCache
 {
 public:

@@ -1058,7 +1058,7 @@ I6 的判準是每一項操作後藍牙在 60 s 內**自行**恢復，不留下�
 | bridge `--persist` | 實作 D3 的拆除規則：裝置被 PnP 移除（停用、睡眠、重新列舉）時結束 session、關閉所有 handle，之後每秒嘗試重新開啟，開到了就重新匯出；等待的原因只在改變時記一次。結束 session 時對 client socket 做 abortive close（`SO_LINGER` 0），因為 `SO_EXCLUSIVEADDRUSE` 在 TIME_WAIT 還在時會拒絕重新 bind，否則重新匯出可能要等數分鐘（推論，依 Winsock 的行為） |
 | bridge `--log FILE` | 把 log 附加到檔案，給沒有主控台的排程工作用 |
 | client 端 | usbip-win2 0.9.8.1 的 `attach` 在沒加 `--once` 時會**自動重試**（I5 的 HFP 掉線後 30 s 自行 re-import 就是這個）；`port --stash` 讓目前掛上的裝置成為 persistent device，每次 driver 載入（開機）都自動 attach |
-| `Install-BridgeTask.ps1` | 把 Release 版 bridge 複製到 `%ProgramFiles%\ApdHciBridge`（只有系統管理員可寫，因為工作以 SYSTEM 執行），log 放 `%ProgramData%\ApdHciBridge`（移除繼承，只給 SYSTEM／Administrators 寫、Users 讀，避免一般使用者在 SYSTEM 寫入的位置放連結）；註冊開機觸發、SYSTEM、失敗時每分鐘重啟的排程工作 `ApdHciBridge`（參數 `--persist --hci-trace --log`），等 radio 掛上後執行 `usbip port --stash`。`Uninstall-BridgeTask.ps1` 復原；`Restore-IntelDriver.ps1` 也會先停用這個工作 |
+| `Install-BridgeTask.ps1` | 把 Release 版 bridge 複製到 `%ProgramFiles%\ApdHciBridge`（只有系統管理員可寫，因為工作以 SYSTEM 執行），log 原本放 `%ProgramData%\ApdHciBridge`（移除繼承，只給 SYSTEM／Administrators 寫、Users 讀）；**8.23 起改放 `%ProgramFiles%\ApdHciBridge\logs`**，因為一般使用者可以先在 `%ProgramData%` 建好同名資料夾，以擁有者身分保有改權限的能力；註冊開機觸發、SYSTEM、失敗時每分鐘重啟的排程工作 `ApdHciBridge`（參數 `--persist --hci-trace --log`），等 radio 掛上後執行 `usbip port --stash`。`Uninstall-BridgeTask.ps1` 復原；`Restore-IntelDriver.ps1` 也會先停用這個工作 |
 
 這台機器支援 S3 待命與休眠（`powercfg /a`），不支援 Modern Standby，所以 I6 的「睡眠」就是 S3。
 
@@ -1237,6 +1237,16 @@ I9 判準：
 | 測試 | `AirPodsDomainTests` 新增 4 項（battery、listening mode、編碼、pipe frame），全部 16 項 CTest 通過；bridge 新增 `AapPipeTests` |
 
 **第一次端對端（17:45–17:46）：** app 在 17:45:54 連上 pipe；17:46:08 新的 ACL 上注入、handshake 10 ms、0x0F 後 55 ms 收到 battery（左 38%、右 35%）。17:46:27.8 與 17:46:30.4 app 從托盤送出兩次 0x0D，AirPods 各在約 0.9–1.0 s 後回報新的 0x0009（與 3.1 節「約 1 s echo」相符）。使用者看到的結果（電量顯示、聽到的模式變化）尚未記錄。
+
+**推送後的安全審查與修正（同日）：** 自動安全審查對推送內容提出三項，都成立並已修正：
+
+| 問題 | 修正 |
+|---|---|
+| pipe 的 instance 在 client 斷線後被關閉再重建，中間有空窗，其他程式可以用同名、自己的安全描述元建立 pipe（squatting） | 整個 bridge 生命週期只建一個 instance（`FILE_FLAG_FIRST_PIPE_INSTANCE`），client 之間只 `DisconnectNamedPipe`，不關閉；連線失敗時也先 disconnect 再等下一個 |
+| DACL 的 IU 讓任何互動式使用者（例如快速切換使用者的另一個帳號）都能連上，讀到全部 AAP 封包（含 0x002B 已知 host 與位址、0x001D 裝置資訊）並送任何 0x0009 設定 | 只接受 `GetNamedPipeClientSessionId` 等於 `WTSGetActiveConsoleSessionId` 的 client；只轉送與補送 app 用到的 0x0004、0x0009；app 能送的只剩 0x0D（值 1–4）與 0x34 01，其餘位元組必須為 0 |
+| log 目錄在 `%ProgramData%`，一般使用者可預先建立並保有擁有者權限，再用連結把 SYSTEM 寫的 log 導到任意檔案（HIGH） | 改放 `%ProgramFiles%\ApdHciBridge\logs`（只有系統管理員能建立）；腳本拒絕 reparse point 與擁有者不是 SYSTEM／Administrators 的資料夾，並明確設定擁有者與 DACL |
+
+這三項都只在 bridge 與安裝腳本；app 端 client 原本就只接受 owner 為 LocalSystem 或 Administrators 的 pipe。新版 bridge 尚未部署。
 
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket

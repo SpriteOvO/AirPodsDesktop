@@ -51,30 +51,20 @@ bool AapPipeServer::Start(std::string &error)
         error = "CreateEvent failed";
         return false;
     }
-    // The first instance claims the name, so a second bridge cannot also serve it.
-    HANDLE first = CreateInstance();
-    if (first == INVALID_HANDLE_VALUE) {
+    // One instance for the bridge's whole life, created with FILE_FLAG_FIRST_PIPE_INSTANCE: it
+    // claims the name (so nobody else can serve it, not even another bridge), and it is never
+    // closed between clients, only disconnected, so there is no moment without it in which
+    // another process could create the name with its own security descriptor.
+    HANDLE pipe = CreateInstance();
+    if (pipe == INVALID_HANDLE_VALUE) {
         error = "CreateNamedPipe failed: " + std::to_string(GetLastError());
         return false;
     }
-    _thread = std::thread([this, first] {
-        HANDLE pipe = first;
+    _thread = std::thread([this, pipe] {
         while (WaitForSingleObject(_stop, 0) != WAIT_OBJECT_0) {
-            if (pipe == INVALID_HANDLE_VALUE) {
-                pipe = CreateInstance();
-                if (pipe == INVALID_HANDLE_VALUE) {
-                    Log("AAP pipe: CreateNamedPipe failed: {}", GetLastError());
-                    WaitForSingleObject(_stop, 1000);
-                    continue;
-                }
-            }
-            Serve(pipe);
-            CloseHandle(pipe);
-            pipe = INVALID_HANDLE_VALUE;
+            Serve(pipe); // returns disconnected, ready for the next client
         }
-        if (pipe != INVALID_HANDLE_VALUE) {
-            CloseHandle(pipe);
-        }
+        CloseHandle(pipe);
     });
     Log("AAP pipe: listening");
     return true;
@@ -108,14 +98,9 @@ void AapPipeServer::Publish(std::vector<uint8_t> message)
 HANDLE AapPipeServer::CreateInstance()
 {
     SECURITY_ATTRIBUTES sa{sizeof(sa), _security, FALSE};
-    static bool first = true;
-    DWORD open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
-    if (first) {
-        open |= FILE_FLAG_FIRST_PIPE_INSTANCE;
-        first = false;
-    }
     return CreateNamedPipeW(
-        AapPipe::kPipeName, open,
+        AapPipe::kPipeName,
+        PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
         kBufferSize, kBufferSize, 0, &sa);
 }
@@ -161,15 +146,34 @@ void AapPipeServer::Serve(HANDLE pipe)
             }
             DWORD ignored = 0;
             if (!GetOverlappedResult(pipe, &ov, &ignored, FALSE)) {
+                DisconnectNamedPipe(pipe); // ready the same instance for the next client
                 cleanup();
                 return;
             }
         }
         else if (err != ERROR_PIPE_CONNECTED) {
+            // e.g. a client that connected and left before we looked (ERROR_NO_DATA).
+            DisconnectNamedPipe(pipe);
             cleanup();
+            WaitForSingleObject(_stop, 100);
             return;
         }
     }
+
+    // Only the user at the console. The DACL lets any interactive user open the pipe, which
+    // includes other users signed in through fast user switching; they must not read the
+    // AirPods' state or change their settings.
+    ULONG clientSession = 0;
+    const DWORD consoleSession = WTSGetActiveConsoleSessionId();
+    if (!GetNamedPipeClientSessionId(pipe, &clientSession) || clientSession != consoleSession) {
+        Log("AAP pipe: refused a client outside the console session ({} vs {})", clientSession,
+            consoleSession);
+        DisconnectNamedPipe(pipe);
+        cleanup();
+        WaitForSingleObject(_stop, 100);
+        return;
+    }
+
     {
         std::lock_guard lock(_queueMutex);
         _queue.clear();

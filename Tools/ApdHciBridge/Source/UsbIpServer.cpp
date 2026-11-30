@@ -1003,6 +1003,9 @@ void UsbIpServer::FlushInjectorLogLocked()
         return;
     }
     for (const auto &sdu : _injector->TakeRxSdus()) {
+        if (!AapPipe::ForwardToApp(sdu)) {
+            continue;
+        }
         _replay.Put(sdu);
         _pipe->Publish(AapPipe::Encode(AapPipe::Type::AapPacket, sdu));
     }

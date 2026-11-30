@@ -1,6 +1,7 @@
 # Undo Install-BridgeTask.ps1: stop and remove the "ApdHciBridge" task and its copy of the bridge.
 # Bluetooth is off afterwards until a bridge serves the radio again or Restore-IntelDriver.ps1 runs.
-# The log in %ProgramData%\ApdHciBridge is kept. Run in an elevated PowerShell.
+# The log (%ProgramFiles%\ApdHciBridge\logs) goes with the folder. Earlier installs logged to
+# %ProgramData%\ApdHciBridge; that folder is left alone. Run in an elevated PowerShell.
 $ErrorActionPreference = 'Stop'
 $backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
 $binDir = Join-Path $env:ProgramFiles 'ApdHciBridge'

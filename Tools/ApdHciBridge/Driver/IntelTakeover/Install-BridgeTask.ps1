@@ -5,7 +5,10 @@
 # What it changes:
 #   1. Copies ApdHciBridge.exe to %ProgramFiles%\ApdHciBridge (only administrators can write
 #      there; the task runs it as SYSTEM).
-#   2. Creates %ProgramData%\ApdHciBridge for the log, writable by SYSTEM and administrators only.
+#   2. Creates %ProgramFiles%\ApdHciBridge\logs for the log. Not %ProgramData%: any user can
+#      create a folder there first and keep control of it as its owner, then redirect the
+#      SYSTEM-written log with a link. Only administrators can create folders under Program
+#      Files, and the script still refuses a link or a folder not owned by SYSTEM/administrators.
 #   3. Registers the scheduled task "ApdHciBridge" (at startup, SYSTEM, restarted on failure)
 #      and starts it. If another bridge still holds the radio, the task's bridge waits for it.
 #   4. "usbip port --stash": the currently attached devices become persistent devices.
@@ -25,7 +28,7 @@ $instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
 # Release, so the RelWithDebInfo copy can keep running (and stay locked) during development.
 $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Build\Release\ApdHciBridge.exe'))
 $binDir = Join-Path $env:ProgramFiles 'ApdHciBridge'
-$logDir = Join-Path $env:ProgramData 'ApdHciBridge'
+$logDir = Join-Path $binDir 'logs'
 $usbip = 'C:\Program Files\USBip\usbip.exe'
 $taskName = 'ApdHciBridge'
 
@@ -45,16 +48,31 @@ try {
         Where-Object { $_.Path -like "$binDir*" } | Stop-Process -Force
     Start-Sleep 1
 
-    New-Item -ItemType Directory -Force $binDir | Out-Null
+    # SYSTEM runs the exe and appends to the log: both folders must be real folders owned by
+    # SYSTEM or administrators, never a link a user planted.
+    $trustedOwners = @('S-1-5-18', 'S-1-5-32-544')
+    foreach ($dir in $binDir, $logDir) {
+        if (Test-Path $dir) {
+            $item = Get-Item $dir -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$dir is a link; refusing to use it." }
+            $owner = (Get-Acl $dir).GetOwner([Security.Principal.SecurityIdentifier]).Value
+            if ($trustedOwners -notcontains $owner) { throw "$dir is owned by $owner, not SYSTEM or administrators; refusing to use it." }
+        }
+        else {
+            New-Item -ItemType Directory $dir | Out-Null
+        }
+        icacls $dir /setowner '*S-1-5-32-544' | Out-Null
+        icacls $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+    }
+    $log = Join-Path $logDir 'bridge.log'
+    if ((Test-Path $log) -and ((Get-Item $log -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "$log is a link; refusing to use it."
+    }
+    "Log: $log"
+
     Copy-Item $source $binDir -Force
     $exe = Join-Path $binDir 'ApdHciBridge.exe'
     "Bridge copied to $exe"
-
-    # SYSTEM appends to this log, so ordinary users must not be able to plant a link there.
-    New-Item -ItemType Directory -Force $logDir | Out-Null
-    icacls $logDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
-    $log = Join-Path $logDir 'bridge.log'
-    "Log: $log"
 
     $arguments = "--instance `"$instance`" --persist --hci-trace --log `"$log`""
     if ($InjectAap) {

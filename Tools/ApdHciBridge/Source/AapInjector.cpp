@@ -234,9 +234,16 @@ std::vector<std::vector<uint8_t>> AapInjector::TakeRxSdus()
 
 bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
 {
-    // 04 00 04 00 09 00 [id] [d1] [d2] [d3] [d4] (3.1, control command 0x09).
-    return sdu.size() == 11 && sdu[0] == 0x04 && sdu[1] == 0x00 && sdu[2] == 0x04 &&
-           sdu[3] == 0x00 && sdu[4] == 0x09 && sdu[5] == 0x00;
+    // 04 00 04 00 09 00 [id] [d1] 00 00 00 (3.1, control command 0x09). Only what the app uses:
+    // listening mode (0x0D, 1-4) and "allow off" (0x34 01), which precedes Off.
+    if (sdu.size() != 11 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00 ||
+        sdu[4] != 0x09 || sdu[5] != 0x00 || sdu[8] != 0 || sdu[9] != 0 || sdu[10] != 0)
+    {
+        return false;
+    }
+    const uint8_t id = sdu[6];
+    const uint8_t value = sdu[7];
+    return (id == 0x0D && value >= 1 && value <= 4) || (id == 0x34 && value == 0x01);
 }
 
 bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
