@@ -312,6 +312,23 @@ DWORD WinUsbDevice::SetAlternateSetting(uint8_t interfaceNumber, uint8_t alterna
     return ERROR_INVALID_PARAMETER;
 }
 
+void WinUsbDevice::AbortInterface(uint8_t interfaceNumber)
+{
+    std::lock_guard lock(_altMutex);
+    for (const auto &state : _interfaces) {
+        if (state.number != interfaceNumber) {
+            continue;
+        }
+        const auto *iface = UsbDesc::FindInterface(_config, state.number);
+        const auto *alt = iface ? UsbDesc::FindAltSetting(*iface, state.currentAlt) : nullptr;
+        if (alt != nullptr) {
+            for (const auto &e : alt->endpoints) {
+                WinUsb_AbortPipe(state.handle, e.address);
+            }
+        }
+    }
+}
+
 DWORD WinUsbDevice::ResetPipe(uint8_t address)
 {
     const auto pipe = FindPipe(address);

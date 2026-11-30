@@ -222,6 +222,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
                     break;
                 }
             }
+            std::vector<UsbIp::IsoPacketDescriptor> iso;
             if (cmd.HasIsoPackets()) {
                 if (cmd.numberOfPackets > kMaxIsoPackets) {
                     Log("seq {}: {} iso packets; dropping the session", cmd.base.seqnum,
@@ -232,8 +233,9 @@ void UsbIpServer::RunUrbSession(SOCKET s)
                 if (!RecvAll(s, isoDesc.data(), isoDesc.size())) {
                     break;
                 }
+                iso = UsbIp::ParseIsoDescriptors(isoDesc);
             }
-            HandleSubmit(cmd, std::move(outData));
+            HandleSubmit(cmd, std::move(outData), iso);
         }
         else if (base->command == UsbIp::Command::CmdUnlink) {
             HandleUnlink(UsbIp::ParseCmdUnlink(header));
@@ -263,7 +265,9 @@ void UsbIpServer::RunUrbSession(SOCKET s)
     }
 }
 
-void UsbIpServer::HandleSubmit(const UsbIp::CmdSubmit &cmd, std::vector<uint8_t> outData)
+void UsbIpServer::HandleSubmit(
+    const UsbIp::CmdSubmit &cmd, std::vector<uint8_t> outData,
+    std::span<const UsbIp::IsoPacketDescriptor> iso)
 {
     auto urb = std::make_unique<PendingUrb>();
     urb->slot.seqnum = cmd.base.seqnum;
@@ -290,13 +294,11 @@ void UsbIpServer::HandleSubmit(const UsbIp::CmdSubmit &cmd, std::vector<uint8_t>
     if (!pipe) {
         Log("seq {}: no endpoint {:02x} in the current alternate settings", cmd.base.seqnum,
             address);
-        CompleteImmediately(cmd, UsbIp::Errno::kInval);
+        CompleteImmediately(cmd, UsbIp::Errno::kInval, iso);
         return;
     }
     if (pipe->endpoint.type == UsbDesc::TransferType::Isochronous || cmd.HasIsoPackets()) {
-        // Needed for SCO in I5; the I3 test device has no isochronous endpoint.
-        Log("seq {}: isochronous transfer on {:02x} is not implemented", cmd.base.seqnum, address);
-        CompleteImmediately(cmd, UsbIp::Errno::kNoSys);
+        HandleIso(std::move(urb), cmd, *pipe, address, iso);
         return;
     }
 
@@ -319,6 +321,107 @@ void UsbIpServer::HandleSubmit(const UsbIp::CmdSubmit &cmd, std::vector<uint8_t>
     }
 }
 
+void UsbIpServer::HandleIso(
+    std::unique_ptr<PendingUrb> urb, const UsbIp::CmdSubmit &cmd, const WinUsbDevice::Pipe &pipe,
+    uint8_t address, std::span<const UsbIp::IsoPacketDescriptor> iso)
+{
+    const auto fail = [&](int32_t status, const char *what, DWORD err) {
+        {
+            std::lock_guard lock(_mutex);
+            ++_isoStats.failed;
+            _isoStats.lastFailure = status;
+            if (_isoStats.failed <= 3) {
+                Log("seq {}: isochronous {} on {:02x} failed: win32 {} ({} packets, {} bytes)",
+                    cmd.base.seqnum, what, address, err, iso.size(), cmd.transferBufferLength);
+            }
+            LogIsoStatsLocked();
+        }
+        PaceIsoFailure(iso.size());
+        CompleteImmediately(cmd, status, iso);
+    };
+
+    if (pipe.endpoint.type != UsbDesc::TransferType::Isochronous || !cmd.HasIsoPackets() ||
+        iso.empty() || urb->buffer.empty())
+    {
+        fail(UsbIp::Errno::kInval, "request", ERROR_INVALID_PARAMETER);
+        return;
+    }
+
+    urb->iso = true;
+    urb->isoRequested.assign(iso.begin(), iso.end());
+    WINUSB_ISOCH_BUFFER_HANDLE buffer = nullptr;
+    // PipeID is the endpoint address, as returned by WinUsb_QueryPipeEx.
+    if (!WinUsb_RegisterIsochBuffer(
+            pipe.handle, address, urb->buffer.data(), static_cast<ULONG>(urb->buffer.size()),
+            &buffer))
+    {
+        const DWORD err = GetLastError();
+        fail(MapWin32ErrorToErrno(err), "RegisterIsochBuffer", err);
+        return;
+    }
+    urb->isoBuffer = buffer;
+
+    // ContinueStream = FALSE: each URB starts as soon as possible. Gaps between URBs are
+    // tolerated; a TRUE that cannot be honoured fails the transfer instead.
+    auto *raw = urb.get();
+    const auto length = static_cast<ULONG>(raw->buffer.size());
+    const auto packets = static_cast<ULONG>(iso.size());
+    if (cmd.base.direction == UsbIp::kDirIn) {
+        raw->isoResults.resize(packets);
+        IssueOrFail(std::move(urb), "ReadIsochPipeAsap", [=](OVERLAPPED *ov) {
+            return WinUsb_ReadIsochPipeAsap(
+                buffer, 0, length, FALSE, packets, raw->isoResults.data(), ov);
+        });
+    }
+    else {
+        IssueOrFail(std::move(urb), "WriteIsochPipeAsap", [=](OVERLAPPED *ov) {
+            return WinUsb_WriteIsochPipeAsap(buffer, 0, length, FALSE, ov);
+        });
+    }
+}
+
+void UsbIpServer::PaceIsoFailure(size_t packets)
+{
+    // Answer a failed isochronous URB no sooner than its packets would have taken (1 ms each at
+    // full speed). The client resubmits at once, so an instant failure spins: about 35,000
+    // URBs per second on 2026-11-30. Blocking the session thread here is the throttle.
+    Sleep(static_cast<DWORD>(std::clamp<size_t>(packets, 1, 16)));
+}
+
+void UsbIpServer::ReleaseIsoLocked(PendingUrb &urb)
+{
+    if (urb.isoBuffer != nullptr) {
+        WinUsb_UnregisterIsochBuffer(urb.isoBuffer);
+        urb.isoBuffer = nullptr;
+    }
+}
+
+void UsbIpServer::LogIsoStatsLocked()
+{
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    auto &s = _isoStats;
+    if (s.lastLogMs < 0) {
+        s.lastLogMs = nowMs;
+        return;
+    }
+    if (nowMs - s.lastLogMs < 5000) {
+        return;
+    }
+    s.lastLogMs = nowMs;
+    if (s.inDone == 0 && s.outDone == 0 && s.failed == 0) {
+        return;
+    }
+    Log("iso (5 s): IN {} URBs, {} packets, {} bytes, {} packet errors; OUT {} URBs, {} bytes; "
+        "failed {} (last {})",
+        s.inDone, s.inPackets, s.inBytes, s.inPacketErrors, s.outDone, s.outBytes, s.failed,
+        s.lastFailure);
+    const auto keep = s.lastLogMs;
+    s = {};
+    s.lastLogMs = keep;
+}
+
 void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::CmdSubmit &cmd)
 {
     const auto setup = UsbIp::ParseSetup(cmd.setup);
@@ -332,10 +435,25 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
         return;
     }
     case UsbIp::SpecialRequest::SetInterface: {
-        const auto err = _device.SetAlternateSetting(
-            static_cast<uint8_t>(setup.index & 0xFF), static_cast<uint8_t>(setup.value & 0xFF));
-        Log("seq {}: SET_INTERFACE if {} alt {} -> {}", cmd.base.seqnum, setup.index & 0xFF,
-            setup.value & 0xFF, err);
+        const auto iface = static_cast<uint8_t>(setup.index & 0xFF);
+        const auto alt = static_cast<uint8_t>(setup.value & 0xFF);
+        // Linux flushes the endpoints of the old setting on SET_INTERFACE. WinUSB refuses the
+        // switch with ERROR_BUSY while isochronous transfers or buffers are still on it (seen on
+        // 2026-11-30 when SCO ended), so cancel them and wait for their completions first.
+        _device.AbortInterface(iface);
+        {
+            std::unique_lock lock(_mutex);
+            _drained.wait_for(lock, std::chrono::seconds(1), [this] {
+                return std::none_of(
+                    _pending.begin(), _pending.end(), [](const auto &p) { return p.second->iso; });
+            });
+        }
+        DWORD err = _device.SetAlternateSetting(iface, alt);
+        for (int retry = 0; err == ERROR_BUSY && retry < 5; ++retry) {
+            Sleep(20);
+            err = _device.SetAlternateSetting(iface, alt);
+        }
+        Log("seq {}: SET_INTERFACE if {} alt {} -> {}", cmd.base.seqnum, iface, alt, err);
         CompleteImmediately(cmd, MapWin32ErrorToErrno(err));
         return;
     }
@@ -420,8 +538,10 @@ void UsbIpServer::IssueOrFail(
         // is still in flight must not replace the entry: the kernel still owns that OVERLAPPED.
         // A client that reuses one is broken, so end the session without issuing anything.
         std::lock_guard lock(_mutex);
+        // try_emplace leaves `urb` untouched when the key exists.
         if (!_pending.try_emplace(seqnum, std::move(urb)).second) {
             Log("seq {}: duplicate in-flight seqnum; dropping the session", seqnum);
+            ReleaseIsoLocked(*urb);
             _sessionBroken = true;
             if (_client != INVALID_SOCKET) {
                 shutdown(_client, SD_BOTH);
@@ -439,26 +559,48 @@ void UsbIpServer::IssueOrFail(
         return;
     }
     const DWORD err = GetLastError();
-    Log("seq {}: {} failed immediately: {}", seqnum, what, err);
+    const int32_t status = MapWin32ErrorToErrno(err);
 
+    std::unique_ptr<PendingUrb> failed;
+    {
+        std::lock_guard lock(_mutex);
+        auto node = _pending.extract(seqnum);
+        if (node.empty()) {
+            return;
+        }
+        failed = std::move(node.mapped());
+        if (_pending.empty() || failed->iso) {
+            _drained.notify_all();
+        }
+        if (!failed->iso) {
+            Log("seq {}: {} failed immediately: {}", seqnum, what, err);
+            UsbIp::RetSubmit ret{seqnum, status, 0, failed->startFrame, failed->numberOfPackets, 0};
+            SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
+            return;
+        }
+        ReleaseIsoLocked(*failed);
+        ++_isoStats.failed;
+        _isoStats.lastFailure = status;
+        if (_isoStats.failed <= 3) {
+            Log("seq {}: {} ep {:02x} failed immediately: win32 {} ({} packets, {} bytes)", seqnum,
+                what, failed->ep, err, failed->isoRequested.size(), failed->buffer.size());
+        }
+        LogIsoStatsLocked();
+    }
+    PaceIsoFailure(failed->isoRequested.size());
     std::lock_guard lock(_mutex);
-    auto node = _pending.extract(seqnum);
-    if (node.empty()) {
-        return;
-    }
-    const auto &p = node.mapped();
-    UsbIp::RetSubmit ret{seqnum,        MapWin32ErrorToErrno(err), 0,
-                         p->startFrame, p->numberOfPackets,        0};
-    SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
-    if (_pending.empty()) {
-        _drained.notify_all();
-    }
+    SendLocked(UsbIp::EncodeIsoFailure(seqnum, status, failed->startFrame, failed->isoRequested));
 }
 
-void UsbIpServer::CompleteImmediately(const UsbIp::CmdSubmit &cmd, int32_t status)
+void UsbIpServer::CompleteImmediately(
+    const UsbIp::CmdSubmit &cmd, int32_t status, std::span<const UsbIp::IsoPacketDescriptor> iso)
 {
-    UsbIp::RetSubmit ret{cmd.base.seqnum, status, 0, cmd.startFrame, cmd.numberOfPackets, 0};
     std::lock_guard lock(_mutex);
+    if (cmd.HasIsoPackets()) {
+        SendLocked(UsbIp::EncodeIsoFailure(cmd.base.seqnum, status, cmd.startFrame, iso));
+        return;
+    }
+    UsbIp::RetSubmit ret{cmd.base.seqnum, status, 0, cmd.startFrame, cmd.numberOfPackets, 0};
     SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
 }
 
@@ -519,9 +661,15 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
         urb.buffer[11] = static_cast<uint8_t>(*_options.testProductId >> 8);
     }
 
-    if (_options.verbose || (status != 0 && !urb.unlinked)) {
+    if (_options.verbose || (status != 0 && !urb.unlinked && !urb.iso)) {
         Log("seq {}: done ep {:02x} {} status {} (win32 {}) actual {}", seqnum, urb.ep,
             DirName(urb.direction), status, error, bytes);
+    }
+
+    if (urb.iso) {
+        CompleteIsoLocked(urb, status);
+        _drained.notify_all(); // SET_INTERFACE waits for the isochronous transfers to finish
+        return;
     }
 
     if (urb.hciEvent && status == 0 && !urb.unlinked) {
@@ -544,6 +692,42 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
     if (_pending.empty()) {
         _drained.notify_all();
     }
+}
+
+void UsbIpServer::CompleteIsoLocked(PendingUrb &urb, int32_t status)
+{
+    ReleaseIsoLocked(urb);
+    auto &s = _isoStats;
+    if (urb.unlinked) {
+        SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, status}));
+    }
+    else if (status != 0) {
+        ++s.failed;
+        s.lastFailure = status;
+        SendLocked(UsbIp::EncodeIsoFailure(urb.seqnum, status, urb.startFrame, urb.isoRequested));
+    }
+    else if (urb.direction == UsbIp::kDirIn) {
+        // The overlapped byte count of an isochronous read is always 0; the per-packet
+        // descriptors carry where each packet landed and how much arrived.
+        std::vector<UsbIp::IsoPacketResult> results;
+        results.reserve(urb.isoResults.size());
+        for (const auto &d : urb.isoResults) {
+            const int32_t packetStatus = d.Status == 0 ? 0 : UsbIp::Errno::kXDev;
+            results.push_back({d.Offset, d.Length, packetStatus});
+            s.inBytes += d.Length;
+            s.inPacketErrors += packetStatus != 0;
+        }
+        ++s.inDone;
+        s.inPackets += results.size();
+        SendLocked(UsbIp::EncodeIsoInCompletion(
+            urb.seqnum, urb.startFrame, urb.isoRequested, results, urb.buffer));
+    }
+    else {
+        ++s.outDone;
+        s.outBytes += urb.buffer.size();
+        SendLocked(UsbIp::EncodeIsoOutCompletion(urb.seqnum, urb.startFrame, urb.isoRequested));
+    }
+    LogIsoStatsLocked();
 }
 
 void UsbIpServer::TraceHci(const Hci::Described &d)

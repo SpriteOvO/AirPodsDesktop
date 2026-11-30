@@ -71,6 +71,7 @@ enum class Speed : uint32_t {
 namespace Errno {
 inline constexpr int32_t kNoEnt = -2;
 inline constexpr int32_t kIo = -5;
+inline constexpr int32_t kXDev = -18; // Linux reports a missed isochronous packet this way
 inline constexpr int32_t kNoDev = -19;
 inline constexpr int32_t kInval = -22;
 inline constexpr int32_t kPipe = -32;
@@ -154,6 +155,15 @@ struct RetSubmit {
     uint32_t errorCount{};
 };
 
+// One entry of the iso_packet_descriptor array that follows the transfer buffer of an
+// isochronous CMD_SUBMIT and RET_SUBMIT: four big-endian 32-bit fields, 16 bytes.
+struct IsoPacketDescriptor {
+    uint32_t offset{};
+    uint32_t length{};
+    uint32_t actualLength{};
+    int32_t status{};
+};
+
 struct RetUnlink {
     uint32_t seqnum{};
     int32_t status{};
@@ -197,8 +207,41 @@ std::optional<BasicHeader> ParseBasicHeader(std::span<const uint8_t> bytes);
 CmdSubmit ParseCmdSubmit(std::span<const uint8_t> header48);
 CmdUnlink ParseCmdUnlink(std::span<const uint8_t> header48);
 
+// bytes.size() must be a multiple of kIsoDescriptorSize; a trailing partial entry is ignored.
+std::vector<IsoPacketDescriptor> ParseIsoDescriptors(std::span<const uint8_t> bytes);
+
 // The server leaves devid, direction and ep at 0 in replies, as the protocol requires.
-std::vector<uint8_t> EncodeRetSubmit(const RetSubmit &ret, std::span<const uint8_t> inData);
+// An isochronous reply must carry exactly ret.numberOfPackets descriptors after the data: the
+// client reads that many, so a reply without them desynchronizes the stream.
+std::vector<uint8_t> EncodeRetSubmit(
+    const RetSubmit &ret, std::span<const uint8_t> inData,
+    std::span<const IsoPacketDescriptor> iso = {});
+
+// RET_SUBMIT for an isochronous URB that failed as a whole: no data, every packet reported with
+// actual_length 0 and `status`, error_count = number of packets.
+std::vector<uint8_t> EncodeIsoFailure(
+    uint32_t seqnum, int32_t status, uint32_t startFrame,
+    std::span<const IsoPacketDescriptor> requested);
+
+// What the host controller reported for one packet of a completed isochronous IN transfer:
+// where in the transfer buffer the packet landed, how many bytes arrived, and an errno.
+struct IsoPacketResult {
+    uint32_t offset{};
+    uint32_t length{};
+    int32_t status{};
+};
+
+// RET_SUBMIT for a completed isochronous IN URB. As on Linux, the data of all packets is sent
+// back to back (actual_length bytes in total) and the client spreads it to the packet offsets
+// from the descriptors. Each packet's bytes are clamped to what the client asked for and to the
+// buffer; a packet without a result counts as failed with kProto.
+std::vector<uint8_t> EncodeIsoInCompletion(
+    uint32_t seqnum, uint32_t startFrame, std::span<const IsoPacketDescriptor> requested,
+    std::span<const IsoPacketResult> results, std::span<const uint8_t> buffer);
+
+// RET_SUBMIT for a completed isochronous OUT URB: every packet sent in full.
+std::vector<uint8_t> EncodeIsoOutCompletion(
+    uint32_t seqnum, uint32_t startFrame, std::span<const IsoPacketDescriptor> requested);
 std::vector<uint8_t> EncodeRetUnlink(const RetUnlink &ret);
 
 SetupPacket ParseSetup(const std::array<uint8_t, 8> &raw);

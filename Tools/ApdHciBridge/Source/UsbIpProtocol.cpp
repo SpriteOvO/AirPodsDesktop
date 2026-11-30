@@ -154,10 +154,85 @@ CmdUnlink ParseCmdUnlink(std::span<const uint8_t> header48)
     return c;
 }
 
-std::vector<uint8_t> EncodeRetSubmit(const RetSubmit &ret, std::span<const uint8_t> inData)
+std::vector<IsoPacketDescriptor> ParseIsoDescriptors(std::span<const uint8_t> bytes)
+{
+    std::vector<IsoPacketDescriptor> out;
+    out.reserve(bytes.size() / kIsoDescriptorSize);
+    for (size_t at = 0; at + kIsoDescriptorSize <= bytes.size(); at += kIsoDescriptorSize) {
+        out.push_back(
+            {ReadBe32(bytes, at), ReadBe32(bytes, at + 4), ReadBe32(bytes, at + 8),
+             static_cast<int32_t>(ReadBe32(bytes, at + 12))});
+    }
+    return out;
+}
+
+std::vector<uint8_t> EncodeIsoFailure(
+    uint32_t seqnum, int32_t status, uint32_t startFrame,
+    std::span<const IsoPacketDescriptor> requested)
+{
+    std::vector<IsoPacketDescriptor> packets;
+    packets.reserve(requested.size());
+    for (const auto &r : requested) {
+        packets.push_back({r.offset, r.length, 0, status});
+    }
+    const auto n = static_cast<uint32_t>(packets.size());
+    return EncodeRetSubmit({seqnum, status, 0, startFrame, n, n}, {}, packets);
+}
+
+std::vector<uint8_t> EncodeIsoInCompletion(
+    uint32_t seqnum, uint32_t startFrame, std::span<const IsoPacketDescriptor> requested,
+    std::span<const IsoPacketResult> results, std::span<const uint8_t> buffer)
+{
+    std::vector<IsoPacketDescriptor> packets;
+    std::vector<uint8_t> data;
+    packets.reserve(requested.size());
+    uint32_t errors = 0;
+    for (size_t i = 0; i < requested.size(); ++i) {
+        const auto &req = requested[i];
+        IsoPacketResult r{req.offset, 0, Errno::kProto};
+        if (i < results.size()) {
+            r = results[i];
+        }
+        uint32_t length = std::min(r.length, req.length);
+        if (r.offset >= buffer.size()) {
+            length = 0;
+        }
+        else {
+            length = std::min<uint32_t>(length, static_cast<uint32_t>(buffer.size() - r.offset));
+        }
+        if (length > 0) {
+            const auto from = buffer.begin() + r.offset;
+            data.insert(data.end(), from, from + length);
+        }
+        packets.push_back({req.offset, req.length, length, r.status});
+        if (r.status != 0) {
+            ++errors;
+        }
+    }
+    const auto n = static_cast<uint32_t>(packets.size());
+    return EncodeRetSubmit(
+        {seqnum, 0, static_cast<uint32_t>(data.size()), startFrame, n, errors}, data, packets);
+}
+
+std::vector<uint8_t> EncodeIsoOutCompletion(
+    uint32_t seqnum, uint32_t startFrame, std::span<const IsoPacketDescriptor> requested)
+{
+    std::vector<IsoPacketDescriptor> packets;
+    packets.reserve(requested.size());
+    uint32_t actual = 0;
+    for (const auto &req : requested) {
+        packets.push_back({req.offset, req.length, req.length, 0});
+        actual += req.length;
+    }
+    const auto n = static_cast<uint32_t>(packets.size());
+    return EncodeRetSubmit({seqnum, 0, actual, startFrame, n, 0}, {}, packets);
+}
+
+std::vector<uint8_t> EncodeRetSubmit(
+    const RetSubmit &ret, std::span<const uint8_t> inData, std::span<const IsoPacketDescriptor> iso)
 {
     std::vector<uint8_t> out;
-    out.reserve(kUrbHeaderSize + inData.size());
+    out.reserve(kUrbHeaderSize + inData.size() + iso.size() * kIsoDescriptorSize);
     PutBasicHeader(out, Command::RetSubmit, ret.seqnum);
     PutBe32(out, static_cast<uint32_t>(ret.status));
     PutBe32(out, ret.actualLength);
@@ -166,6 +241,12 @@ std::vector<uint8_t> EncodeRetSubmit(const RetSubmit &ret, std::span<const uint8
     PutBe32(out, ret.errorCount);
     out.insert(out.end(), 8, 0); // padding
     out.insert(out.end(), inData.begin(), inData.end());
+    for (const auto &d : iso) {
+        PutBe32(out, d.offset);
+        PutBe32(out, d.length);
+        PutBe32(out, d.actualLength);
+        PutBe32(out, static_cast<uint32_t>(d.status));
+    }
     return out;
 }
 

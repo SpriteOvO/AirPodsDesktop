@@ -73,20 +73,53 @@ private:
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
         bool hciEvent{false};              // interrupt IN read, traced under --hci-trace
+
+        // Isochronous transfers (SCO audio). The buffer is registered with WinUSB for this one
+        // transfer and unregistered when it completes.
+        bool iso{false};
+        std::vector<UsbIp::IsoPacketDescriptor> isoRequested;
+        std::vector<USBD_ISO_PACKET_DESCRIPTOR> isoResults; // IN only, filled by WinUSB
+        WINUSB_ISOCH_BUFFER_HANDLE isoBuffer{nullptr};
     };
+
+    // Counters for the periodic isochronous summary line. Guarded by _mutex.
+    struct IsoStats {
+        uint64_t inDone{}, inPackets{}, inBytes{}, inPacketErrors{};
+        uint64_t outDone{}, outBytes{};
+        uint64_t failed{};
+        int32_t lastFailure{};
+        int64_t lastLogMs{-1};
+    };
+
+    void HandleIso(
+        std::unique_ptr<PendingUrb> urb, const UsbIp::CmdSubmit &cmd,
+        const WinUsbDevice::Pipe &pipe, uint8_t address,
+        std::span<const UsbIp::IsoPacketDescriptor> iso);
+    static void PaceIsoFailure(size_t packets);
+    // Caller holds _mutex. Unregisters the isochronous buffer, if any.
+    static void ReleaseIsoLocked(PendingUrb &urb);
+    // Caller holds _mutex. Answers a finished isochronous URB and releases its buffer.
+    void CompleteIsoLocked(PendingUrb &urb, int32_t status);
+    // Caller holds _mutex. Logs the isochronous summary at most every 5 s.
+    void LogIsoStatsLocked();
 
     // Feeds one described HCI packet to the tracer and logs what it returns.
     void TraceHci(const Hci::Described &d);
 
     void HandleConnection(SOCKET s);
     void RunUrbSession(SOCKET s);
-    void HandleSubmit(const UsbIp::CmdSubmit &cmd, std::vector<uint8_t> outData);
+    void HandleSubmit(
+        const UsbIp::CmdSubmit &cmd, std::vector<uint8_t> outData,
+        std::span<const UsbIp::IsoPacketDescriptor> iso);
     void HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::CmdSubmit &cmd);
     void HandleUnlink(const UsbIp::CmdUnlink &cmd);
     void IssueOrFail(
         std::unique_ptr<PendingUrb> urb, const char *what,
         const std::function<BOOL(OVERLAPPED *)> &issue);
-    void CompleteImmediately(const UsbIp::CmdSubmit &cmd, int32_t status);
+    // An isochronous command is answered with one failed descriptor per requested packet.
+    void CompleteImmediately(
+        const UsbIp::CmdSubmit &cmd, int32_t status,
+        std::span<const UsbIp::IsoPacketDescriptor> iso = {});
     void CompletionLoop();
     void OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes);
 
@@ -108,6 +141,7 @@ private:
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
     std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>> _pending;
+    IsoStats _isoStats;
 
     std::mutex _traceMutex; // commands are traced on the session thread, events on completion
     Hci::Tracer _tracer;

@@ -273,6 +273,69 @@ void ParsesMysticLightDescriptors()
     CHECK(!alt.endpoints[1].IsIn());
 }
 
+void EncodesIsoFailureWithDescriptors()
+{
+    // Two requested packets: offset/length/actual/status, big-endian.
+    const auto requested =
+        UsbIp::ParseIsoDescriptors(Hex("00000000 0000003F 00000000 00000000"
+                                       "0000003F 0000003F 00000000 00000000"
+                                       "AABB")); // trailing partial entry ignored
+    CHECK(requested.size() == 2);
+    CHECK(requested[1].offset == 0x3F);
+    CHECK(requested[1].length == 0x3F);
+
+    const auto out = UsbIp::EncodeIsoFailure(0x1234, UsbIp::Errno::kNoSys, 0x10, requested);
+    CHECK(out.size() == UsbIp::kUrbHeaderSize + 2 * UsbIp::kIsoDescriptorSize);
+    const auto expectHeader =
+        Hex("00000003 00001234 00000000 00000000 00000000" // RET_SUBMIT, seqnum, devid/dir/ep 0
+            "FFFFFFDA 00000000 00000010 00000002 00000002" // -ENOSYS, actual 0, start, n, errors
+            "0000000000000000");
+    CHECK(std::equal(expectHeader.begin(), expectHeader.end(), out.begin()));
+    const auto expectIso = Hex("00000000 0000003F 00000000 FFFFFFDA"
+                               "0000003F 0000003F 00000000 FFFFFFDA");
+    CHECK(std::equal(expectIso.begin(), expectIso.end(), out.begin() + UsbIp::kUrbHeaderSize));
+}
+
+void PacksIsoInCompletion()
+{
+    // Three 4-byte packets requested; the controller delivered 3, 0 and 4 (clamped from 9) bytes.
+    const std::vector<UsbIp::IsoPacketDescriptor> req{{0, 4, 0, 0}, {4, 4, 0, 0}, {8, 4, 0, 0}};
+    const std::vector<UsbIp::IsoPacketResult> res{{0, 3, 0}, {4, 0, -18}, {8, 9, 0}};
+    const auto buffer = Hex("A1A2A3FF B1B2B3B4 C1C2C3C4");
+    const auto out = UsbIp::EncodeIsoInCompletion(7, 0x20, req, res, buffer);
+
+    const auto expectHeader = Hex(
+        "00000003 00000007 00000000 00000000 00000000"
+        "00000000 00000007 00000020 00000003 00000001" // status 0, actual 7, start, n 3, 1 error
+        "0000000000000000");
+    CHECK(out.size() == UsbIp::kUrbHeaderSize + 7 + 3 * UsbIp::kIsoDescriptorSize);
+    CHECK(std::equal(expectHeader.begin(), expectHeader.end(), out.begin()));
+    const auto expectData = Hex("A1A2A3 C1C2C3C4"); // back to back, no gap for the empty packet
+    CHECK(std::equal(expectData.begin(), expectData.end(), out.begin() + UsbIp::kUrbHeaderSize));
+    const auto expectIso = Hex("00000000 00000004 00000003 00000000"
+                               "00000004 00000004 00000000 FFFFFFEE"
+                               "00000008 00000004 00000004 00000000");
+    CHECK(std::equal(expectIso.begin(), expectIso.end(), out.begin() + UsbIp::kUrbHeaderSize + 7));
+
+    // Missing results and offsets past the buffer never read out of bounds.
+    const std::vector<UsbIp::IsoPacketResult> shortRes{{100, 4, 0}};
+    const auto out2 = UsbIp::EncodeIsoInCompletion(8, 0, req, shortRes, buffer);
+    CHECK(out2.size() == UsbIp::kUrbHeaderSize + 3 * UsbIp::kIsoDescriptorSize);
+    CHECK(out2[0x1B] == 0); // actual_length 0
+    CHECK(out2[0x27] == 2); // error_count 2 (the two missing results)
+}
+
+void EncodesIsoOutCompletion()
+{
+    const std::vector<UsbIp::IsoPacketDescriptor> req{{0, 63, 0, 0}};
+    const auto out = UsbIp::EncodeIsoOutCompletion(9, 0, req);
+    CHECK(out.size() == UsbIp::kUrbHeaderSize + UsbIp::kIsoDescriptorSize);
+    CHECK(out[0x1B] == 63); // actual_length
+    CHECK(out[0x23] == 1);  // number_of_packets
+    const auto expectIso = Hex("00000000 0000003F 0000003F 00000000");
+    CHECK(std::equal(expectIso.begin(), expectIso.end(), out.begin() + UsbIp::kUrbHeaderSize));
+}
+
 void RejectsMalformedConfiguration()
 {
     // wTotalLength claims more than we have.
@@ -301,6 +364,9 @@ int main()
     ParsesIntelRadioDescriptors();
     ParsesMysticLightDescriptors();
     RejectsMalformedConfiguration();
+    EncodesIsoFailureWithDescriptors();
+    PacksIsoInCompletion();
+    EncodesIsoOutCompletion();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

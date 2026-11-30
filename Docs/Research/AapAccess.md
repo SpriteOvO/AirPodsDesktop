@@ -507,6 +507,7 @@ Driver/ApdAap (WDK, 獨立建置)  ··· 只透過 Driver/Public/ApdAapPublic.h
 | M19 | [Bluetooth FAQ](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-faq) | 2017 的舊頁 |
 | M22 | [Driver Compatibility with HVCI](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard) | 2023-03 |
 | M23 | [Implement memory integrity compatible code](https://learn.microsoft.com/en-us/windows-hardware/drivers/driversecurity/implement-hvci-compatible-code) | |
+| M24 | [WinUsb_ReadIsochPipeAsap](https://learn.microsoft.com/en-us/windows/win32/api/winusb/nf-winusb-winusb_readisochpipeasap)、[WinUsb_WriteIsochPipeAsap](https://learn.microsoft.com/en-us/windows/win32/api/winusb/nf-winusb-winusb_writeisochpipeasap)、[WinUsb_RegisterIsochBuffer](https://learn.microsoft.com/en-us/windows/win32/api/winusb/nf-winusb-winusb_registerisochbuffer)、[Getting set up to use Windows Devices.Usb](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/getting-set-up-to-use-windows-devices-usb) | 2026-11-30 讀取 |
 
 **簽章與散布**
 
@@ -954,7 +955,8 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 | (2) 韌體載入、藍牙 radio 出現 | **通過。** 冷開機後實體控制器在 WinUSB 下沒有任何 driver 碰過，所以韌體一定是虛擬 radio 上的 ibtusb 經由 bridge 下載的：約 2.9 s 內 2,909 筆 bulk OUT（`0x02`）、77 筆 control OUT；之後出現第二次 SET_CONFIGURATION（推論：控制器切換到 operational firmware 後 host 重新設定）。ibtusb 在虛擬 instance 記錄的 `FWVersion` TLV 與接管前在實體 instance 記錄的**逐位元組相同**，其中 `1C 01 03` 為 image type 3（operational，依 [U20] 的定義）。`BTH\MS_BTHBRB`、`MS_BTHLE`、`MS_RFCOMM`、`MS_BTHPAN` 重新出現；BTHUSB 事件 18 與接管前的基準相同。**F-1 成立；R13（沒有 ACPI companion 時 ibtusb 無法啟動）在這顆 radio 上沒有發生；Q20 的前半回答為「可以啟動」，`_PRR` 是否會被呼叫仍未知** |
 | (3) 配對清單還在（Q16） | **通過。** AirPods 與 iPhone 的配對節點都在、狀態 OK。推論：配對以本機 radio 的藍牙位址為鍵，虛擬 radio 的位址與實體相同 |
 | (4) 連線與 A2DP | **通過。** 使用者確認播放聽起來正常、沒有察覺斷音。 13:40:11 在「設定 → 藍牙」按「連線」（省電仍開著，虛擬 radio 原本在 D2）：BTHUSB 立即把虛擬 radio 喚回 D0，先有一串 HCI command／event，13:40:14 起出現 ACL（bulk `0x02`）流量；AirPods 的 A2DP 與 Hands-Free 音訊端點都出現、狀態 OK。13:40:38 起 ACL OUT 穩定在每秒約 47 筆、約 32 KB/s（約 256 kbit/s；以位元率推論是 AAC，未驗證），每筆送出約 1 ms 內完成；7 byte 的 event 佔多數（推論：Number Of Completed Packets）。13:40:48–49 有一次約 0.7 s 的空檔，原因不明（使用者沒有聽到斷音，推論是暫停或切歌）。沒有任何錯誤 |
-| (5)–(6) HFP、其他裝置 | 待測 |
+| (5) HFP | **實作 isochronous 轉送後通過**（14:48）：錄音有聲音、HFP 期間音樂不中斷（音質降為 HFP）、結束後自動回到 A2DP。之前兩輪的失敗見表後的說明 |
+| (6) 其他裝置 | 待測 |
 | 錯誤 | 所有傳輸都成功；唯一的非零狀態是 host 主動取消的讀取（-104）。沒有收到 isochronous 請求、沒有 port reset 請求 |
 
 **新發現：虛擬 radio 會進 selective suspend。** 12:01:50 之後 BTHUSB 取消所有掛著的讀取、不再重新掛上，虛擬 radio 的最近電源狀態為 **D2**（實體 radio 依接管 INF 保持 D0）。USB/IP 沒有 remote wakeup，所以虛擬 radio 睡著時沒有人讀 HCI event；AirPods 主動發起的連線很可能不會被看到（推論，待測）。虛擬 radio 有 `MSPower_DeviceEnable`（`Enable = True`），也就是 Device Manager「允許電腦關閉這個裝置以節省電源」，可以逐 devnode 關掉：`Set-VirtualRadioAwake.ps1`（需系統管理員；`-Allow` 復原）。D3 據此補充：**實體與虛擬 radio 都必須保持清醒。**
@@ -997,6 +999,39 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 
 **重新判讀先前的「失敗」。** 這一輪從斷線到 AirPods 呼叫，間隔是 53–83 s（含收在盒子裡的約 30 s）。先前判為失敗的三次，使用者放棄等待、改按「連線」的時間點，分別在斷線後約 84 s（13:47:21 → 13:48:45）、64 s（13:49:03 → 13:50:07），以及約 81 s 時回報（13:58:34 → 13:59:55）。這些都落在這一輪成功所需的間隔裡，所以它們很可能**不是失敗，而是還沒等到 AirPods 呼叫**（推論）。成功的那幾次，間隔從 25 s 到 113 s 不等。
 
+**判準（5）HFP（14:22，`--hci-trace`）。** 使用者在 Windows 選 AirPods 的 Hands-Free 麥克風並測試。trace：14:22:39.191 `Setup_Synchronous_Connection` → `Synchronous_Connection_Complete status=ok handle=257 link=eSCO`，所以**語音連線在 HCI 層建立成功**；接著 `SET_INTERFACE if 1 alt 6`（WinUSB 切換成功），然後 isochronous URB（`0x83` IN 四筆、`0x03` OUT 一筆）被 bridge 以 `-ENOSYS` 拒絕。約 0.5 s 後（14:22:40.202）**usbip-win2 的 client 關掉了 TCP session**，bridge 沒有記錄任何協定錯誤。虛擬 radio 因此消失；14:23:10 usbip-win2 **自己重新 import**（30 s 後；推論是 0.9.8.1 client 的自動重連，沒有人手動 attach），控制器收到 `Reset`，整個 stack 重新初始化，AirPods 重新連上、A2DP 恢復。使用者感受到的「音樂中斷、過一段時間自動切回去」，其實就是這整段掉線與重新初始化，不是 HFP 正常結束後切回 A2DP。
+
+**推論的根因：bridge 對 isochronous URB 的失敗回覆格式不完整。** USB/IP 規定 isochronous 的 `RET_SUBMIT` 後面要跟 `number_of_packets` 個 iso packet descriptor（每個 16 byte）[U8]。bridge 的 `CompleteImmediately` 回 `-ENOSYS` 時照抄 CMD 的 `number_of_packets`，卻沒有附上 descriptor；client 會把下一個 header 當成 descriptor 讀，資料流從此錯位，於是斷線。這也和「沒有任何協定錯誤記錄、斷線發生在第一個 OUT iso 回覆之後」相符。未驗證；修正方式是失敗時也附上 descriptor（`actual_length = 0`，status 為錯誤碼），或者直接實作 isochronous 轉送（WinUSB 的 isoch API），後者才會讓 HFP 真的有聲音。
+
+**修正後重測（14:29 起，bridge 對 isochronous 回覆附上逐封包的失敗 descriptor）。** **TCP session 不再斷線**，推論的根因因此得到支持：缺少 descriptor 的確會讓 client 斷線。但出現新的行為：
+
+| eSCO 建立 | AirPods 斷開 eSCO | 這段期間被拒絕的 iso URB |
+|---|---|---|
+| 14:31:02 | 14:31:05 | 107,244 筆 |
+| 14:31:18 | 14:31:21 | 109,883 筆 |
+| 14:32:05 | 14:32:08 | 103,259 筆 |
+| 14:32:50 | 14:32:53 | 103,914 筆 |
+
+- 每次都是 `Setup_Synchronous_Connection` → `eSCO status=ok` → `SET_INTERFACE if 1 alt 6`，接著 client 以**每秒約 35,000 筆**的速度重送 isochronous URB（IN `0x83` 每筆 8 個封包、OUT `0x03` 每筆 1 個），因為 bridge 立即回失敗，client 立即重送。約 3 s 後 AirPods 以 reason 0x13 斷開 eSCO（推論：收不到語音資料），Windows 切回 alt 0，隔 13–45 s 再試一次，總共四次。
+- ACL 一直連著（handle 256，沒有 `Disconnection_Complete`），之後進入 sniff 模式，代表**沒有 A2DP 串流**。使用者回報音樂中斷之後**沒有自動恢復**；在 Windows 音效設定**手動把輸出切回 AirPods（立體聲）後就恢復**，所以 ACL 與 A2DP 本身沒有壞，只是 Windows 停在 Hands-Free 端點、沒有自己切回來。
+- 副作用：verbose 的 iso 拒絕記錄讓 log 在 2 分鐘內長到 35 MB。
+
+**結論：** 不完整的回覆是「整個虛擬 radio 掉線」的原因，修正後掉線消失；但只要 isochronous 不能轉送，HFP 就會卡在「eSCO 反覆建立又被 AirPods 斷開」，A2DP 也不會自己回來。HFP 要能用，唯一的路是實作 isochronous 轉送（WinUSB `WinUsb_RegisterIsochBuffer`／`ReadIsochPipeAsap`／`WriteIsochPipeAsap`）。在那之前，至少應該讓失敗回覆依封包時長延遲送出，並對 iso 失敗的 log 限流，避免 CPU 與 log 被灌爆。
+
+**isochronous 轉送（14:46 起）。** bridge 對每個 isochronous URB 以 `WinUsb_RegisterIsochBuffer` 註冊該筆緩衝區，IN 用 `WinUsb_ReadIsochPipeAsap`、OUT 用 `WinUsb_WriteIsochPipeAsap`（`ContinueStream = FALSE`），完成時解除註冊 [M24]。IN 的 overlapped byte 數一律是 0，所以每個封包的實際長度取自 WinUSB 回填的 `USBD_ISO_PACKET_DESCRIPTOR`；回給 client 時照 Linux 的做法把各封包資料前後相接，descriptor 帶原本的 offset 與實收長度，封包錯誤回 `-EXDEV`。失敗的回覆延遲到封包應有的時長之後才送（每封包 1 ms，最多 16 ms），iso 的 log 改為每 5 s 一行摘要。
+
+| 時間 | 經過 |
+|---|---|
+| 14:48:37 | eSCO 建立、alt 6。這段只有 IN（226 筆 URB、1,808 個封包、24.5 KB），**沒有 OUT**；14:48:40 AirPods 以 0x13 斷開 eSCO（推論：AirPods 收不到下行語音就掛斷；為何 Windows 這次沒送下行未知） |
+| 14:49:17 | eSCO 再次建立。每 5 s：IN 約 385 筆 URB、3,080 個封包、42 KB（約 8.4 KB/s），OUT 約 830 筆、52 KB（約 10.5 KB/s），**0 個封包錯誤、0 筆失敗**。速率與 64 kbit/s 的語音通道相符（推論） |
+| 14:49:28 | 主機 `Disconnect handle=257 reason=0x13`，`Disconnection_Complete reason=0x16`（使用者結束錄音），之後自動回到 A2DP |
+
+使用者回報：錄音有聲音；HFP 期間音樂音質變差但沒有中斷；之後自動恢復正常音質。**HFP 通過。**
+
+**剩下的問題：** 兩次 SCO 結束時，`SET_INTERFACE if 1 alt 0` 都回 **170（ERROR_BUSY）**，因為 isochronous 讀取還掛在 WinUSB 上，所以 interface 1 一直停在 alt 6。Linux 的 SET_INTERFACE 會先清掉舊 setting 的 endpoint；已改成先 `WinUsb_AbortPipe` 該 interface 目前 setting 的 pipe，等 isochronous 完成（最多 1 s），再切換，遇到 ERROR_BUSY 重試 5 次。
+
+**重測（14:56，修正後）：** 連續兩次 HFP（14:56:19–14:56:29、14:56:35–14:56:44），兩次都是 eSCO 建立 → `alt 6 -> 0` → 雙向語音（每 5 s IN 約 3,000 個封包、40–42 KB，OUT 約 750 筆、47 KB，**0 個封包錯誤、0 筆失敗**）→ 主機結束（reason 0x16）→ **`SET_INTERFACE if 1 alt 0 -> 0`**。ERROR_BUSY 消失，第二次 HFP 和第一次一樣正常。第一輪 14:48:37 那種「只有 IN、沒有 OUT、3 s 後被 AirPods 斷開」的情形這兩次沒有再出現。
+
 **判準（4）的結論：** 透過 bridge，AirPods 發起的自動重連可以運作；這一輪的 trace 裡沒有任何由 bridge、虛擬 radio 或 page scan 造成的漏接。重連前的等待由 AirPods 決定，原生驅動下是否一樣慢還沒量。省電要不要關仍沒有定論：省電開著時唯一的一次 AirPods 發起重連也成功了（13:43:42，喚醒來源不明），但虛擬 radio 睡著時 USB/IP 沒有遠端喚醒的路徑，所以維持 D3 的建議，讓虛擬 radio 保持清醒。
 
 **接管後到 I5 之間沒有藍牙。** 所以 I4 完成後立刻進行 I5：bridge（不需權限）開啟實體 radio → `usbip attach` → 觀察虛擬 radio 是否綁到 `oem117.inf`＋ibtusb、韌體是否載入。已知的限制：isochronous 還沒實作，所以 I5 第一輪預期 A2DP 可測、HFP 通話音訊會失敗；port reset 只回報成功而沒有真的重設（R13、Q20 相關）。
@@ -1021,6 +1056,7 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 [M19]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-faq
 [M22]: https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard
 [M23]: https://learn.microsoft.com/en-us/windows-hardware/drivers/driversecurity/implement-hvci-compatible-code
+[M24]: https://learn.microsoft.com/en-us/windows/win32/api/winusb/nf-winusb-winusb_readisochpipeasap
 [S1]: https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-
 [S2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/hardware-program-register
 [S3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs

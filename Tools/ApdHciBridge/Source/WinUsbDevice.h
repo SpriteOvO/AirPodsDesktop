@@ -70,6 +70,9 @@ public:
     DWORD SetAlternateSetting(uint8_t interfaceNumber, uint8_t alternateSetting);
     DWORD ResetPipe(uint8_t address);
 
+    // Cancels the outstanding transfers on the pipes of one interface's current setting.
+    void AbortInterface(uint8_t interfaceNumber);
+
     // Cancels every outstanding transfer on every pipe of every interface.
     void AbortAll();
 

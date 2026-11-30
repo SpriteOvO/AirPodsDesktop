@@ -2,8 +2,8 @@
 
 Route C prototype from `Docs/Research/AapAccess.md` section 8. Exports one USB device that is
 bound to WinUSB over USB/IP (protocol 1.1.1) on `127.0.0.1`, so the usbip-win2 client can attach
-it as a virtual device. This stage forwards traffic transparently: it can trace HCI metadata but
-changes nothing, has no injection yet, and does not implement isochronous transfers.
+it as a virtual device. This stage forwards traffic transparently, isochronous transfers (SCO
+audio for HFP) included: it can trace HCI metadata but changes nothing, and has no injection yet.
 
 Not part of the AirPodsDesktop build. Build it on its own:
 
@@ -40,7 +40,7 @@ every 5 s instead of logged one by one.
 | `Source/UsbIpProtocol.*` | Pure USB/IP codec (the future `apd_usbip`) |
 | `Source/UsbDescriptors.*` | Pure descriptor parser; routes endpoints to interfaces |
 | `Source/WinUsbDevice.*` | WinUSB device: open by instance ID, interfaces, alternate settings |
-| `Source/UsbIpServer.*` | TCP server, URB dispatch, unlink, I/O completion port |
+| `Source/UsbIpServer.*` | TCP server, URB dispatch, unlink, I/O completion port, isochronous transfers through WinUSB |
 | `Source/HciTrace.*` | Pure HCI metadata decoder (allowlist) and the noisy-packet summarizer |
 | `Tests/UsbIpProtocolTests.cpp` | Codec and parser tests (kernel doc captures, measured descriptors) |
 | `Tests/HciTraceTests.cpp` | Decoder tests, including that addresses and keys stay out of the log |
