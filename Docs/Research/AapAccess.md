@@ -956,7 +956,7 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 | (3) 配對清單還在（Q16） | **通過。** AirPods 與 iPhone 的配對節點都在、狀態 OK。推論：配對以本機 radio 的藍牙位址為鍵，虛擬 radio 的位址與實體相同 |
 | (4) 連線與 A2DP | **通過。** 使用者確認播放聽起來正常、沒有察覺斷音。 13:40:11 在「設定 → 藍牙」按「連線」（省電仍開著，虛擬 radio 原本在 D2）：BTHUSB 立即把虛擬 radio 喚回 D0，先有一串 HCI command／event，13:40:14 起出現 ACL（bulk `0x02`）流量；AirPods 的 A2DP 與 Hands-Free 音訊端點都出現、狀態 OK。13:40:38 起 ACL OUT 穩定在每秒約 47 筆、約 32 KB/s（約 256 kbit/s；以位元率推論是 AAC，未驗證），每筆送出約 1 ms 內完成；7 byte 的 event 佔多數（推論：Number Of Completed Packets）。13:40:48–49 有一次約 0.7 s 的空檔，原因不明（使用者沒有聽到斷音，推論是暫停或切歌）。沒有任何錯誤 |
 | (5) HFP | **實作 isochronous 轉送後通過**（14:48）：錄音有聲音、HFP 期間音樂不中斷（音質降為 HFP）、結束後自動回到 A2DP。之前兩輪的失敗見表後的說明 |
-| (6) 其他裝置 | 待測 |
+| (6) 其他裝置 | **通過（只測了已配對的 iPhone；配對新裝置未測）。** 見表後的說明 |
 | 錯誤 | 所有傳輸都成功；唯一的非零狀態是 host 主動取消的讀取（-104）。沒有收到 isochronous 請求、沒有 port reset 請求 |
 
 **新發現：虛擬 radio 會進 selective suspend。** 12:01:50 之後 BTHUSB 取消所有掛著的讀取、不再重新掛上，虛擬 radio 的最近電源狀態為 **D2**（實體 radio 依接管 INF 保持 D0）。USB/IP 沒有 remote wakeup，所以虛擬 radio 睡著時沒有人讀 HCI event；AirPods 主動發起的連線很可能不會被看到（推論，待測）。虛擬 radio 有 `MSPower_DeviceEnable`（`Enable = True`），也就是 Device Manager「允許電腦關閉這個裝置以節省電源」，可以逐 devnode 關掉：`Set-VirtualRadioAwake.ps1`（需系統管理員；`-Allow` 復原）。D3 據此補充：**實體與虛擬 radio 都必須保持清醒。**
@@ -1031,6 +1031,19 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 **剩下的問題：** 兩次 SCO 結束時，`SET_INTERFACE if 1 alt 0` 都回 **170（ERROR_BUSY）**，因為 isochronous 讀取還掛在 WinUSB 上，所以 interface 1 一直停在 alt 6。Linux 的 SET_INTERFACE 會先清掉舊 setting 的 endpoint；已改成先 `WinUsb_AbortPipe` 該 interface 目前 setting 的 pipe，等 isochronous 完成（最多 1 s），再切換，遇到 ERROR_BUSY 重試 5 次。
 
 **重測（14:56，修正後）：** 連續兩次 HFP（14:56:19–14:56:29、14:56:35–14:56:44），兩次都是 eSCO 建立 → `alt 6 -> 0` → 雙向語音（每 5 s IN 約 3,000 個封包、40–42 KB，OUT 約 750 筆、47 KB，**0 個封包錯誤、0 筆失敗**）→ 主機結束（reason 0x16）→ **`SET_INTERFACE if 1 alt 0 -> 0`**。ERROR_BUSY 消失，第二次 HFP 和第一次一樣正常。第一輪 14:48:37 那種「只有 IN、沒有 OUT、3 s 後被 AirPods 斷開」的情形這兩次沒有再出現。
+
+**判準（6）其他裝置（15:04，`--hci-trace`）。** 這台電腦除了 AirPods 只配對過一支 iPhone（傳統藍牙的 A2DP SNK、Hands-Free HF、AVRCP、PAN、PSE、MAP，加上一組 BLE GATT 服務）。AirPods 在整段期間持續播放 A2DP（Number_Of_Completed_Packets 維持約 47／s，沒有中斷），所以下面都是在**多條連線並存**的情況下：
+
+| 時間 | 測試 | trace |
+|---|---|---|
+| 15:04:09 | 在設定裡連 iPhone | 由 iPhone 發起：`Connection_Request` → `Accept` → `Role_Change` → `Connection_Complete status=ok handle=512`，`Link_Key_Request`／`Reply`，`Encryption_Change enabled=2` |
+| 15:04:24 | 手機連結（BLE） | `LE_Extended_Create_Connection` → `LE_Enhanced_Connection_Complete status=ok handle=2048 role=central` → `LE_Enable_Encryption` → `Encryption_Change enabled=1`，接著 PHY 更新與兩次 `LE_Connection_Update_Complete status=ok` |
+| 15:04:36、15:04:44 | 「新增裝置」掃描 | 兩次 `Inquiry` → `Inquiry_Cancel`，期間 `scan=inquiry+page`、LE 廣播報告照常 |
+| 15:05:09 | （iPhone 端） | iPhone 以 0x13 同時斷開 ACL 與 LE，Windows 隨即 `Create_Connection`，15:05:13 `Connection_Complete status=ok`，自動重連 |
+
+使用者確認三項都正常。整段 trace **沒有任何非 ok 的 status**。同時存在三條連線（AirPods ACL、iPhone ACL、iPhone LE）時 A2DP 不受影響。沒有測到的是**配對新裝置**（SSP 的 IO capability／數字確認，或 LE 的 SMP 配對），因為手邊沒有可配對的裝置；已配對裝置的 link key 認證與 LE 加密則都走過了。
+
+另外，在 AirPods 的 BTHENUM 服務節點裡看到 **AAP Client** 與 **AAP Server** 兩個 SDP 服務項目，與第 3.1 節的 AAP 協定相關，之後做 AAP 注入（I8）時可以拿來對照。
 
 **判準（4）的結論：** 透過 bridge，AirPods 發起的自動重連可以運作；這一輪的 trace 裡沒有任何由 bridge、虛擬 radio 或 page scan 造成的漏接。重連前的等待由 AirPods 決定，原生驅動下是否一樣慢還沒量。省電要不要關仍沒有定論：省電開著時唯一的一次 AirPods 發起重連也成功了（13:43:42，喚醒來源不明），但虛擬 radio 睡著時 USB/IP 沒有遠端喚醒的路徑，所以維持 D3 的建議，讓虛擬 radio 保持清醒。
 
