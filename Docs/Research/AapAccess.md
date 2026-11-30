@@ -1325,6 +1325,39 @@ I9 判準：
 
 **驗證（第二台，不改機器）：** 以 bridge 指向這台綁在 BTHUSB 上的 RZ616 `MI_00`、加假的注入位址，bridge 回報「綁在 BTHUSB、不是 WinUSB」並持續等待，不開啟裝置；以 pipe client 連上後收到的 Status 為 `00 00 02`（radio 被別的 driver 綁走）。app 端的通知與 UAC 修復需要以 SYSTEM 或系統管理員擁有的 pipe 才會被 app 信任，尚未端對端執行；在有接管的機器上驗證：讓 Windows Update（或手動在裝置管理員）換回廠商 driver，確認通知出現、修復後 bridge 自行恢復。
 
+### 8.26 RZ616 走方案 C：準備與步驟（2026-12-01）
+
+專案擁有者決定在第二台的 RZ616（MediaTek MT7922）上也做方案 C。以下是不改機器就能完成的準備，以及之後每一步要做的事；每一步都要擁有者同意，需要系統管理員權限的腳本由擁有者執行。
+
+**準備（已完成，未改變系統）：**
+
+| 項目 | 內容 |
+|---|---|
+| radio profile | 腳本資料夾由 `Driver/IntelTakeover` 改名為 `Driver/Takeover`，`Restore-IntelDriver.ps1` 改名為 `Restore-VendorDriver.ps1`（`-IntelInf` 保留為 `-VendorInf` 的別名）。`DeviceDriver.psm1` 的 profile 列出各 radio 的差異：devnode 的 hardware ID、廠商套件的 provider、接管 INF、state 檔名與 usbip 顯示的 VID:PID。不給 `-Radio` 時用這台唯一存在的已知 radio；第二台自動選到 MediaTek。Intel 沿用 `intel-takeover.state.json`，第一台的 state 檔仍可讀；state 新增 `vendorInf` 與 `instance`，舊的 `intelInf` 仍會讀 |
+| 接管 INF | `ApdHciBridgeMediaTek.inf`：只比對 compatible ID `USB\COMPAT_VID_0e8d&Class_e0&SubClass_01&Prot_01`，`DeviceIdleEnabled = 0`。以 `DI_ENUMSINGLEINF` 唯讀驗證：它對 `MI_00` 提供 driver，對 parent 不提供；Intel 的接管 INF 對 `MI_00` 不提供；使用中的 `oem26.inf` 仍對 `MI_00` 提供（還原路徑成立）。`makecat` 試產 catalog 成功 |
+| composite 的 device interface | 唯讀確認：`GUID_DEVINTERFACE_USB_DEVICE` 只註冊在 parent（usbhub 為整顆裝置註冊），`MI_00` 沒有，bridge 原本會找不到它。INF 以 `DeviceInterfaceGUIDs` 讓 WinUSB 註冊 bridge 自己的 GUID `{5A782440-F118-4820-96D4-3C257DF185F8}`，bridge 開啟與 `--list` 都改為兩種 GUID 擇一 |
+| 備份腳本 | `Backup-Radio.ps1`（I1 的通用版）：建立備份資料夾，存 driver 與裝置清單、以 `pnputil /export-driver` 匯出廠商套件、匯出 radio 的 Enum／driver 機碼與 BTHUSB、MTKBTFilterx64 服務機碼、建立還原點「pre-ApdHciBridge MediaTek」（24 小時內已有還原點時 Windows 會略過，腳本會檢查並警告）、寫 `RESCUE.txt`。資料夾內含這台的藍牙位址，不進 repo |
+| 測試裝置 | 這台主機板的 MSI Mystic Light 控制器是 `1462:7D76`（第一台是 `7D99`）。`ApdWinUsbTest.inf` 加上 `7D76`，`MsiTest` 腳本以 `-HardwareId` 或自動偵測選擇；唯讀驗證 INF 對它提供 driver |
+| 環境 | 沒有藍牙鍵盤或滑鼠；配對的藍牙裝置 4 個；usbip-win2 尚未安裝；還原點需要系統管理員權限才能查 |
+
+**步驟（對應第一台的 I1–I9）：**
+
+| 步驟 | 動作 | 改動 | 通過條件 |
+|---|---|---|---|
+| M1 | `Backup-Radio.ps1 -BackupDir <資料夾>` | 備份檔案與一個還原點 | RESCUE.txt、匯出的 `mtkbtfilter.inf` 套件、還原點都在 |
+| M2 | 安裝 usbip-win2 0.9.8.1（先比對 SHA-256 `38cad6d4…8518a`，8.10） | 兩個 WHQL kernel driver、USB hub 重新列舉 | `usbip.exe` 可執行，Driver Store 的 `.cat` 為 WHQL |
+| M3 | `MsiTest/Install-TestDriver.ps1` 把 `7D76` 綁到 WinUSB，bridge 以 `--test-product-id` 匯出，`usbip attach` | 暫時無法調燈效 | 虛擬裝置列舉成功；驗證這台的 usbip-win2 與 bridge，不碰藍牙。之後 `Uninstall-TestDriver.ps1` |
+| M4 | `Install-Takeover.ps1`（MediaTek） | **藍牙中斷**，直到 M5 或還原 | `MI_00` 在 WinUSB 上，`ApdHciBridge.exe --list` 看得到它 |
+| M5 | bridge 開 `MI_00`、`usbip attach` | 無 | 虛擬 composite 裝置 → usbccgp → `MI_00` 載入 `mtkbtfilter.inf`；**韌體下載成功**（最大未知：WMT 輪詢與 recipient 0x1E 的 vendor request 經 WinUSB 是否被接受）；AirPods 連上、A2DP 與 HFP 正常 |
+| M6 | `Install-BridgeTask.ps1`，停用／睡眠／休眠／重開機／停止 bridge | 排程工作 | 每項 60 s 內自行恢復，沒有殘留裝置 |
+| M7 | `--hci-trace` 觀察 | 無 | 取得 buffer 數、CID 配置等，與 Intel 比較 |
+| M8 | `-InjectAap` | 無 | A4 判準，app 顯示精確電量與降噪控制 |
+| M9 | `Uninstall-BridgeTask.ps1`、`Restore-VendorDriver.ps1`、重開機 | 還原 | 原生 stack 回來、配對仍在、沒有殘留 |
+
+**中止條件：** M5 的韌體下載失敗或 MTKBTFilter 無法在虛擬裝置上啟動時，記錄 log 後立刻執行 M9 還原；這代表方案 C 在 MT7922 上需要 bridge 端額外處理（例如 vendor request 的轉換），要再評估。
+
+**第一台注意：** 它的工作目錄停在 4d5bbce，腳本仍是舊名，RESCUE.txt 也寫 `Restore-IntelDriver.ps1`。若更新到新版，改用 `Driver/Takeover/Restore-VendorDriver.ps1`（state 檔名不變）。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview
