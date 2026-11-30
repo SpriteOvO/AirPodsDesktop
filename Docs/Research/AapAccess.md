@@ -559,6 +559,8 @@ Driver/ApdAap (WDK, 獨立建置)  ··· 只透過 Driver/Public/ApdAapPublic.h
 | U24 | [DiRollbackDriver](https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-dirollbackdriver) | |
 | U25 | [usbip-win2 wiki: v.0.9.8.1](https://github.com/vadimgrn/usbip-win2/wiki/v.0.9.8.1) | 2026-11-30 讀取 |
 | U26 | [OSSign/vadimgrn--usbip-win2](https://github.com/OSSign/vadimgrn--usbip-win2) | 沒有 release |
+| U27 | [Linux drivers/bluetooth/btmtk.c](https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btmtk.c) | GPL-2.0，僅引用事實；2026-11-30 經摘要工具讀取 master |
+| U28 | [Bluetooth: btusb: mediatek: add MT7922 subsystem reset（v5）](https://lists.infradead.org/pipermail/linux-mediatek/2024-May/079180.html) | 2024-05 的 patch 討論 |
 
 **Bluetooth Core 5.4 與 user-mode stack**
 
@@ -1236,7 +1238,7 @@ I9 判準：
 | 托盤 | 「Noise control」子選單（Off、Noise cancellation、Transparency、Adaptive），只在 AirPods 經由 AAP 回報 listening mode 時出現 |
 | 測試 | `AirPodsDomainTests` 新增 4 項（battery、listening mode、編碼、pipe frame），全部 16 項 CTest 通過；bridge 新增 `AapPipeTests` |
 
-**第一次端對端（17:45–17:46）：** app 在 17:45:54 連上 pipe；17:46:08 新的 ACL 上注入、handshake 10 ms、0x0F 後 55 ms 收到 battery（左 38%、右 35%）。17:46:27.8 與 17:46:30.4 app 從托盤送出兩次 0x0D，AirPods 各在約 0.9–1.0 s 後回報新的 0x0009（與 3.1 節「約 1 s echo」相符）。使用者看到的結果（電量顯示、聽到的模式變化）尚未記錄。
+**第一次端對端（17:45–17:46）：** app 在 17:45:54 連上 pipe；17:46:08 新的 ACL 上注入、handshake 10 ms、0x0F 後 55 ms 收到 battery（左 38%、右 35%）。17:46:27.8 與 17:46:30.4 app 從托盤送出兩次 0x0D，AirPods 各在約 0.9–1.0 s 後回報新的 0x0009（與 3.1 節「約 1 s echo」相符）。使用者確認（事後補記）：托盤與 popup 的電量顯示為精確百分比（不是廣播的 10 的倍數），從托盤切換降噪模式時耳朵聽得出模式改變。
 
 **推送後的安全審查與修正（同日）：** 自動安全審查對推送內容提出三項，都成立並已修正：
 
@@ -1247,6 +1249,44 @@ I9 判準：
 | log 目錄在 `%ProgramData%`，一般使用者可預先建立並保有擁有者權限，再用連結把 SYSTEM 寫的 log 導到任意檔案（HIGH） | 改放 `%ProgramFiles%\ApdHciBridge\logs`（只有系統管理員能建立）；腳本拒絕 reparse point 與擁有者不是 SYSTEM／Administrators 的資料夾，並明確設定擁有者與 DACL |
 
 這三項都只在 bridge 與安裝腳本；app 端 client 原本就只接受 owner 為 LocalSystem 或 Administrators 的 pipe。新版 bridge 尚未部署。
+
+### 8.24 換到第二台開發機（2026-11-30）：腳本參數化、SCO 節流、RZ616 評估
+
+開發移到第二台電腦（桌機）。前 23 節的實測機仍在接管狀態，排程工作跑的是 4d5bbce 之前的 bridge，安全修正尚未部署；還原照 8.22 依序執行 `Uninstall-BridgeTask.ps1`、`Restore-IntelDriver.ps1` 後重開機。
+
+**腳本參數化。** `Driver/IntelTakeover` 與 `Driver/MsiTest` 原本寫死第一台的 radio instance、備份資料夾、Intel 套件名稱（`oem117.inf`）與 SDK 版本，換機就會作用在錯的地方。改成：
+
+| 項目 | 作法 |
+|---|---|
+| 備份資料夾 | 每個腳本收 `-BackupDir`，或讀環境變數 `APD_BLUETOOTH_BACKUP`；資料夾必須已存在（備份步驟建立，裡面有 RESCUE.txt），找不到就在改任何東西之前停止 |
+| 實體／虛擬裝置 | 依 hardware ID 找唯一一個 present 的裝置，以「祖先中有沒有 PCI host controller」區分實體與 usbip-win2 的虛擬複本（兩者 hardware ID 相同）；`-InstanceId` 可覆寫。找到的不是剛好一個就停止 |
+| Intel 套件 | `Install-Takeover.ps1` 的預檢改為「radio 在 BTHUSB 上、套件是 Intel 提供的 `oemNN.inf`」，並把該名稱記進 state 檔；`Restore-IntelDriver.ps1` 依序用 `-IntelInf`、state 檔、Driver Store 中唯一一個能驅動這顆 radio 的 Intel Bluetooth 套件（以 `DI_ENUMSINGLEINF` 檢查）。舊 state 檔（第一台）走最後一條路，仍會找到 `oem117.inf` |
+| SDK 工具 | `makecat.exe`、`signtool.exe` 取已安裝的最新 Windows SDK |
+| 還原訊息 | `Restore-IntelDriver.ps1` 的 DONE 明說要重開機才會載入（8.22 的教訓） |
+
+共用函式在 `Driver/DeviceDriver.psm1`。在第二台上以 PowerShell 7 與 Windows PowerShell 5.1 驗證：所有腳本可解析、維持 ASCII，偵測函式對這台的 RZ616 回報一個實體裝置、零個虛擬裝置，沒有 Intel radio 時明確停止。腳本本身需要系統管理員權限、會改動系統，沒有在第二台執行。
+
+**SCO 節流（`--pace-sco`，實驗）。** 重看 8.15 與 8.19 的數字可以算出溢位的來源：eSCO 用 alt 6（63 byte），IN 每 5 s 42 KB，正好是每 7.5 ms 一個 63-byte 封包的空中速率；OUT 每 5 s 約 830 筆、每筆一個 63-byte 封包，也就是每 6 ms 一筆，**每秒多出約 33 筆**，與「約每 30 ms 一次 `Data_Buffer_Overflow`」吻合：controller 丟掉的正是多送的封包。兩輪 HFP 的 OUT 筆數不同（830 與 750），代表 host 的送出節奏跟著 OUT 完成回覆走，而不是自己的固定時鐘（推論）。bridge 太快完成 OUT，host 就送得太快。
+
+`Source/ScoPacer.*`（純邏輯，`Tests/ScoPacerTests.cpp`）以 SCO IN 實際收到的位元組數當時脈：每收到 IN 位元組就增加 credit（上限約 4 個封包，小於 controller 的 6 個 SCO buffer），OUT 用掉 credit 才發出，不夠就依序暫存，等 IN 帶來 credit 再發。連續 50 ms 沒有 IN 資料時不節流（新串流、或 IN 停了），所以節流只會延後 OUT，不會因為缺 IN 而卡住。暫存超過 8 筆（約 50 ms）時丟掉最舊的一筆、回報 host 已完成：只有 host 不會減速時才會發生，失去的就是 controller 原本會丟的那部分，但不觸發 overflow、延遲有上限。暫存中的 URB 被 UNLINK 時直接回 RET_UNLINK；`SET_INTERFACE` 與 session 結束時全部取消。預設關閉，以 `--pace-sco`（`Install-BridgeTask.ps1 -PaceSco`）開啟，5 s 摘要多一行 `sco pacing`（暫存、丟棄、未節流的筆數）。
+
+**待實機驗證：** 在 Intel 機器上開與不開 `-PaceSco` 各錄一段 HFP，比較 `Data_Buffer_Overflow` 的次數、`sco pacing` 的丟棄數（host 若真的跟著完成回覆走，應接近 0），以及耳機端是否聽得出差異。
+
+**RZ616（MediaTek MT7922）能不能走方案 C：文件評估，未動驅動。** 第二台的藍牙是 AMD RZ616：Wi-Fi 走 PCIe，藍牙是 USB composite 裝置 `0E8D:0616` 底下唯一的 function `MI_00`（bus 回報名稱 BT_FUNCTION），執行中的 stack 為 **BTHUSB ＞ MTKBTFilterx64 ＞ usbccgp**，套件是 Mediatek 的 `mtkbtfilter.inf`（WHQL，以 hardware ID `USB\VID_0E8D&PID_0616&MI_00` 比對），inbox 的 `bth.inf` 以 compatible ID 比對、排名較低。
+
+| 面向 | Intel AX211（已驗證） | RZ616 | 對方案 C 的含意 |
+|---|---|---|---|
+| 驅動結構 | ibtusb 是 BTHUSB 的 lower filter，負責韌體 | MTKBTFilterx64 是 BTHUSB 的 lower filter | 同一型態：讓 vendor filter 在虛擬 radio 上照常載入（推論） |
+| 韌體 | 每次冷開機下載（8.15） | Linux 的 MT7922 路徑每次 setup 都經 HCI vendor opcode 0xFC6F（WMT）下載 `BT_RAM_CODE_MT7922_1_1_hdr.bin`，每段最多 250 byte，沒有「已載入就略過」的檢查（只有逐段的 done 狀態）[U27] | 和 Intel 一樣必須由虛擬 radio 上的 vendor driver 經 bridge 下載；Windows driver 的實際流程未知 |
+| WMT 回覆 | 走 interrupt IN | Linux 以 EP0 的 vendor control IN（`bmRequestType` 0xC0、`bRequest` 1、`wValue` 0x30、長度 64）每 0.5 ms 輪詢 [U27] | bridge 已轉送一般 control 傳輸；下載期間 EP0 往返很密，loopback 的延遲要實測 |
+| 暫存器存取 | — | Linux 以 vendor control 讀寫晶片暫存器，`bmRequestType` 0x5E／0xDE 的 recipient 欄位是 USB 保留值 0x1E [U27] | **WinUSB 會不會拒絕保留的 recipient 是最大未知**；bridge 對這種請求用 default handle |
+| 復原 | port reset 只回報成功（8.12） | Linux 的 MT7922 subsystem reset 只寫暫存器，不做 USB port reset、不重新列舉 [U27] [U28] | 這點對 USB/IP 比 Intel 友善（推論，Windows driver 的作法未驗證） |
+| USB 拓樸 | 單一裝置，class E0 | composite：usbccgp 底下的 `MI_00`；Linux 另在 interface 2 以 interrupt 端點傳 LE ISO [U27] | 接管要綁 `MI_00` 而不是 parent [U13]；WinUSB 要能取得 function 內的 interface 1（SCO）與 2。虛擬 radio 也會是 composite，usbccgp 再列舉出 `MI_00` 給 Mediatek 套件（推論） |
+| 接管 INF 比對 | 只比對 compatible ID，讓 Intel 的 hardware ID 套件在虛擬 radio 上勝出（8.12） | 同樣只能比對 compatible ID（`USB\COMPAT_VID_0e8d&Class_e0&SubClass_01&Prot_01` 一類），實體 radio 用 `DiInstallDevice` 指定 | 設計 D2 可沿用 |
+| Wi-Fi | 獨立 | 同一顆晶片，Wi-Fi 在 PCIe（mtkwl6ex） | 接管 USB 藍牙不影響 Wi-Fi 的 bus；但 MediaTek 的藍牙與 Wi-Fi 共存協調是否經由 driver 之間的介面，未知 |
+| 已知案例 | usbip-win2 上 Intel AX201 列舉失敗的 issue [U4]，AX211 實測可用 | 沒有找到 MediaTek 藍牙經 usbip-win2 的成功或失敗報告 | 無前例 |
+
+**結論：** RZ616 與 Intel 在「vendor filter 掛在 BTHUSB 下、韌體由主機每次下載」這個核心結構上相同，所以方案 C 在原理上可行；不同之處是 composite function、EP0 上的 WMT 輪詢、以及帶保留 recipient 的 vendor 請求。後者若被 WinUSB 拒絕，韌體下載會在第一步失敗，方案 C 在這顆晶片上就不成立。要確認只能做一輪對應 I0–I5 的實測（唯讀補查 → 備份與還原點 → WinUSB 接管 `MI_00` → bridge → 虛擬 radio 上 MTKBTFilter 是否載入、韌體是否下載成功），每一步都要擁有者同意。可以先做、且不改機器的是 I0 的唯讀補查：傾印 `MI_00` 的 configuration descriptor（interface 數、interface 1 的 alternate setting、interface 2 的端點），並讀 Kernel-PnP 與 MTKBTFilter 的事件記錄，看開機時是否重新列舉。
 
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
@@ -1311,6 +1351,8 @@ I9 判準：
 [U24]: https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-dirollbackdriver
 [U25]: https://github.com/vadimgrn/usbip-win2/wiki/v.0.9.8.1
 [U26]: https://github.com/OSSign/vadimgrn--usbip-win2
+[U27]: https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btmtk.c
+[U28]: https://lists.infradead.org/pipermail/linux-mediatek/2024-May/079180.html
 [B1]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/host-controller-interface-functional-specification.html
 [B2]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host/logical-link-control-and-adaptation-protocol-specification.html
 [B3]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/low-energy-controller/link-layer-specification.html
