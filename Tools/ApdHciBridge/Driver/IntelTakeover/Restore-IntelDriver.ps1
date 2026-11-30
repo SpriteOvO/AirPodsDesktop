@@ -16,7 +16,14 @@ try {
     $state = if (Test-Path $stateFile) { Get-Content $stateFile | ConvertFrom-Json } else { $null }
     if (-not $state) { 'No state file; restoring the driver only.' }
 
-    # The virtual radio goes first, so nothing is using the physical one.
+    # The bridge and the virtual radio go first, so nothing is using the physical one.
+    if (Get-ScheduledTask -TaskName 'ApdHciBridge' -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName 'ApdHciBridge'
+        Disable-ScheduledTask -TaskName 'ApdHciBridge' | Out-Null
+        'Bridge task stopped and disabled (Uninstall-BridgeTask.ps1 removes it).'
+    }
+    Get-Process ApdHciBridge -ErrorAction SilentlyContinue | Stop-Process -Force
+    & 'C:\Program Files\USBip\usbip.exe' attach --stop-all 2>$null
     & 'C:\Program Files\USBip\usbip.exe' detach --all 2>$null
     "Radio before: service=$((Get-PnpDevice -InstanceId $instance).Service) inf=$(Get-DeviceDriverInf $instance)"
 

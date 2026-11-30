@@ -153,6 +153,13 @@ void UsbIpServer::Run()
         setsockopt(
             s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&noDelay), sizeof(noDelay));
         HandleConnection(s);
+        if (_stopping) {
+            // Abortive close: no TIME_WAIT on our side, so a --persist restart can bind the
+            // port again at once (SO_EXCLUSIVEADDRUSE refuses while TIME_WAIT entries remain).
+            linger abort{1, 0};
+            setsockopt(
+                s, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char *>(&abort), sizeof(abort));
+        }
         closesocket(s);
     }
 }
@@ -203,6 +210,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         std::lock_guard lock(_mutex);
         _client = s;
         _sessionBroken = false;
+        _resetSucceeded = false;
     }
 
     uint8_t header[UsbIp::kUrbHeaderSize];
@@ -303,7 +311,7 @@ void UsbIpServer::HandleSubmit(
     }
 
     // HCI events arrive on the interrupt IN endpoint (Bluetooth Core, Vol 4, Part B).
-    urb->hciEvent = _options.hciTrace && cmd.base.direction == UsbIp::kDirIn &&
+    urb->hciEvent = cmd.base.direction == UsbIp::kDirIn &&
                     pipe->endpoint.type == UsbDesc::TransferType::Interrupt;
 
     auto *raw = urb.get();
@@ -674,7 +682,31 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
 
     if (urb.hciEvent && status == 0 && !urb.unlinked) {
         const auto n = std::min<size_t>(bytes, urb.buffer.size());
-        TraceHci(Hci::DescribeEvent(std::span<const uint8_t>(urb.buffer.data(), n)));
+        const std::span<const uint8_t> event(urb.buffer.data(), n);
+        if (_options.hciTrace) {
+            TraceHci(Hci::DescribeEvent(event));
+        }
+        // Design D3: across hibernate the controller loses power and falls back to its
+        // bootloader, but the physical device is not re-enumerated and the session survives
+        // (2026-11-30). The vendor driver re-initializes and downloads firmware only on a fresh
+        // device, so an HCI_Reset that fails after one succeeded in this session ends it:
+        // usbip-win2 removes the virtual radio and attaches a new one. Only "after one
+        // succeeded", so a Reset the driver may try while still in the bootloader at a cold
+        // start can never loop. This reply is not sent; the session is already broken.
+        if (const auto reset = Hci::ResetCompleteStatus(event)) {
+            if (*reset == 0) {
+                _resetSucceeded = true;
+            }
+            else if (_resetSucceeded) {
+                Log("HCI_Reset failed (0x{:02X}) after succeeding: the controller lost its "
+                    "state; ending the session so the virtual radio starts over",
+                    *reset);
+                _sessionBroken = true;
+                if (_client != INVALID_SOCKET) {
+                    shutdown(_client, SD_BOTH);
+                }
+            }
+        }
     }
 
     if (urb.unlinked) {

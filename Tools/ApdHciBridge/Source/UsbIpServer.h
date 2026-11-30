@@ -72,7 +72,7 @@ private:
         bool unlinked{false};
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
-        bool hciEvent{false};              // interrupt IN read, traced under --hci-trace
+        bool hciEvent{false}; // interrupt IN read: an HCI event (traced under --hci-trace)
 
         // Isochronous transfers (SCO audio). The buffer is registered with WinUSB for this one
         // transfer and unregistered when it completes.
@@ -140,6 +140,7 @@ private:
     std::condition_variable _drained;
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
+    bool _resetSucceeded{false}; // an HCI_Reset succeeded in this session (design D3)
     std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>> _pending;
     IsoStats _isoStats;
 

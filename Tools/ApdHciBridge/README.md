@@ -27,6 +27,13 @@ The bridge refuses to open a device whose function driver is not WinUSB, and it 
 the loopback interface. It logs metadata (sequence numbers, endpoints, lengths, status), never
 transfer payloads.
 
+`--persist` keeps the bridge running when the device goes away (disable, sleep, re-enumeration):
+it drops the session, waits for the device and serves it again. The usbip-win2 client retries
+the attach by itself, so the virtual radio comes back without anyone running `attach`. `--log
+FILE` appends the log to a file. `Driver/IntelTakeover/Install-BridgeTask.ps1` runs the bridge
+this way at startup as SYSTEM and makes the attach persistent (`usbip port --stash`);
+`Uninstall-BridgeTask.ps1` removes it.
+
 `--hci-trace` adds one line per HCI command and event: its name, plus only the fields that
 `Source/HciTrace.cpp` names explicitly (status, connection handle, link type, disconnect
 reason, scan and sniff modes). Addresses, keys, names, class of device and advertising data are

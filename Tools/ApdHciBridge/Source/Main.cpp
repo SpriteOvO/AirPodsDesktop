@@ -1,15 +1,20 @@
 //
-// ApdHciBridge prototype, steps I3-I5 of Docs/Research/AapAccess.md section 8.5: export one
+// ApdHciBridge prototype, steps I3-I6 of Docs/Research/AapAccess.md section 8.5: export one
 // WinUSB-bound USB device over USB/IP on 127.0.0.1, transparently. --hci-trace logs HCI
 // command and event metadata (allowlisted fields only, see HciTrace.h); nothing is changed.
 //
 //   ApdHciBridge --list
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
-//                [--hci-trace] [--test-product-id HHHH]
+//                [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]
 //
 // Then, in another console: usbip.exe attach -r 127.0.0.1 -b 1-1
 //
-// Exit codes: 0 stopped by Ctrl+C, 1 could not start, 2 bad arguments, 3 device removed.
+// --persist (design D3): when the device goes away (disable, sleep, re-enumeration), drop the
+// session, wait for the device to come back and serve it again, instead of exiting. The
+// usbip-win2 client keeps retrying the attach on its own, so the virtual radio returns by itself.
+//
+// Exit codes: 0 stopped by Ctrl+C, 1 could not start, 2 bad arguments, 3 device removed
+// (without --persist).
 //
 
 #include "Log.h"
@@ -17,6 +22,7 @@
 #include "WinUsbDevice.h"
 
 #include <cfgmgr32.h>
+#include <share.h>
 
 #include <atomic>
 #include <cstdio>
@@ -24,14 +30,21 @@
 
 namespace {
 
-Bridge::UsbIpServer *g_server = nullptr;
+std::atomic<Bridge::UsbIpServer *> g_server{nullptr};
+HANDLE g_stopEvent = nullptr; // manual reset; set by Ctrl+C
 
 BOOL WINAPI OnConsoleCtrl(DWORD)
 {
-    if (g_server != nullptr) {
-        g_server->Stop();
+    SetEvent(g_stopEvent);
+    if (auto *server = g_server.load()) {
+        server->Stop();
     }
     return TRUE;
+}
+
+bool StopRequested()
+{
+    return WaitForSingleObject(g_stopEvent, 0) == WAIT_OBJECT_0;
 }
 
 // PnP removal handling (design 3.4): when Windows wants the device back (driver change,
@@ -93,9 +106,73 @@ int Usage()
     std::fputs(
         "usage: ApdHciBridge --list\n"
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
-        "[--verbose] [--hci-trace] [--test-product-id HHHH]\n",
+        "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n",
         stderr);
     return 2;
+}
+
+enum class Outcome {
+    Stopped,     // Ctrl+C
+    Removed,     // PnP took the device away while it was served
+    Unavailable, // could not open the device (absent, disabled, other driver, in use)
+    StartFailed, // could not listen
+    Refused,     // bad option for this device
+};
+
+// One pass: open the device, serve it until Ctrl+C or removal, close it.
+Outcome ServeOnce(
+    const std::wstring &instanceId, const Bridge::UsbIpServer::Options &options, std::string &error)
+{
+    auto device = Bridge::WinUsbDevice::Open(instanceId, error);
+    if (!device) {
+        return Outcome::Unavailable;
+    }
+
+    // The override exists only so a test device's virtual copy stops matching the WinUSB INF that
+    // claims the physical one. A Bluetooth radio must keep its real ID: the vendor driver (ibtusb)
+    // is chosen by it.
+    constexpr uint8_t kClassWirelessController = 0xE0;
+    if (options.testProductId && device->Device().deviceClass == kClassWirelessController) {
+        error = "--test-product-id is refused for a wireless-controller (Bluetooth) device";
+        return Outcome::Refused;
+    }
+
+    Bridge::UsbIpServer server(*device, options);
+    if (!server.Start(error)) {
+        return Outcome::StartFailed;
+    }
+
+    RemovalWatch watch;
+    watch.server = &server;
+    watch.device = device.get();
+    watch.serverStopped = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    CM_NOTIFY_FILTER filter{};
+    filter.cbSize = sizeof(filter);
+    filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE;
+    filter.u.DeviceHandle.hTarget = device->FileHandle();
+    HCMNOTIFICATION notification{};
+    if (CM_Register_Notification(&filter, &watch, OnDeviceNotification, &notification) !=
+        CR_SUCCESS)
+    {
+        Bridge::Log("warning: no PnP removal notifications; a driver change will be blocked");
+        notification = nullptr;
+    }
+
+    g_server = &server;
+    if (StopRequested()) { // Ctrl+C arrived before g_server was set
+        server.Stop();
+    }
+    server.Run();
+    g_server = nullptr;
+    SetEvent(watch.serverStopped);
+    // Waits for a callback that is still running, so `watch`, the server and the device all
+    // outlive it.
+    if (notification != nullptr) {
+        CM_Unregister_Notification(notification);
+    }
+    CloseHandle(watch.serverStopped);
+
+    return watch.removed ? Outcome::Removed : Outcome::Stopped;
 }
 
 } // namespace
@@ -105,6 +182,7 @@ int wmain(int argc, wchar_t **argv)
     std::wstring instanceId;
     Bridge::UsbIpServer::Options options;
     bool list = false;
+    bool persist = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::wstring arg = argv[i];
@@ -126,6 +204,18 @@ int wmain(int argc, wchar_t **argv)
         }
         else if (arg == L"--hci-trace") {
             options.hciTrace = true;
+        }
+        else if (arg == L"--persist") {
+            persist = true;
+        }
+        else if (arg == L"--log" && hasValue) {
+            // Append the log to a file: a scheduled task has no console to redirect. Opened
+            // with read sharing so the log can be read while the bridge runs (freopen denies it).
+            FILE *f = _wfsopen(argv[++i], L"a", _SH_DENYWR);
+            if (f == nullptr) {
+                return 1;
+            }
+            Bridge::LogTarget() = f;
         }
         else if (arg == L"--test-product-id" && hasValue) {
             options.testProductId = static_cast<uint16_t>(std::stoul(argv[++i], nullptr, 16));
@@ -149,60 +239,45 @@ int wmain(int argc, wchar_t **argv)
         return Usage();
     }
 
-    std::string error;
-    auto device = Bridge::WinUsbDevice::Open(instanceId, error);
-    if (!device) {
-        Bridge::Log("cannot open {}: {}", Narrow(instanceId), error);
-        return 1;
-    }
-
-    // The override exists only so a test device's virtual copy stops matching the WinUSB INF that
-    // claims the physical one. A Bluetooth radio must keep its real ID: the vendor driver (ibtusb)
-    // is chosen by it.
-    constexpr uint8_t kClassWirelessController = 0xE0;
-    if (options.testProductId && device->Device().deviceClass == kClassWirelessController) {
-        Bridge::Log("--test-product-id is refused for a wireless-controller (Bluetooth) device");
-        return 2;
-    }
-
-    Bridge::UsbIpServer server(*device, options);
-    if (!server.Start(error)) {
-        Bridge::Log("cannot start: {}", error);
-        return 1;
-    }
-
-    RemovalWatch watch;
-    watch.server = &server;
-    watch.device = device.get();
-    watch.serverStopped = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    CM_NOTIFY_FILTER filter{};
-    filter.cbSize = sizeof(filter);
-    filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE;
-    filter.u.DeviceHandle.hTarget = device->FileHandle();
-    HCMNOTIFICATION notification{};
-    if (CM_Register_Notification(&filter, &watch, OnDeviceNotification, &notification) !=
-        CR_SUCCESS)
-    {
-        Bridge::Log("warning: no PnP removal notifications; a driver change will be blocked");
-        notification = nullptr;
-    }
-
-    g_server = &server;
+    g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     SetConsoleCtrlHandler(OnConsoleCtrl, TRUE);
-    server.Run();
-    g_server = nullptr;
-    SetEvent(watch.serverStopped);
-    // Waits for a callback that is still running, so `watch`, the server and the device all
-    // outlive it.
-    if (notification != nullptr) {
-        CM_Unregister_Notification(notification);
-    }
-    CloseHandle(watch.serverStopped);
 
-    if (watch.removed) {
-        Bridge::Log("stopped: the device was removed");
-        return 3;
+    std::string lastWait; // log a wait reason once, not every second
+    for (;;) {
+        std::string error;
+        const auto outcome = ServeOnce(instanceId, options, error);
+        switch (outcome) {
+        case Outcome::Stopped:
+            Bridge::Log("stopped");
+            return 0;
+        case Outcome::Refused:
+            Bridge::Log("{}", error);
+            return 2;
+        case Outcome::Removed:
+            if (!persist) {
+                Bridge::Log("stopped: the device was removed");
+                return 3;
+            }
+            Bridge::Log("the device was removed; waiting for it to return");
+            lastWait.clear();
+            break;
+        case Outcome::Unavailable:
+        case Outcome::StartFailed:
+            if (!persist) {
+                Bridge::Log(
+                    "cannot {} {}: {}", outcome == Outcome::Unavailable ? "open" : "serve",
+                    Narrow(instanceId), error);
+                return 1;
+            }
+            if (error != lastWait) {
+                Bridge::Log("waiting: {}", error);
+                lastWait = error;
+            }
+            break;
+        }
+        if (WaitForSingleObject(g_stopEvent, 1000) == WAIT_OBJECT_0) {
+            Bridge::Log("stopped");
+            return 0;
+        }
     }
-    Bridge::Log("stopped");
-    return 0;
 }

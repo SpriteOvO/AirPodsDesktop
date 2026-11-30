@@ -271,6 +271,17 @@ std::string CommandCompleteDetail(uint16_t opcode, std::span<const uint8_t> ret)
 
 } // namespace
 
+std::optional<uint8_t> ResetCompleteStatus(std::span<const uint8_t> event)
+{
+    // Command_Complete: code 0x0E, plen, Num_HCI_Command_Packets, opcode 0x0C03 (LE), status.
+    if (event.size() >= 6 && event[0] == 0x0E && event[1] >= 4 && event[3] == 0x03 &&
+        event[4] == 0x0C)
+    {
+        return event[5];
+    }
+    return std::nullopt;
+}
+
 std::string CommandName(uint16_t opcode)
 {
     if (const char *n = Find(kCommands, opcode)) {

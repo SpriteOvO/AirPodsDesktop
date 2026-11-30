@@ -37,6 +37,11 @@ Described DescribeCommand(std::span<const uint8_t> packet);
 // (1), params. A transfer that does not hold exactly one whole event is reported as such.
 Described DescribeEvent(std::span<const uint8_t> packet);
 
+// The status of a Command_Complete for HCI_Reset; nullopt for any other packet. A controller
+// that lost its firmware (power loss across hibernate) answers Reset with an error: the Intel
+// bootloader returns 0x01, Unknown HCI Command (seen on 2026-11-30).
+std::optional<uint8_t> ResetCompleteStatus(std::span<const uint8_t> event);
+
 std::string CommandName(uint16_t opcode);
 std::string EventName(uint8_t code);
 

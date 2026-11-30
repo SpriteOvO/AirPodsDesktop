@@ -1049,6 +1049,50 @@ bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` �
 
 **接管後到 I5 之間沒有藍牙。** 所以 I4 完成後立刻進行 I5：bridge（不需權限）開啟實體 radio → `usbip attach` → 觀察虛擬 radio 是否綁到 `oem117.inf`＋ibtusb、韌體是否載入。已知的限制：isochronous 還沒實作，所以 I5 第一輪預期 A2DP 可測、HFP 通話音訊會失敗；port reset 只回報成功而沒有真的重設（R13、Q20 相關）。
 
+### 8.16 I6 準備（2026-11-30）：生命週期
+
+I6 的判準是每一項操作後藍牙在 60 s 內**自行**恢復，不留下殘留的虛擬裝置。到 I5 為止 bridge 在裝置移除時就結束，也要有人手動 `usbip attach`，所以先補兩件事：
+
+| 項目 | 內容 |
+|---|---|
+| bridge `--persist` | 實作 D3 的拆除規則：裝置被 PnP 移除（停用、睡眠、重新列舉）時結束 session、關閉所有 handle，之後每秒嘗試重新開啟，開到了就重新匯出；等待的原因只在改變時記一次。結束 session 時對 client socket 做 abortive close（`SO_LINGER` 0），因為 `SO_EXCLUSIVEADDRUSE` 在 TIME_WAIT 還在時會拒絕重新 bind，否則重新匯出可能要等數分鐘（推論，依 Winsock 的行為） |
+| bridge `--log FILE` | 把 log 附加到檔案，給沒有主控台的排程工作用 |
+| client 端 | usbip-win2 0.9.8.1 的 `attach` 在沒加 `--once` 時會**自動重試**（I5 的 HFP 掉線後 30 s 自行 re-import 就是這個）；`port --stash` 讓目前掛上的裝置成為 persistent device，每次 driver 載入（開機）都自動 attach |
+| `Install-BridgeTask.ps1` | 把 Release 版 bridge 複製到 `%ProgramFiles%\ApdHciBridge`（只有系統管理員可寫，因為工作以 SYSTEM 執行），log 放 `%ProgramData%\ApdHciBridge`（移除繼承，只給 SYSTEM／Administrators 寫、Users 讀，避免一般使用者在 SYSTEM 寫入的位置放連結）；註冊開機觸發、SYSTEM、失敗時每分鐘重啟的排程工作 `ApdHciBridge`（參數 `--persist --hci-trace --log`），等 radio 掛上後執行 `usbip port --stash`。`Uninstall-BridgeTask.ps1` 復原；`Restore-IntelDriver.ps1` 也會先停用這個工作 |
+
+這台機器支援 S3 待命與休眠（`powercfg /a`），不支援 Modern Standby，所以 I6 的「睡眠」就是 S3。
+
+### 8.17 I6 結果（2026-11-30）
+
+`--log` 第一版用 `freopen` 開檔，不允許其他程式讀取，排程工作執行中讀不到 log；改成 `_wfsopen(..., _SH_DENYWR)` 後重新安裝。
+
+| 項目 | 經過 | 恢復時間 | 結果 |
+|---|---|---|---|
+| bridge 交接（手動執行的 bridge → 排程工作） | 15:19:46.8 停掉手動的 bridge；15:19:47.2 工作的 bridge 開到裝置並開始 listen（0.4 s）；15:20:16.8 usbip-win2 自己重新 import；15:20:19.2 AirPods `Connection_Complete`、15:20:21 iPhone ACL、15:20:22 iPhone LE | **32 s** 到 AirPods 連上 | 通過。虛擬 radio 仍是同一個 instance（沒有殘留的第二個），`MSPower_DeviceEnable` 維持 False。時間幾乎都花在 client 約 30 s 的重試間隔 |
+| 停用再啟用實體 radio（`Disable-PnpDevice`／`Enable-PnpDevice`，約 20 s 間隔） | 15:21:53.309 bridge 收到 PnP 移除通知（action 2，REMOVEPENDING），結束 session、關閉 handle，停用沒有被擋；停用期間記一次「no GUID_DEVINTERFACE_USB_DEVICE interface」後安靜等待；啟用後 15:22:14.4 重新 listen；15:22:23.3 client 重新 import，虛擬 radio 約 1 s 完成初始化（18 個 Intel vendor command、一次 `Reset`）；15:22:26.4 AirPods、15:22:28.6 iPhone ACL、15:22:29.5 iPhone LE 連上 | 啟用後 **約 12 s** 到 AirPods 連上 | 通過。沒有殘留的虛擬裝置 |
+| 睡眠（S3，約 95 s） | 進入睡眠前，Windows 自己整理 stack：15:27:22.587 起依序 `Disconnect reason=0x15`（Power Off）三條連線（AirPods、iPhone ACL、iPhone LE），然後 `Reset`。Kernel-Power 42／107 在 15:27:22–23。**實體 radio 沒有被 PnP 移除，USB/IP session 也沒有中斷**（log 裡沒有移除通知或重新 import）。15:28:58 喚醒（Kernel-Power 131／130），15:29:00.6 host 送 `Reset` 並重新初始化（18 個 Intel vendor command，與暖啟動相同，沒有重新下載韌體的跡象），15:29:02.3 iPhone LE、15:29:03.4 AirPods、15:29:17.4 iPhone ACL 連上 | 喚醒後 **約 4.4 s** 到 AirPods 連上 | 通過。D3 預期的「睡眠當作可能斷電」沒有發生：接管 INF 關掉了實體 radio 的 selective suspend，S3 期間 USB 只是 suspend，控制器狀態保留（推論）。比原生還快的原因是 session 不必重建 |
+| 休眠（S4），第一次 | 15:30:57 進入休眠前與 S3 相同：`Disconnect reason=0x15` 三條連線、`Reset`，另有 Intel vendor 0x0DA、0x09F。15:32:58 恢復後，**實體 radio 同樣沒有被重新列舉、session 也沒斷**，但控制器在 S4 斷電後回到 bootloader：ibtusb 的第一個 vendor 命令（0x00B）4 s 沒有回應，接著兩次 `Reset` 都回 **status 0x01**（Unknown HCI Command）。虛擬 radio 變成 `CM_PROB_FAILED_POST_START`，藍牙消失 | — | **未通過。** 恢復路徑只在全新的裝置上下載韌體，而 session 存活使虛擬 radio 沒有重新列舉。D3 的「睡眠、休眠當作可能斷電」需要一個觸發點，這裡沒有 PnP 事件可用 |
+
+**休眠的修正：** bridge 在 interrupt IN 上辨識 `HCI_Reset` 的 Command_Complete。這個 session 裡 Reset 曾經成功過、之後又失敗，就代表控制器失去了狀態，bridge 主動結束 session（不送出那個回覆），讓 usbip-win2 移除虛擬 radio、重新 import 一個全新的，ibtusb 就會走冷開機那條已驗證的韌體下載路徑。只看「成功過之後失敗」，是為了避免冷開機時 ibtusb 若在 bootloader 階段試送 Reset 而陷入迴圈（推論：冷開機的 I5 沒有 trace，不知道它會不會送）。這只讀 event 的前 6 byte（code、opcode、status），不需要 `--hci-trace`，也不改任何封包。
+
+重新安裝（15:46:51 工作的 bridge 重啟）同時驗證了**控制器在 bootloader 時、全新虛擬 radio 的恢復路徑**：15:47:19.9 client re-import，ibtusb 的 vendor 0x00B 回 **0x01**（bootloader 狀態），接著它自己走下載流程（vendor 0x001 之後是 operational 的 vendor 命令序列），15:47:21.5 `Reset status=ok`，15:47:24.8 AirPods、15:47:26.1 iPhone 連上，從 import 起約 5 s。這次的 bootloader 階段沒有送 Reset，所以「成功過之後才失敗」的條件沒有誤觸。
+
+| 項目 | 經過 | 恢復時間 | 結果 |
+|---|---|---|---|
+| 休眠（S4），第二次（含修正） | 15:48:41–42 進入休眠（Kernel-Power 42／107），之前同樣斷開連線、`Reset status=ok`。15:50:05 恢復（Power-Troubleshooter 1 在 15:50:06）。這次 ibtusb 的 vendor 0x00B **0.3 s 內**就回 0x01，ibtusb 認出 bootloader，**在同一個 session 裡自己重新下載韌體**（vendor 0x001 之後是 operational 的初始化），15:50:07.7 `Reset status=ok`，15:50:08.2 AirPods 連上；iPhone ACL 15:51:33、LE 15:51:36 | 恢復後 **約 2.4 s** 到 AirPods 連上 | **通過**，但修正沒有被觸發 |
+
+**兩次休眠的差別：** 第一次 ibtusb 的 vendor 0x00B 等了 4 s 沒有回應，ibtusb 才改送 `Reset`，得到 0x01 後放棄；第二次 0.3 s 就有回應，ibtusb 的恢復流程自己完成。所以 ibtusb 本身就有「恢復後偵測 bootloader 並重新下載」的路徑，第一次失敗的關鍵是那個沒有回應的 vendor 命令（推論：恢復初期控制器還沒開機完成，或那個 event 在恢復過程中遺失）。bridge 的修正（Reset 成功過之後失敗就結束 session）正好涵蓋第一次的失敗型態，但這一輪沒有重現，**還沒驗證過**。要驗證需要多做幾次休眠，或能穩定重現「vendor 0x00B 沒有回應」的情形。
+
+| 項目 | 經過 | 恢復時間 | 結果 |
+|---|---|---|---|
+| 重新開機 | 15:54:41 開始關機（bridge 記到 session 結束），15:55:09.2 kernel 啟動（Kernel-General 12），15:55:19.0 使用者登入（Winlogon 7001）。**15:55:23.0 排程工作的 bridge 已經在 listen**（kernel 啟動後 14 s）。但 usbip-win2 直到 **15:56:16.8** 才 import（bridge 就緒後 54 s；stash 的自動 attach 何時第一次嘗試、重試間隔多長都沒有記錄可查）。之後與冷開機相同：vendor 0x00B 回 0x01（bootloader），ibtusb 經由 bridge 下載韌體，15:56:23.2 `Reset status=ok`，15:56:25.7 AirPods、15:56:28.8 iPhone 連上。BTHUSB 事件 18 照常出現（與接管前的基準相同） | 登入後 **67 s**、kernel 啟動後 76 s 到 AirPods 連上 | **差一點未通過 60 s 的判準。** 自動恢復本身完全成立（沒有人介入，沒有殘留裝置），時間幾乎都花在 client 的 attach 等待；bridge 與 ibtusb 合計不到 10 s |
+
+| 停止 bridge（`Stop-ScheduledTask`，4 s 後 `Start-ScheduledTask`） | 16:03:53 停止：工作直接終止 bridge 行程（不是正常關閉），作業系統關閉它的 WinUSB handle 與 socket；隨即查詢只剩實體 radio（WINUSB），**虛擬 radio 已被 usbip-win2 移除，沒有殘留**。16:03:57.7 重新啟動的 bridge 開始 listen；16:04:29.4 client re-import（約 32 s，client 的重試間隔）；控制器仍是 operational（vendor 0x00B 回 ok，沒有重新下載韌體），16:04:33.3 `Reset status=ok`，16:04:34.7 AirPods、16:04:36.2 iPhone 連上 | 重新啟動後 **37 s** | 通過。停止時沒有殘留裝置，藍牙如預期消失；啟動後自行恢復 |
+
+**I6 結論：** 六項中五項在 60 s 內自行恢復且沒有殘留裝置；重新開機也完全自動恢復，但從登入算 67 s，超過判準 7 s，時間幾乎都在 usbip-win2 的 attach 等待。休眠第一次失敗，修正後第二次通過，但修正本身（Reset 成功過後又失敗就結束 session）還沒有被觸發驗證過。每次恢復都不需要人為操作、沒有出現第二個虛擬 radio，`MSPower_DeviceEnable` 也跨重開機保留（False）。R18（實體 radio 反覆重新列舉）在任何一項都沒有發生：S3、S4、重開機時實體 radio 都沒有被移除。
+
+**縮短重開機恢復時間的方向（未實作）：** bridge 就緒時由它自己觸發一次 `usbip attach`（不加 `--once`），不必等 client 的重試。要先確認 client 在已經有重試排程時，再收到一次 attach 會不會重複掛上，或在 session 存在時排隊等待（bridge 一次只服務一條連線）。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview

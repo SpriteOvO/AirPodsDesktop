@@ -13,6 +13,13 @@
 
 namespace Bridge {
 
+// Where Log writes: stdout unless --log set a file.
+inline FILE *&LogTarget()
+{
+    static FILE *target = stdout;
+    return target;
+}
+
 template <class... Args>
 void Log(std::format_string<Args...> fmt, Args &&...args)
 {
@@ -22,8 +29,8 @@ void Log(std::format_string<Args...> fmt, Args &&...args)
         std::format("{:%H:%M:%S} ", std::chrono::zoned_time{std::chrono::current_zone(), ms});
     line += std::format(fmt, std::forward<Args>(args)...);
     line += '\n';
-    std::fputs(line.c_str(), stdout);
-    std::fflush(stdout);
+    std::fputs(line.c_str(), LogTarget());
+    std::fflush(LogTarget());
 }
 
 } // namespace Bridge

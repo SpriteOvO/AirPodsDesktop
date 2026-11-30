@@ -151,6 +151,15 @@ void DescribesEvents()
     CHECK_EQ(Hci::DescribeEvent(Bytes{0x77, 0x00}).text, "HCI evt Event_0x77");
 }
 
+void DetectsFailedReset()
+{
+    CHECK(Hci::ResetCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x03, 0x0C, 0x01}) == 0x01);
+    CHECK(Hci::ResetCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x03, 0x0C, 0x00}) == 0x00);
+    CHECK(!Hci::ResetCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x1A, 0x0C, 0x01})); // other command
+    CHECK(!Hci::ResetCompleteStatus(Bytes{0x0F, 0x04, 0x01, 0x01, 0x03, 0x0C})); // Command_Status
+    CHECK(!Hci::ResetCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x03, 0x0C}));       // truncated
+}
+
 void FoldsNoisyPackets()
 {
     Hci::Tracer t(5000);
@@ -189,6 +198,7 @@ int main()
     KeepsSecretsOut();
     DescribesEvents();
     FoldsNoisyPackets();
+    DetectsFailedReset();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);
