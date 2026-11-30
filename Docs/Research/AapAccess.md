@@ -1,0 +1,1008 @@
+# AAP 通道存取：方案研究與方案 C 設計
+
+狀態：研究與設計文件，2026-11-30。本文件只做研究，沒有安裝、修改或執行任何會改變系統狀態的東西；唯一在實機上做過的事是一次唯讀的裝置查詢。
+
+**決策紀錄（2026-11-30）：研究階段推薦方案 A，專案擁有者看過後選定方案 C，並決定原型直接使用開發機內建的 Intel 轉接器，不另購 dongle。** 本文件的其餘內容仍是決策前的版本：第 1、2 節的推薦與比較以 A 為結論，方案 C 的內容只有 3.4–3.6 節表格中的 C 欄與 5.2 節的通用 dongle 版步驟。針對內建 Intel 的方案 C 設計與第 0 階段步驟見第 8 節，它取代 5.2 節。
+
+開發機轉接器（唯讀查詢結果）：Intel(R) Wireless Bluetooth(R)，`USB\VID_8087&PID_0033`，Intel 套件 `oem117.inf` 版本 24.40.11.1，service `BTHUSB`，lower filter `ibtusb`；單一 function、非 composite，掛在 `USB\ROOT_HUB30` 下。
+
+方法說明：本文由五份研究筆記彙整而成，筆記的來源都是一手文件（Microsoft Learn、Bluetooth Core 5.4、各專案的 README／原始碼／issue）。FPNDev/wpods 及其衍生專案、MagicAAP driver 依 clean-room 原則刻意排除，沒有閱讀、搜尋或引用。引用以 `[代號]` 標示，對應第 6 節的來源清單。沒有直接來源的判斷一律標「（推論）」；筆記中憑記憶寫下、但當次沒有重新讀到原文的規格內容標「（未重新查證）」並附應查的章節。
+
+## 1. 摘要與推薦
+
+**推薦方案 A：專案自有的最小 KMDF Bluetooth profile driver。** driver 掛在 BthEnum 產生的 PDO 上，用 BRB 開啟 L2CAP PSM 0x1001，再以 device interface 把通道原樣交給 app，本身不解析 AAP。這是 Microsoft 文件唯一記載的 classic L2CAP client 作法：`BRB_L2CA_OPEN_CHANNEL` 帶位址與 PSM，經 `IOCTL_INTERNAL_BTH_SUBMIT_BRB` 送出 [M4] [M6] [M7]。Windows 的 user-mode API 只有 RFCOMM（Winsock `AF_BTH`、WinRT Rfcomm）與 LE，沒有 classic L2CAP [M1] [M2] [M5]；UMDF 也不行，因為 BRB 走 internal IOCTL、內含 kernel callback 指標，而送 internal IOCTL 的 WDF 方法標明 KMDF only [M4] [M7] [M16]。
+
+**為什麼是 A：** BthPort 本來就同時服務多個 L2CAP client（HidBth、BthPan、RFCOMM、BthPrint）[M2]，CID、signalling identifier、ACL credit 都由它配置，我們的通道只是多一個 client（推論）。Profile DDI 與 transport 無關 [M15]，所以 USB、PCIe、UART 的 radio 都適用，音訊（A2DP／HFP）完全留在 inbox stack。driver 不存在或載入失敗時，損失的只有 AAP 功能（推論）。
+
+**A 的風險集中在一道外部關卡：Microsoft 簽章。** Windows 10 1607 起，新的 kernel driver 必須經 Dev Portal 簽章，建立帳號需要 EV 憑證 [S1] [S2] [S3]。簽章有兩條路：
+
+| 路徑 | 現況 | 來源 |
+|---|---|---|
+| WHCP（HLK 測試後簽章） | Microsoft 明文要求的正式路徑；軟體／filter driver 也適用，26H1 HLK 的適用測試由 22 項增為 41 項 | [S5] [S6] [S8] |
+| Attestation signing | 仍有文件且 2026-04 更新過，但標為「for testing purposes only」，不能上 Windows Update 零售通道，Windows Server 2016 以上不接受 | [S4] [S5] |
+
+**政策有一處文件互相矛盾，必須如實呈現：** 2026 年 4 月的 Windows Driver Policy 說預設只載入「WHCP 通過並簽章」的 driver 加上一份 allow list，全文沒提 attestation [S6] [S7]；同月更新的 Learn 頁面仍寫 attestation 簽章「indicates that Windows trusts the driver」[S5]；usbip-win2 在 2026-04-21 發行了 attestation 簽章的 x64 版本 [U3]。沒有任何 Microsoft 來源明說 attestation 在 24H2／25H2／26H1 被擋或不被擋。因此設計以 WHCP 為目標，attestation 只當過渡。
+
+**誰能拿到簽章：** EV 憑證實務上只發給經驗證的法人，最低門檻是獨資商號（推論，依 [S2] [S12]）。Azure Artifact Signing 幫不上忙：它不發 EV 憑證、只做 user-mode 簽章，個人開發者限美國與加拿大 [S9] [S10]。零成本的可能路徑是 OSSign 贊助：usbip-win2 透過它取得了 attestation 與 WHCP 簽章 [U1] [U3] [S17]，但它的受理條件未知。
+
+**備援方案 C（WinUSB 接管 + USB/IP + usbip-win2）：** 只有在簽章關卡確定過不了時才啟用，而且只做成使用者自行選用、限單純 USB dongle 的功能。理由見第 2 節。
+
+**這個結論與專案擁有者先前的方向一致**（自有 KMDF L2CAP driver）；這次是從筆記獨立推回同一個結論。
+
+**CLAUDE.md 現有敘述的判定：** 「AirPods use random non-resolvable BLE addresses, so a device cannot be identified by address」照字面是錯的。有硬體證據的兩個機型（AirPods Pro 3、Pro 2 USB-C，firmware 9A348）每個 Proximity Pairing 廣播位址都是 resolvable private address，而且能用 AAP 取得的 IRK 解析，12 個位址全數成立 [P16]。位址每 4–8 分鐘輪替 [P16]，所以「不能用固定位址識別」這個實務結論只對沒有 IRK 的主機成立。建議改寫（後續工作，本次不修改 CLAUDE.md）：
+
+> AirPods advertise from rotating resolvable private addresses (one per pod, a new one every few minutes). Without the pair's IRK an address cannot identify a device; with the IRK obtained over AAP (opcodes 0x30/0x31) it can. The classic-Bluetooth `device_address` binding and the `StateManager` heuristics remain the path when AAP is unavailable.
+
+舊機型（AirPods 1／2／3、Pro 1、Max）沒有任何來源驗證過位址類型 [P16] [P20]。
+
+## 2. 方案比較表
+
+LOC 欄全部是粗估（推論）。
+
+| 項目 | A 自有 KMDF profile driver | B BTHUSB 下方 filter driver | C WinUSB 接管 + USB/IP + usbip-win2 | D user-mode stack 取代 Windows stack | E 其他（第二支 dongle、vendor HCI、第三方已簽 driver） |
+|---|---|---|---|---|---|
+| 可行性 | 高。Microsoft 文件記載的唯一路徑 [M4] [M6]；未知數是 PDO 如何產生（第 3.3 節） | 低。Microsoft 沒有任何文件支持或反對第三方 filter 注入 ACL [M2]；要在 BthPort 以為獨佔的 link 上跑影子 L2CAP（推論） | 中低。各半邊各有先例，但找不到把 WinUSB 抓下的 adapter 餵回 inbox stack 的專案 [U22] [K4]；注入正確性無先例（推論） | 低。可行但等於重寫音訊堆疊 | 第二支 dongle：技術上可行，AirPods 是否接受第二個 host 的 AAP 未知（推論）。Vendor HCI：不可行，無 ACL 路徑 [M17] |
+| 需要的簽章或權限 | Microsoft 簽章的 kernel driver（WHCP 優先）；EV 憑證＋Partner Center，或贊助者 [S1] [S3]。安裝需系統管理員 | 與 A 相同 | 不寫 kernel code，但 INF 的 catalog 仍需受信任簽章：x64 可用一般 Authenticode，ARM64／S mode 要 WHQL [S13] [S14]；否則 Zadig 式自簽 root 注入 [S15]。另依賴 usbip-win2 的 Microsoft 簽章 [U1] | 虛擬音訊裝置是 kernel driver，簽章負擔回到原點（推論） | 第二支 dongle：同 C 的 INF 簽章 |
+| 對使用者的風險 | driver bug 會 bugcheck；driver 不在時藍牙照常（推論）。還原：`pnputil /delete-driver … /uninstall` [U15] | 同 A，再加 BthPort credit 計數漂移導致 link 卡死（推論） | service 或 usbip-win2 沒在跑就完全沒有藍牙，含登入前、Safe Mode、WinRE（推論，依 [U16] [U17]）；usbip-win2 有未結的 BSOD issue、安裝會重啟所有 USB hub 並要求重開機 [U1] [U2] [U5] | 該 radio 上的音訊端點、配對 UI、其他藍牙裝置全部消失（推論，依 [K4]） | 第二支 dongle：內建藍牙不受影響，但要多買硬體、另外配對 |
+| 轉接器相容性 | 全部 transport [M15]。bthecho 範例只聲明支援以 `bth.inf` 安裝的 Generic Bluetooth Radio [M12] | 僅 USB；Intel／Realtek／Qualcomm 已在同一位置裝了自己的 filter（推論） | 僅單純 USB dongle。需要 firmware download 的控制器（Intel 等）[U19] [U20] 與 PCIe／UART／SDIO radio [U23] 無法處理；Intel AX201 在 usbip-win2 上列舉失敗的 issue 自 2024-10 未結 [U4] | 僅專用 dongle [K2] [K4] | 第二支 dongle：僅單純 USB dongle |
+| 維護成本 | 低到中。程式小；每次改 binary 要重新送簽，WHCP 每版要跑 HLK（推論，依 [S1] [U3]） | 高。隨 Windows 更新與 vendor filter 變動 | 高。四個活動元件；跟隨 usbip-win2 的不相容 API 變更 [U2]；Windows Update 可能把 vendor driver 排回去（推論，依 [U16]） | 很高 | 中到高 |
+| 授權 | 自寫，GPL-3.0。bthecho 是 MS-PL [M14]，只能參考閱讀，不可複製進本專案 | 同 A | usbip-win2 BSD-2-Clause，可與 GPL-3.0 併用；已簽 binary 只能原樣再散布 [U1]。btproxy 是 GPL-2.0-or-later [U22] | BTstack 授權第 4 條限個人非商業用途，與 GPL 不相容 [K1]；Bumble Apache-2.0，但是 Python、alpha [K3] | 依賴第三方已簽 driver：授權與再散布條件不可控，不可行（推論） |
+| 預估程式量（推論） | driver 1,500–2,500；`apd_aap` 1,500–2,500；transport 500–800 | kernel 5,000–8,000 | user-mode 8,000–15,000（USB/IP server、WinUSB、HCI/L2CAP proxy、service、IPC） | 膠合 10,000 以上，另加虛擬音訊 driver | 6,000–12,000（含最小 HCI/L2CAP stack） |
+| 結論 | **推薦** | 被 A 完全支配：簽章成本相同，多了 C 的多工風險，且只支援 USB | **備援**，限 opt-in、限單純 USB dongle | 否決 | 否決（第二支 dongle 留作實驗選項） |
+
+補充判斷：
+
+- **B 沒有 A 沒有的好處。** BRB 介面已經提供合法的 L2CAP client [M4]。B 只在 A 的 PDO 問題完全無解時才值得重新考慮（推論）。
+- **C 的「不寫 kernel driver」只是「不寫我們自己的」。** 使用者的藍牙會硬性依賴兩個第三方 kernel driver（`usbip2_ude`、`usbip2_filter`）[U1]。SCO 通話音訊走 1 ms 節奏的 isochronous 端點，USB/IP 本身不同步 frame [U9]，Windows 會丟棄遲到的 isochronous 封包 [U12]，這是最高風險、也是使用者最有感的路徑（推論）。
+- **D：** Windows 的 A2DP／HFP 端點由 Microsoft 的 kernel profile driver 建在自己的 stack 上；radio 改綁 WinUSB 後這些端點消失，要補回來就得寫虛擬音訊 driver（推論；筆記沒有讀到 Microsoft 對端點建立方式的一手說明）。
+- **E：** Windows 藍牙 stack 只支援一個 radio [M19]（該頁日期為 2017，沒有找到針對 Windows 11 24H2／25H2 的新說法）。沒有找到更新的 user-mode L2CAP API [M5]。`IOCTL_BTH_HCI_VENDOR_COMMAND` 只送 vendor OGF 的 HCI command，沒有 ACL 資料路徑 [M17]。
+
+## 3. 技術設計
+
+### 3.1 AAP 協定摘要
+
+協定事實取自 GPL 來源，使用時必須註明：LibrePods（GPL-3.0-or-later）[P1] [P2] [P3] [P5] [P22]、LinuxPods（GPL-3.0）[P9]–[P18]、CAPod issue（repo GPL-3.0）[P19]、furiousMAC/continuity（GPL-2.0）[P21]。位元組配置屬於事實；proximity key 的配置源自 LibrePods 的 GPL 程式碼 `proximity_keys.py`，本專案引用時要標示出處。位移從 L2CAP SDU 第一個位元組起算，由 0 開始。
+
+**Transport**
+
+| 項目 | 內容 | 來源 |
+|---|---|---|
+| 通道 | classic（BR/EDR）L2CAP connection-oriented channel，PSM 0x1001（4097），Linux 上用 `SOCK_SEQPACKET` | [P1] [P9] |
+| 位址 | 連到 AirPods 真正的 public MAC，不是 BLE 廣播位址 | [P16] |
+| Service UUID | `74EC2172-0BAD-4D01-8F77-997B2BE0722A`，在 d4rken 的測試腳本中與 PSM 0x1001 並列；LibrePods 的 Qt app 以 UUID 連線 | [P19] [P7] |
+| L2CAP mode | 沒有來源明寫。推定 Basic mode（推論：BlueZ 預設 basic 可用；Android 的失敗訊息指向 ERTM 協商） | [P19] |
+| MTU | 觀察到最大封包 572 bytes；唯一明寫的值是 Bumble 腳本的 2048。預設 672 足以容納所有觀察到的封包（推論） | [P9] [P5] |
+| 連線時間 | 133–673 ms；ACL 斷線時 L2CAP connect 會 page 裝置並拉起 ACL（Linux 行為） | [P10] |
+| 安全性 | 沒有來源測過未加密的連線。LibrePods 的腳本先 `conn.encrypt()` 才開通道。應假設需要已配對且加密的 ACL（推論） | [P5] |
+| RFCOMM | Apple 在 AirPods（H1、H2）上關閉了 RFCOMM | [P19] |
+
+**不可丟棄 pending 的 connect：** Pro 3 會把被放棄的 connect 完成成一條「孤兒」通道，AAP session 留在第一條，第二條上的 handshake 得不到回應，之後關掉孤兒會連帶關掉活著的連線 [P10]。driver 的開啟流程必須可取消但不可遺棄：取消時等開啟完成再正常關閉。
+
+**啟動順序**
+
+| 步驟 | 方向 | 位元組 | 說明 | 來源 |
+|---|---|---|---|---|
+| 1 Handshake | host → pods | `00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`（16 bytes） | 不送的話 AirPods 不回任何封包。欄位意義無文件 | [P1] [P19] |
+| 2 等待回應 | pods → host | 開頭 `01 00 04 00`；Pro 3 為 18 bytes：`01 00 04 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00` | **必須等到回應才送下一個封包。** 回應前送出的東西會被丟掉，之後也不補答。剛連上的 Pro 3 在 1.04–1.23 s 回應；固定延遲 500 ms 的作法失敗 | [P9] |
+| 3 訂閱通知 | host → pods | `04 00 04 00 0F 00 FF FF FE FF`（`FF FF FF FF` 也可） | 收 ear detection、noise control、battery 等通知的必要條件 | [P1] [P3] |
+| 4 Host capabilities | host → pods | `04 00 04 00 4D 00 FF 00 00 00 00 00 00 00`（14 bytes） | 啟用 Adaptive 模式與播放中的 Conversational Awareness；沒有回應 | [P1] [P9] |
+| 5 取 key（選用） | host → pods | `04 00 04 00 30 00 05 00` | 見下方 proximity keys | [P5] [P15] |
+
+Pro 3 在新連線上送出的順序：handshake 回應時主動送 0x2B；0x0F 之後送 battery 0x04（+146–188 ms）、0x08、0x0C、0x0E、0x2E、ear 0x06；0x30 之後 350–385 ms 送 0x31；再過 1.4–1.5 s 送「startup dump」（0x02、device info 0x1D、21 筆 0x09 設定、0x53、0x55、0x17）。在 dump 之前不知道 noise-control 模式與名稱 [P9]。Handshake 回應的位元組只有 Pro 3 的紀錄。
+
+**Framing 與 opcode**
+
+Handshake 之後，雙向每個封包都是 `04 00 04 00` + 16-bit little-endian opcode + payload [P2] [P3]。所有逐位元組記錄的封包中 opcode 高位元組都是 `00` [P9]。
+
+| Opcode | 接收方 | 意義 | 來源 |
+|---|---|---|---|
+| 0x0004 | Host | Battery report | [P3] |
+| 0x0006 | Host | Ear detection | [P3] |
+| 0x0008 | Host | Primary pod（LibrePods 文件未列） | [P14] |
+| 0x0009 | 雙向 | Control command（設定） | [P3] [P2] |
+| 0x000C | Host | 使用中的裝置 | [P9] |
+| 0x000E | Host | Audio source（00 無／01 通話／02 媒體） | [P3] [P9] |
+| 0x000F | Accessory | Notification register | [P3] |
+| 0x0010／0x0011 | Accessory／Host | Smart routing relay／response | [P3] |
+| 0x0017 | 雙向 | Head tracking 等，多用途 | [P1] [P3] |
+| 0x0019 | Host | Stem press（配置無文件） | [P3] |
+| 0x001A | Accessory | Rename（見下方分歧） | [P1] [P18] |
+| 0x001D | Host | Device information（連線時主動送，無法請求） | [P4] [P1] |
+| 0x002B | Host | 已知 host 清單 | [P3] [P9] |
+| 0x002E | Host | 已連線裝置清單 | [P3] |
+| 0x0030／0x0031 | Accessory／Host | BLE keys request／response | [P3] |
+| 0x004B | Host | Conversational awareness 等級 | [P1] |
+| 0x004D | Accessory | Host capabilities | [P3] |
+| 0x004F | 雙向 | Information req/res（文件註明「不能用，即使用 Apple 的 DID」） | [P3] |
+| 0x0053 | 雙向 | EQ／headphone accommodation | [P3] [P1] |
+
+**來源分歧：**
+
+- Rename：LibrePods 的 AAP Definitions 寫 opcode 0x1A，它的 opcode 表寫 0x001E。LinuxPods 記錄兩個 LibrePods app 實際送的是 0x1A，在 Pro 3 上有效；0x1E 沒試過 [P1] [P3] [P18]。採用 0x1A。
+- Battery：LibrePods 的逐位元組表把 component `02` 標為 Left，但同一份文件的 component 表寫 02 = Right。LinuxPods 依 component 表解讀，並在 Pro 3 上以 primary-pod 封包驗證 [P1] [P13]。採用 02 = Right。
+- `12 3A …`（充電盒音效）與 `12 18 …`（自訂 transparency）在 LibrePods 文件中沒有標準 header [P1]，視為未驗證，不依文件實作。
+
+**Control command 0x09**
+
+固定 11 bytes：`04 00 04 00 09 00 [id] [d1] [d2] [d3] [d4]`，設定與回報同形。布林值是 `01` = on、`02` = off，不是 0／1 [P2]。本專案會用到的識別碼（全部出自 [P2]，除非另註）：
+
+| Id | 名稱 | 值 |
+|---|---|---|
+| 0x0D | ListeningMode | 1 off、2 noise cancellation、3 transparency、4 adaptive |
+| 0x1A | ListeningModeConfigs（長按循環） | bitmask：Off 0x01、ANC 0x02、Transparency 0x04、Adaptive 0x08 |
+| 0x1B | OneBudANCMode | 01／02 |
+| 0x1F | Chime Volume | 0–100。Pro 3 的 dump 回報 `50 50`，可能是兩個位元組（推論，依 [P12]） |
+| 0x26 | Adaptive Volume Config | 01／02 |
+| 0x28 | Conversation Detect config | 01／02 |
+| 0x2E | AutoANC Strength | 0–100，僅 Adaptive 模式有效；Pro 2 firmware 7A305 加入 [P1] |
+| 0x34 | Allow Off Option for Listening Mode | 01／02 |
+| 0x0A | Ear Detection | 01／02 |
+| 0x01 | Mic Mode | 00 自動、01 右、02 左 |
+
+易混淆處（筆記已更正）：0x17 是 DoubleClickInterval，不是 chime volume；0x1C 是 CrownRotationDirection，不是 one-bud ANC；0x24 是 Call Management Config，不是 adaptive volume [P2]。
+
+行為重點：
+
+- **Off 模式有前置條件。** Pro 3（model id 0x2027）與 Pro 2 USB-C（0x2024）拒絕單獨的 `0D 01`（錯誤提示音，模式不變）；必須緊接在 `04 00 04 00 09 00 34 01 00 00 00` 之後送。AirPods 4 ANC（fw A3055）接受單獨的 Off [P11]。
+- **模式 echo 不是可靠的 ack。** Pro 3 在每次變更後約 1 s echo `0D`，有時先送一筆舊模式的過期回報；AirPods 4 ANC 大約四次只 echo 一次；只有一耳配戴時會短暫回報 `0D 01` 再於約 50 ms 後回復 [P11]。0x4B 也會在每次模式變更前後出現，不能當 ack [P11]。UI 應顯示「已送出、等待確認」並設逾時，而不是假設成功（推論）。
+- 解析時一定要檢查 byte 6：其他設定的值看起來會像 noise mode [P12]。
+- 0x1A 的設定「可能在每次連到新的（Apple）裝置時被覆寫」，非 Apple host 要自己保存並重送 [P1]。
+
+**Battery 0x04、ear 0x06、primary pod 0x08**
+
+| 封包 | 配置 | 來源 |
+|---|---|---|
+| Battery | `04 00 04 00 04 00 [count] ([component] 01 [level] [status] 01) × count`。component：02 右、04 左、08 盒。level 0–100 直接是百分比。status：00 未知、01 充電、02 放電、04 未連線；Pro 3 另見 05（開蓋盒內、96–100%） | [P1] [P13] |
+| Battery 注意 | status 04 時 level 是佔位值（`00` 或 `FF`），不是 0%。Pro 3 的 count 恆為 3，順序是 primary pod、另一耳、盒 | [P13] |
+| Ear | `04 00 04 00 06 00 [primary] [secondary]`。00 配戴、01 未配戴、02 盒內開蓋、03 盒內關蓋（關蓋後約 4 s 才到） | [P1] [P14] |
+| Primary pod | `04 00 04 00 08 00 PP 00 SS TT`（10 bytes）。PP：01 左為 primary、02 右；SS：01 secondary 可達、00 在關蓋盒內 | [P14] |
+
+Ear 封包只給 primary／secondary，要搭配 0x08 才能對應左右；角色切換時新順序的 0x06 會比 0x08 早 0–87 ms 到 [P14]。測試向量（出自 LinuxPods，GPL-3.0）：`04 00 04 00 04 00 03 04 01 4e 02 01 02 01 4f 02 01 08 01 00 04 01` = 左 78%、右 79%、盒不在 [P13]。
+
+**Proximity keys 0x30／0x31**
+
+回應共 47 bytes：`04 00 04 00 31 00 02`，接著每把 key 為 `[type] 00 [len] 00 [key bytes]`；type 0x01 = IRK，0x04 = ENC_KEY，各 16 bytes，IRK 在前 [P5] [P15]。封包混在其他連線初期封包中到達，要掃描而不是假設順序。Key 跨連線穩定，在同一台電腦上解除配對再配對後仍相同 [P15]。已驗證機型只有 Pro 3 與 Pro 2 USB-C（firmware 9A348）[P15]。
+
+- **IRK 解析 RPA：** 封包裡的 IRK 是 LSB-first，`ah()` 要 MSB-first，必須反轉位元組；不反轉什麼都解不出來 [P15]。RPA 寫成 `AA:BB:CC:DD:EE:FF` 時，prand = `AA BB CC`（最高兩個 bit 為 `01`），hash = `DD EE FF`；`AES-128(IRK, 0^104 || prand)` 的低 24 bit 等於 hash 即解析成功 [P16]。規格定義：`ah(k, r) = e(k, r') mod 2^24`，`r' = padding || r` [B4]；位址子類型由最高兩個 bit 決定，0b01 resolvable、0b00 non-resolvable、0b11 static [B3]。padding 為 0 與規格附錄的範例資料屬（未重新查證，Vol 3 Part H Appendix D）。
+- **ENC_KEY 解密廣播：** AES-128-ECB，單一 block，無 IV、無 padding；密文是 25-byte Proximity Pairing payload 的 bytes 9–24 [P17]。對應到本 repo 固定 27-byte 的 `ProximityPairing` 封包（type `07` + length `19` + payload），密文是最後 16 bytes，即 bytes 11–26（推論）。Pro 3 的 134／134 與 Pro 2 USB-C 的 96／96 則廣播都解得開 [P17]。ECB 用於 Proximity Pairing 另有學術文獻佐證 [P20]。
+
+| 明文 byte | 內容（[P17]） |
+|---|---|
+| 0 | 連線狀態（低 nibble 等於明文 payload byte 8） |
+| 1 | 發送端 pod：bit 7 充電中，bits 0–6 電量 % |
+| 2 | 另一耳：同上；`ff` = 未知 |
+| 3 | 盒：同上；`ff` = 未知 |
+| 4–6 | 已連線（或上次連線）host 位址的末三 bytes |
+| 7–9 | 這副耳機真實 MAC 的末三 bytes；除非兩耳都在盒內，否則為 `00 00 00` |
+| 10–15 | 未知 |
+
+驗證規則：bytes 7–9 等於 MAC 末三 bytes 或 `00 00 00` 才接受；不要用舊的「byte 4 == 0x2D」檢查，它會拒絕正確的解密結果 [P17]。左右仍須用明文的 `broadcastFrom` 判斷，因為明文裡的是「發送端／另一耳」（推論）。
+
+**非 Apple host 的限制**
+
+核心功能（handshake、通知、battery、ear、noise control、CA、rename、keys）在預設 Device ID 的 host 上可用 [P1] [P18]。助聽器、多裝置連線、Loud Sound Reduction 等功能據報取決於 host 的 Device ID SDP record 是否帶 Apple 的 vendor ID 0x004C；Linux 上改過之後可能要重新配對，而且 AirPods 可能在短時間後斷線 [P6] [P7]。Windows 的 DID record 由 Microsoft stack 發布，沒有找到支援的修改方式；只開 L2CAP 通道的 profile driver 不會改變它（推論）。這是 Windows 上的未解項目，本設計不處理。
+
+**實際驗證過的機型**
+
+| 機型 | 驗證範圍 | 來源 |
+|---|---|---|
+| AirPods Pro 3 | 絕大多數擷取：handshake 回應、0x08、keys、解密、Off 前置條件、startup dump | [P9] [P11] [P15] |
+| AirPods Pro 2（USB-C） | LibrePods 文件的基準（fw 7A305）；keys／IRK／解密（fw 9A348）；Off 前置條件 | [P1] [P15] [P11] |
+| AirPods 4 ANC | 四種模式可用、單獨 Off 可用、echo 不可靠 | [P11] |
+| AirPods 2 | 從 Android 連上 AAP | [P19] |
+| Pro 1、AirPods 3、Max、Beats | 「可能可用，沒人試過」 | [P15] [P19] |
+
+### 3.2 資料流與執行緒
+
+```
+AirPods ── ACL ── radio ── BthPort (HCI/L2CAP/SDP) ── BthEnum ── BTHENUM\{service GUID} PDO
+                                                                        │
+                                                          ApdAap.sys (KMDF, FDO)
+                                                          BRB_L2CA_OPEN_CHANNEL / BRB_L2CA_ACL_TRANSFER
+                                                                        │ device interface
+                                    ┌───────────────────────────────────┘
+                                    ▼
+        Core::Aap::Transport (apd_core, std::jthread, overlapped I/O)
+                                    │ whole SDUs
+                                    ▼
+        Aap::Session (apd_aap, pure state machine)
+                                    │ events
+                                    ▼
+        Core::AirPods::Manager ── Qt signals ──▶ ApdApplication::ConnectAirPodsManager()
+                                                          │ *Safely signals
+                                                          ▼
+                                            MainWindow / TrayIcon / TaskbarStatus
+```
+
+**Driver 端**（作法參考 bthecho 的結構 [M13]，只參考、不複製，因為它是 MS-PL [M14]）：
+
+1. `EvtDriverDeviceAdd`：以 `WdfFdoQueryForInterface` 取得 `GUID_BTHDDI_PROFILE_DRIVER_INTERFACE`，以 `IOCTL_INTERNAL_BTHENUM_GET_DEVINFO` 取得遠端位址 [M13]。
+2. 每個 file object 一條通道 [M13]。建議 `EvtDeviceFileCreate` 只建立 context，由明確的 IOCTL 開通道，理由是 page 與 L2CAP 連線可能花數百毫秒到數秒 [P10]，而且 app 需要區分 `CONNECT_RSP_RESULT_PSM_NEG`／`SECURITY_BLOCK`／`NO_RESOURCES` [M7]（推論）。
+3. 開通道：`BRB_L2CA_OPEN_CHANNEL`，`Psm` 寫死 0x1001，`BtAddress` 取自 PDO，MTU 範圍下限至少 672、上限 2048（推論，依 [P9] [P5]），callback 旗標含 `CALLBACK_DISCONNECT` [M7]。Microsoft 建議 `IncomingQueueDepth` = 10 [M6]。Outgoing client 不需要 `BRB_REGISTER_PSM`，那是 server 端用的；0x1001 不在 Windows 保留的 PSM 清單中 [M8]（推論）。
+4. 讀取：continuous reader 模式，持續送 `BRB_L2CA_ACL_TRANSFER` 讀取 [M4]，結果放進有上限的佇列；`ReadFile` 一次取走一個完整 SDU。佇列滿時停止送新的讀取 BRB，讓 BthPort 自己的 queue 與 L2CAP 產生背壓（推論）。
+5. 寫入：`WriteFile` 一次一個完整 SDU，轉成一個 `BRB_L2CA_ACL_TRANSFER`；同時未完成的寫入數設上限。
+6. 所有 request 都可取消；file cleanup、D0 exit、surprise removal、遠端斷線 indication 都走同一條關閉路徑。
+
+**App 端：**
+
+- `Core::Aap::Transport` 擁有一條 `std::jthread`。迴圈用 `WaitForMultipleObjects` 等讀取完成、寫入完成、stop 三個事件；停止時 `CancelIoEx`。GUI thread 永遠不碰這個 handle。
+- `Aap::Session` 是純狀態機：輸入是「transport 已開」「收到 SDU」「時間前進」，輸出是「要送的 SDU」與事件。時間由外部注入，方便測試。
+
+| 狀態 | 進入時動作 | 離開條件 |
+|---|---|---|
+| `Closed` | 無 | transport 開啟 |
+| `HandshakeSent` | 送 16-byte handshake | 收到 `01 00 04 00…` → `Subscribing`；逾時（建議 5 s，推論）→ 關閉並退避重連 |
+| `Subscribing` | 依序送 0x0F、0x4D、0x30 | 收到第一筆 0x04 → `Ready` |
+| `Ready` | 處理通知、送 control command | transport 關閉 → `Closed` |
+
+- `AirPods::Manager` 持有 session，在 transport thread 上以 mutex 保護呼叫，再發出 Qt signal（新增例如 `AapStateUpdated`、`ListeningModeChanged`）。扇出點維持在 `ApdApplication::ConnectAirPodsManager()`，連到 GUI 類別的 `*Safely` signal。跨 queued connection 的新型別要 `qRegisterMetaType`（依 CLAUDE.md 的既有慣例）。
+- 重連退避：1、2、4…最多 60 s（推論）。
+
+### 3.3 最大的技術未知：PDO 從哪裡來
+
+BthEnum「為已連線遠端裝置支援的每個 service 建立一個 PDO」，硬體 ID 形如 `BTHENUM\{ServiceGUID}_VID&…`，相容 ID 為 `BTHENUM\{ServiceGUID}`；stack 支援 SIG 定義的與自訂的 GUID [M2] [M9]。Vendor profile 要用自己的 GUID 並在自己的 INF 中引用 [M10]。由此得到三條候選路徑，依優先順序：
+
+| 路徑 | 條件 | 狀態 |
+|---|---|---|
+| P-1：SDP 已發布 AAP UUID | AirPods 的 SDP record 含 `74EC2172-…`，BthEnum 自動產生 `BTHENUM\{74ec2172-…}` PDO，INF 直接比對 | UUID 與 PSM 的關聯有來源 [P19]；SDP record 內容沒有任何來源貼出（推論）。A0 步驟驗證 |
+| P-2：`BluetoothSetServiceState` | 以 `BLUETOOTH_SERVICE_ENABLE` 對該 GUID 啟用 service | 文件說參數是「remote device 上的 service GUID」，不支援的 GUID 回 `ERROR_SERVICE_DOES_NOT_EXIST` [M11]。GUID 不在 SDP 時能否產生 PDO，文件沒說 |
+| P-3：local service devnode | 用 `BluetoothSetLocalServiceInfo` 建一個本機 service 節點（bthecho server 的作法 [M12] [M9]），driver 掛上去後以明確的 `BtAddress` 對外開通道 | `_BRB_L2CA_OPEN_CHANNEL` 沒說 `BtAddress` 必須等於 PDO 的位址 [M7]；沒有文件描述這種用法，需要硬體測試（推論） |
+
+多副已配對的 AirPods 會產生多個 PDO，各自一個 device interface instance（推論，依 [M2]）。App 以 interface 的裝置位址屬性對應到 `device_address` 設定。
+
+### 3.4 關鍵問題：方案 A 的對應問題與方案 C 的解法
+
+專案擁有者列的關鍵問題是針對 C 寫的。下表對每一項給出 A 的對應問題與解法，並簡述 C 的答案（C 是備援，研究結果都在筆記裡）。C 欄除非另附來源，都是筆記中的設計推論。
+
+| 問題 | 方案 A 的對應問題與解法 | 方案 C 的解法 |
+|---|---|---|
+| ACL buffer flow control 與 NOCP 計數 | 由 BthPort 負責，我們不碰 HCI credit（推論，依 [M2]）。我們的工作是背壓：有上限的讀取佇列、有上限的未完成寫入、可取消的 request | 攔截 `HCI_Read_Buffer_Size`（0x1005 [B5]）的 Command Complete，把 `Total_Num_ACL_Data_Packets` 減去保留量 K 再回給 host。每個 handle 維護 owner tag FIFO（HOST／PROXY），依 per-handle 順序規則 [B1] 拆分並改寫 `Number_Of_Completed_Packets`（event 0x13 [B5]）。`Disconnection_Complete` 時清空該 handle 的 FIFO 並歸還 proxy credit，因為 host 會自行假設 buffer 已釋放 [B1]。若 host 啟用 controller-to-host flow control [B1]，proxy 吞掉的封包要自己送 `HCI_Host_Number_Of_Completed_Packets`（opcode 0x0C35，未重新查證，HCI §7.3.40；啟用命令 0x0C31，未重新查證，HCI §7.3.38）。`Total_Num_ACL_Data_Packets` 是 controller 全域值而非 per-handle 屬（未重新查證，HCI §7.4.5） |
+| 避免與 Windows 衝突：CID、signalling identifier、fragment 不交錯 | BthPort 配置 CID 與 identifier 並負責分段；不需要做任何事（推論，依 [M2]） | 見表後說明 |
+| `HCI_Reset`、睡眠／喚醒、firmware 重載 | 這些在 A 看來是 PDO 的電源轉換、surprise removal 與遠端斷線 indication。D0 exit 與 file cleanup 時關閉通道；app 看到 I/O 失敗後退避重連，重跑 handshake | Reset（0x0C03 [B5]）成功、`Hardware_Error`（0x10 [B5]）、USB 重新列舉、睡眠喚醒時丟棄全部 proxy 狀態，等 host 下一次 `HCI_Read_Buffer_Size` 再重新套用保留量。Reset 不產生 `Disconnection_Complete`、flow control 回到預設屬（未重新查證，HCI §7.3.2）。Vendor firmware 載入是另一個難題：proxy 要自己實作各家的下載協定，或讓原 vendor driver 綁到虛擬裝置上 [U19] [U20] |
+| Windows 要移除裝置時釋放 handle | App 以 `CM_Register_Notification` 註冊 `DEVICEHANDLE` 通知，收到 `CM_NOTIFY_ACTION_DEVICEQUERYREMOVE` 立即關閉 handle 並回 `ERROR_SUCCESS` [U14]，所以解除配對與停用 radio 不會被我們擋住。callback 內不做阻塞工作 [U14]。driver 端處理 surprise removal | 相同機制；service 在 query-remove 時關閉 WinUSB handle 並關閉 USB/IP socket，讓虛擬 adapter 消失。USB/IP 沒有「裝置移除」訊息，只能關 TCP [U8] |
+| 虛擬 adapter 序號與已配對裝置節點 | 不適用。對應問題是 3.3 節的 PDO 產生方式：是否有 `BTHENUM\{service GUID}` PDO、多副 AirPods 對應多個 PDO。這是 A 的頭號技術未知 | 沒有序號的 dongle 在虛擬 HCD 上會得到新的 device instance；usbip-win2 0.9.7.8 加了覆寫序號的 API，但 0.9.8.0／0.9.8.1 的發行 binary 中壞掉 [U2]。配對資料能否跨 instance 保留未驗證 |
+| Composite USB 裝置與 isochronous（SCO）pipe | 不適用。A 與 transport 無關 [M15]，音訊完全留在 inbox stack | Composite 裝置由 usbccgp 列舉各 function，INF 必須綁 `MI_xx` 節點而不是 parent [U13]。Interface 1 有 alternate setting 0–6（9–63 bytes，1 ms 間隔）[U21]，host 會動態切換 [U19]；要把 `SET_INTERFACE` 轉成 `WinUsb_SetCurrentAlternateSetting`。WinUSB 支援 isochronous [U11]，但時序風險高 [U12] |
+| 敏感資料不進 log | driver 看不到 link key。但 AAP 的 proximity key（IRK、ENC_KEY）是機密：不記錄 0x31 的 payload；`Helper::ToString` 對 key 型別輸出遮蔽字串；持久化用 DPAPI 加密並把設定標為 `Impl::Sensitive`（3.7 節）。driver 的 trace 只記長度與狀態，不記 SDU 內容 | 除上述外，link key、PIN、LTK、IRK 全部以明文經過 HCI，必須依 opcode／event code 遮蔽，見下表 |
+
+**C 的 CID／identifier／fragment 規則（筆記更正後的事實）：**
+
+- Inbound B-frame 帶的是接收端的 CID，所以 proxy 與 Windows 共用的只有 local CID 空間（推論）。Local CID 從 0xFFFF 往下配，同時嗅探 host 的每一次配置；dynamic range 是 0x0040–0xFFFF [B2]。
+- Identifier 選在離 host 計數器遠的位置並跳過 0x00（0x00 是非法 identifier [B2]）。Core 5.4 的回收規則是「其他 identifier 都用過之後才可回收」[B2]；筆記確認 5.4 的 §4 中沒有「360 秒」這種說法。
+- **未知 CID 上的資料與未知 identifier 的 response 會被靜默忽略** [B2]，不會引來 Command Reject。
+- **真正的危險是對端主動發出、指向 proxy CID 的 request：** Configuration Request 與 Disconnection Request 若到達 Windows，它必須回 Command Reject「Invalid CID」[B2]，對端會把通道當成已死。Proxy 必須攔下並自己回應。
+- CID 0x0001 上的一個 C-frame 可以帶多個 command [B2]，所以過濾不是丟整個 frame：要重組、移除自己的 command、修正 L2CAP Length、重新分段。
+- 絕不在 start fragment 與它的 continuation 之間注入；只能在 host 的 PDU 完整送完後插入自己的整段 fragment。fragment 不可交錯的明文規定屬（未重新查證，L2CAP §7.2.1；PB flag 語意見 HCI §5.4.2）。PB flag 常數（`ACL_START_NO_FLUSH 0x00`、`ACL_CONT 0x01`、`ACL_START 0x02`）取自 Linux header [B5]。
+- Windows 對未知 CID／identifier 的實際行為與它的配置策略沒有任何一手文件，必須以 HCI capture 實測。
+
+**C 必須遮蔽的 HCI command 與 event：**
+
+| 類別 | 項目（opcode／event code） | 來源 |
+|---|---|---|
+| BR/EDR command | `Link_Key_Request_Reply` 0x040B、`PIN_Code_Request_Reply` 0x040D、`User_Passkey_Request_Reply` 0x042E、`Remote_OOB_Data_Request_Reply` 0x0430、`Read_Stored_Link_Key` 0x0C0D、`Read_Local_OOB_Data` 0x0C57 | [B5] |
+| LE command | `LE_Start_Encryption` 0x2019、`LE_Long_Term_Key_Request_Reply` 0x201A、`LE_Add_Device_To_Resolving_List` 0x2027 | [B5] |
+| Event | `Link_Key_Notification` 0x18、`Link_Key_Request` 0x17、`PIN_Code_Request` 0x16、`User_Passkey_Notification` 0x3B、LE Meta subevent 0x05 | [B5] |
+| 未重新查證 | `Write_Stored_Link_Key` 0x0C11（HCI §7.3.9）、`Return_Link_Keys` event 0x15、`LE_Encrypt` 0x2017、`LE_Generate_DHKey` 0x2026 與 subevent 0x09、LE Meta event code 0x3E | 筆記憑記憶，需對照 HCI §7 |
+| ACL payload | SMP 的 CID 0x0006（LE）[B2] 與 0x0007（BR/EDR）[B2] 上的內容 | [B2] |
+
+最簡單的安全策略：只記方向、opcode 或 event code、長度、狀態位元組；release build 不寫任何 HCI dump（推論）。
+
+### 3.5 故障復原：當機、更新、解除安裝
+
+| 情境 | 方案 A | 方案 C |
+|---|---|---|
+| 元件當機 | kernel code 的 bug 就是 bugcheck。緩解：driver 維持最小（不解析協定、不配置可執行記憶體）、Driver Verifier、SDV／CodeQL、HLK；HVCI 規則是 NX pool、無 W+X section、section 對齊 0x1000 [M22] [M23]。App 當機時 file cleanup 會關閉通道 | service 當機等於沒有藍牙。需要 watchdog，並保證能退回原生 driver；usbip-win2 自己的重連第一次固定等 30 s [U6] |
+| 更新 | DriverVer 沒變就跳過重裝。通道開著時替換 driver 可能需要重啟裝置節點或重開機（推論） | 要先 detach 虛擬 adapter 再換；Windows Update 可能以較新日期的 vendor package 取代接管用 INF（推論，依 [U16] [U17]） |
+| 解除安裝 | `pnputil /delete-driver <oemNN.inf> /uninstall` [U15]。有沒有這個 driver，藍牙都照常運作（推論） | 依筆記的還原順序：`usbip.exe detach -all` → `pnputil /enum-drivers` → `pnputil /delete-driver oemNN.inf /uninstall /force` → `pnputil /remove-device "<instance id>"` → `pnputil /scan-devices` [U1] [U15]。這個順序未在實機測試 |
+
+### 3.6 IPC 與安全邊界
+
+**方案 A 沒有 LocalSystem service，也沒有 named pipe。** 對等的邊界是 device interface：
+
+- INF 以 SDDL 限制 device interface 的存取對象（建議：系統管理員、SYSTEM、互動式使用者）。SDDL 的確切寫法筆記沒有來源（推論），實作時對照 Learn 的 INF 安全性文件。
+- driver 寫死 PSM 0x1001，不接受呼叫端指定 PSM 或位址，所以它不能當成通用的 L2CAP 開啟器。這一點直接對應 vulnerable driver blocklist 的風險：blocklist 的對象包含「不是惡意、但繞過 Windows 安全模型而可被利用」的行為 [S16]。
+- 每個 IOCTL 都驗證輸入與輸出緩衝區長度；SDU 長度不得超過協商的 MTU。
+- 同一個 PDO 同時只允許一個開啟者（第二個 `CreateFile` 回 `STATUS_ACCESS_DENIED` 或 sharing violation），避免兩個程式搶同一條通道（推論）。
+- 佇列有上限，佇列滿時施加背壓而不是配置更多記憶體。
+
+**方案 C 的對應設計（若有一天要做）：** LocalSystem service 與每位使用者的 app 之間用 named pipe，pipe 的 ACL 只允許互動式登入的使用者與系統管理員；訊息格式為固定 header（版本、型別、長度）加 payload，長度先驗證再讀取；命令採 allow-list（開通道、關通道、送 SDU、查狀態），service 不提供任意 HCI 或任意 PSM 的入口（推論）。
+
+### 3.7 對應到 repo 的分層
+
+以下除標明「已在檔案中確認」者外都是提案。
+
+```
+apd_support ──▶ apd_domain ──┬──▶ apd_aap ──▶ apd_core ─────────┐
+                             │                                  ├──▶ apd_gui ──▶ AirPodsDesktop (exe)
+                             └──▶ apd_presentation ─────────────┘
+
+Driver/ApdAap (WDK, 獨立建置)  ··· 只透過 Driver/Public/ApdAapPublic.h 與 apd_core 共享契約
+```
+
+| Target | 新增內容 | 可依賴 |
+|---|---|---|
+| `apd_aap`（新，純 static library） | AAP framing、封包 parse／serialize、session 狀態機、proximity key 解析、`ah()` 的 RPA 解析、Proximity Pairing 解密。AES-128 以函式或介面注入，不 include 任何平台 crypto API | `apd_domain`、`apd_support` |
+| `apd_core` | `Core::Aap::Transport`：`AapTransport.h`、`AapTransport_abstract.h`、`AapTransport_win.h`／`AapTransport_win.cpp`（SetupAPI／CfgMgr32 找 device interface、`CreateFile`、overlapped I/O、`CM_Register_Notification`）；BCrypt 的 AES provider；`AirPods::Manager` 整合；新設定 | `apd_aap`、`apd_domain` |
+| `apd_presentation` | noise-control 模式等先成為 `MainWindowViewModel` 的狀態與 `MainWindowPresentation` 的欄位 | `apd_domain` |
+| `apd_gui` | widget 只負責呈現 presentation struct | `apd_core`、`apd_presentation` |
+| `Driver/`（頂層目錄，獨立作品） | KMDF driver、INF；用 WDK 建置，不在主 CMake 圖內，不連結任何 app target | 無 |
+
+- `apd_presentation` 只能依賴 `apd_domain`（CLAUDE.md 的分層規則），所以 view model 需要的列舉（例如 listening mode）應放在 `apd_domain`（`Source/Core/Base.h` 旁），`apd_aap` 也用同一份（提案）。
+- 檔案慣例沿用已在檔案中確認的 `Bluetooth.h`／`Bluetooth_abstract.h`／`Bluetooth_win.h`／`Bluetooth_win.cpp` 組合；`_win.cpp` 只在 `if (WIN32)` 內加入來源清單（CLAUDE.md）。
+- 共享契約只有一個小型公開 header：device interface GUID（實作時產生，本文不預先指定）、IOCTL 代碼、輸入輸出結構、契約版本號。
+- **設定：** 在 `SETTINGS_FIELDS` 加欄位，例如 `aap_enabled`（bool，有 `OnApply`，並在 `ApplyObserver` 加方法、由 `ApdApplication` 實作）、`aap_proximity_keys`（DPAPI 加密後的 blob，標 `Impl::Sensitive{}`）、`aap_listening_mode_configs`（要重送的 0x1A 值 [P1]）。`Impl::Sensitive{}` 已在 `Source/Core/Settings.h` 確認存在，現用於 `device_address` 與 `tray_quick_connect_device_id`；`kFieldsAbiVersion` 目前是 1。新增欄位不需要 bump（CLAUDE.md：只有 key 的名稱或型別不相容變更才 bump）。
+- **若有一天要做 C：** `apd_hci`（純 HCI／L2CAP codec 與 proxy 狀態機）、`apd_usbip`（純 USB/IP codec）、獨立的 service 執行檔持有 WinUSB 與 socket 程式碼。
+- **測試：** 新增 `AapProtocolTests`，使用 `QCoreApplication`，在 `Tests/CMakeLists.txt` 註冊。現有四個 suite 的註冊方式與 Qt Test runtime 的部署迴圈已在檔案中確認；新 suite 要加進那個 `foreach` 清單。測試向量取自筆記記載的封包位元組，並在測試檔註明出處與授權：handshake 與回應 [P1] [P9]、battery 範例 [P1] [P13]、0x08 [P14]、0x31 配置（用假 key，不用真實 key）[P15]、Off 前置條件 [P11]、byte 6 判別 [P12]。`ah()` 用規格的範例資料驗證 [P16] [B4]。純邏輯測試不需要藍牙 radio 或 driver。
+
+### 3.8 對 CPack／NSIS 安裝程式與 `Core::Update` 的影響
+
+**已在檔案中確認的現況：**
+
+- `CMakeLists.txt` 的 installer 區段在 `APD_GENERATE_INSTALLER` 下使用 CPack NSIS，monolithic install。掛鉤點是 `CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS`、`CPACK_NSIS_EXTRA_INSTALL_COMMANDS`、`CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS`；`CMake/*.nsh.in` 片段經一個 `foreach` 以 `configure_file` 展開後串進去（目前有 `InstallerCloseRunningApp`、`InstallerMigration`）。
+- `install(DIRECTORY "${APD_BINARY_OUT_DIR}/" …)` 排除檔名含 `Test`／`test`、`Mock`、`Fixture`、`Harness`、`Validation`、`Simulator` 等字樣的檔案。driver 套件的檔名要避開這些字。
+- `Docs/Release.md`：`v*.*.*` tag 產生 draft release，內含 NSIS installer 與 portable ZIP；installer 簽章是選用的（PFX secrets）；`win32-bridge` 是同一份 installer 的別名，兩者 SHA-256 必須相同。
+- `Source/Core/Update.cpp`：從 GitHub asset 的 `digest` 欄位取 `sha256:` 值，`Details::VerifyFileSha256` 在執行前驗證下載檔；`ReleaseInfo::CanAutoUpdate` 要求 64 字元的 SHA-256。
+
+**未在檔案中確認：** NSIS installer 是否以系統管理員權限執行（CPack 範本的預設值沒有查）。
+
+**提案：**
+
+| 項目 | 設計 |
+|---|---|
+| 安裝掛鉤 | 新增 `CMake/InstallerDriver.nsh.in`，加入現有的 `foreach` 清單，接在 install commands：`pnputil /add-driver "$INSTDIR\Driver\ApdAap.inf" /install` [U15]。需要提升權限。NSIS 是 32-bit 程式，`$SYSDIR` 會被導向 SysWOW64，要用 `$WINDIR\Sysnative\pnputil.exe`（推論） |
+| 解除安裝掛鉤 | `pnputil /delete-driver <oemNN.inf> /uninstall` [U15]。`oemNN.inf` 的名稱在安裝時記錄下來，或解除安裝時由 `pnputil /enum-drivers` 的輸出找回 |
+| Portable ZIP | 不能帶 driver。AAP 功能必須優雅降級；執行時以 device interface 是否存在做功能偵測，不存在就隱藏或停用相關 UI，其餘功能照舊走 BLE 廣播 |
+| Driver 套件來源 | Microsoft 簽章的套件無法在 GitHub Actions 內產生（EV token、Partner Center 提交 [S4]）。它成為釘選版本、驗證雜湊的 release 輸入：repo 內放一份鎖定檔（版本、各檔 SHA-256），CI 下載後驗證再放進 `Build/Binary/Driver/` |
+| 版本 | driver 有自己的版本與 DriverVer，與 app 版本脫鉤；契約版本號寫在公開 header 裡，app 在開啟時檢查 |
+| 重裝判斷 | DriverVer 未變就跳過 `pnputil`，避免每次 app 更新都動到 driver |
+| 更新時通道開著 | `InstallerCloseRunningApp` 已經會先關閉執行中的 app，通道隨之關閉；若仍需替換 driver，可能要重啟裝置節點或重開機（推論） |
+| 信任錨 | updater 現有的 SHA-256 驗證維持不變。driver 包在 installer 裡，由同一個雜湊涵蓋；driver 本身另有 Microsoft 簽章 |
+| 安裝失敗 | driver 安裝失敗不應讓整個 app 安裝失敗；記錄結果，app 啟動時以功能偵測呈現狀態 |
+
+## 4. 風險清單
+
+| # | 風險 | 可能性 | 影響 | 緩解 | 決策者 |
+|---|---|---|---|---|---|
+| R1 | 簽章關卡與政策模糊：2026-04 政策只說 WHCP＋allow list [S6] [S7]，Learn 仍說 attestation 受信任 [S5]，attestation 被標為測試用途 | 高 | 致命（A 無法出貨） | 以 WHCP 為目標；向 Partner Center 支援詢問 attestation 現況（A1）；C 為備援 | 專案擁有者 |
+| R2 | 法人／EV 資格：EV 憑證只發給經驗證的法人；Hardware Dev Program 文件全以組織為對象 [S2] [S3]；Artifact Signing 不發 EV、個人限美加，台灣不在組織清單內 [S9] [S10] | 高 | 致命 | 登記獨資商號（SSL.com 有對應產品 [S12]）；或 OSSign 贊助 [S17]；EV 約每年 US$250–360（概略值，[S11] [S12]） | 專案擁有者 |
+| R3 | PDO／SDP 列舉未知：AAP UUID 是否在 SDP、`BluetoothSetServiceState` 能否為未列出的 GUID 建 PDO [M11] | 中 | 高（要改走 P-3 或重新評估 B） | A0 唯讀檢查先行；準備 P-2、P-3 兩條備案 | 開發者 |
+| R4 | AirPods 的安全需求與對非 Apple host 的行為未知：沒有來源測過未加密連線 [P5]；Android 曾因 channel type 協商失敗 [P19] | 中 | 高 | A4 實測；driver 在既有已配對加密的 link 上開通道，不自行發起認證 | 開發者 |
+| R5 | Kernel bug 導致 bugcheck | 低到中 | 高（使用者資料遺失、信譽） | 最小 driver、Driver Verifier、SDV／CodeQL、HLK、HVCI readiness [M22] | 開發者 |
+| R6 | AAP 無官方文件，可能隨 firmware 改變；handshake 回應只有 Pro 3 的紀錄 [P9] | 中 | 中 | 解析寬鬆、未知 opcode 忽略；功能逐機型開啟；協定邏輯全在 user mode，改動不需重新送簽 | 開發者 |
+| R7 | 授權衛生：app 是 GPL-3.0；bthecho 是 MS-PL [M14]，不可複製；協定事實來自 GPL 來源 | 中 | 中 | bthecho 只閱讀；協定來源在原始碼與文件中標示出處與授權；不取用無授權的 repo（例如 tyalie 的 Kaitai 定義） | 專案擁有者 |
+| R8 | 與其他開啟同一 PSM 的軟體共存（例如其他 AirPods 工具的 driver） | 中 | 中 | 開啟失敗時回報明確狀態並退避，不強搶；UI 提示可能的衝突（推論） | 開發者 |
+| R9 | 機密處理：IRK 與 ENC_KEY 能追蹤並解密該副耳機的廣播 | 中 | 中 | 不記錄、`ToString` 遮蔽、DPAPI、`Impl::Sensitive`；診斷匯出時排除 | 開發者 |
+| R10 | Device ID 閘控的功能在 Windows 上做不到 [P6] [P7] | 高 | 低（僅進階功能） | 不承諾這些功能；列為未解問題 | 專案擁有者 |
+| R11 | driver 被列入 vulnerable driver blocklist [S16] | 低 | 高 | PSM 寫死、device interface ACL、IOCTL 面最小化 | 開發者 |
+| R12 | WHCP 的維護成本：每次 binary 變更要重跑 HLK；usbip-win2 的歷史是認證版本之間夾雜 attestation 版本 [U3] | 高 | 中 | driver 做到幾乎不需改版；協定邏輯留在 app | 專案擁有者 |
+
+## 5. 第 0 階段計畫
+
+**安全規則（專案擁有者訂定）：本任務只做研究。下列每一個會碰到實機的步驟都只是列出來等待核准，本次沒有執行任何一項。** 原型程式放在獨立分支的 `Tools/` 下（例如 `Tools/AapProbe/`），不進入任何產品 target。任何紀錄都不得包含真實的 link key、IRK 或 ENC_KEY。
+
+### 5.1 Track A（主線）
+
+**A0：唯讀檢查，不改變系統**
+
+| 項目 | 內容 |
+|---|---|
+| 指令 | `pnputil /enum-devices /connected /class Bluetooth` [U15]；`Get-PnpDevice -Class Bluetooth \| Where-Object InstanceId -like 'BTHENUM\*' \| Format-List FriendlyName,InstanceId,Status`（推論：筆記未引用此 cmdlet 的文件）。另寫 `Tools/AapProbe` 的 user-mode SDP 傾印小工具，列出已配對 AirPods 的全部 service record；使用的 API 需先在 Learn 上確認（推論） |
+| 會改變的系統狀態 | 無 |
+| 還原指令 | 不需要 |
+| 通過 | 看到 `BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}…` 節點，或 SDP 中有該 UUID 且 protocol descriptor 指向 PSM 0x1001 |
+| 不通過 | 兩者皆無 → 在 A3 改測 P-2 與 P-3 |
+
+**A1：非技術關卡，與 A0 並行**
+
+| 項目 | 內容 |
+|---|---|
+| 動作 | 向 OSSign 詢問贊助條件 [S17]；確認獨資商號＋EV 憑證＋Partner Center 的資格 [S2] [S12]；向 Partner Center 支援詢問 attestation 簽章的 driver 在 2026-04 政策下是否仍可載入 [S6] |
+| 會改變的系統狀態 | 無（對外詢問需專案擁有者核准後自行寄出） |
+| 還原指令 | 不需要 |
+| 通過 | 至少一條取得 Microsoft 簽章 driver 的路徑獲得確認 |
+| 不通過 | 三條皆無 → 啟動 Track C |
+
+**A2：開發機準備。只在專用測試機、或以 USB passthrough 接一支備用 dongle 的 VM 上做，絕不在日常使用的機器上做。** 關閉 Secure Boot 與開啟 test signing 是開發者專屬的狀態，永遠不會要求使用者這樣做。
+
+| 步驟 | 指令 | 會改變的系統狀態 | 還原指令 |
+|---|---|---|---|
+| 建立還原點 | `Checkpoint-Computer -Description "pre-AapProbe" -RestorePointType MODIFY_SETTINGS`（推論） | 新增一個還原點 | 不需要 |
+| BitLocker | `manage-bde -status`；若啟用，先備份復原金鑰，再 `Suspend-BitLocker -MountPoint "C:" -RebootCount 2`（推論）。警告：變更 Secure Boot 或開機設定可能觸發復原金鑰畫面（推論） | BitLocker 保護暫停 | `Resume-BitLocker -MountPoint "C:"`（推論） |
+| 安裝 WDK | 依 Visual Studio／WDK 安裝程式 | 新增開發工具 | 由「應用程式」解除安裝 |
+| 關閉 Secure Boot | 在該測試機的 firmware 設定介面操作。test signing 通常需要 Secure Boot 關閉（推論，筆記標明此點沒有來源） | Secure Boot 關閉 | 回 firmware 介面重新開啟 |
+| 開啟 test signing | `bcdedit.exe /set testsigning on`，重開機 [U1] | 開機設定變更，桌面出現測試模式浮水印 | `bcdedit.exe /set testsigning off`，重開機（推論） |
+| 安裝測試憑證 | 把測試憑證加入該機的 Trusted Root 與 Trusted Publishers [S13] | 兩個憑證存放區各多一張憑證 | `certutil -delstore Root <thumbprint>`；`certutil -delstore TrustedPublisher <thumbprint>`（推論） |
+
+通過：測試機能載入 test-signed 的範例 driver。不通過：無法進入測試模式 → 換機器或改用 VM。
+
+**A3：安裝 test-signed 的原型 driver**
+
+| 項目 | 內容 |
+|---|---|
+| 指令 | `pnputil /add-driver ApdAap.inf /install` [U15]；`pnputil /enum-drivers` 記下發布名稱 `oemNN.inf`；`pnputil /enum-devices /connected /class Bluetooth /drivers` 確認綁定 |
+| 會改變的系統狀態 | Driver Store 多一個套件；符合的 `BTHENUM` 節點載入 `ApdAap.sys` |
+| 還原指令 | `pnputil /delete-driver oemNN.inf /uninstall /force`，再 `pnputil /scan-devices` [U15] |
+| 通過 | driver 載入、裝置節點無錯誤代碼；**A2DP 播放與 HFP 通話在安裝前後都正常**；解除安裝後藍牙行為與安裝前相同 |
+| 不通過 | 沒有可綁定的節點 → 依序試 P-2（`BluetoothSetServiceState` 啟用；還原為同一 API 以 `BLUETOOTH_SERVICE_DISABLE` 呼叫 [M11]）與 P-3（local service 節點；還原為移除該 local service）。音訊受影響 → 立即還原並停止 |
+
+**A4：開啟 PSM 0x1001 並完成 handshake**
+
+| 項目 | 內容 |
+|---|---|
+| 指令 | `Tools/AapProbe` 開啟 device interface → 開通道 → 送 16-byte handshake [P1] → 等回應 → 送 `04 00 04 00 0F 00 FF FF FE FF` [P1] → 觀察通知 |
+| 會改變的系統狀態 | 與 AirPods 多一條 L2CAP 通道；不寫入任何設定（不送 0x09、不送 rename） |
+| 還原指令 | 關閉程式即關閉通道 |
+| 通過 | (1) 開通道成功並記下協商的 MTU；(2) 約 2 s 內收到開頭為 `01 00 04 00` 的回應（Pro 3 實測 1.04–1.23 s [P9]）；(3) 送出 0x0F 後 1 s 內收到開頭為 `04 00 04 00 04 00` 的 battery 通知（實測 +146–188 ms [P9]）；(4) 全程音訊不中斷；(5) 關閉通道後 AirPods 仍保持連線 |
+| 不通過 | 開通道回 `CONNECT_RSP_RESULT_PSM_NEG`／`SECURITY_BLOCK`／`NO_RESOURCES` [M7]，或 5 s 內沒有 handshake 回應。記下結果碼，對應 R4 |
+
+**A5：HVCI readiness**
+
+| 項目 | 內容 |
+|---|---|
+| 指令 | `verifier /flags 0x02000000 /driver ApdAap.sys`，重開機，重跑 A3、A4 [M22] [M23]；再於測試機開啟 memory integrity 後載入 driver |
+| 會改變的系統狀態 | Driver Verifier 對該 driver 啟用 code integrity 檢查；memory integrity 開啟 |
+| 還原指令 | `verifier /reset`，重開機；memory integrity 依原狀態還原 |
+| 通過 | 無 verifier bugcheck；memory integrity 開啟時 driver 可載入、A4 仍通過 |
+| 不通過 | 任何 code integrity 違規 → 修正後重測。test-signed driver 能否在 memory integrity 開啟時載入需實測（推論） |
+
+### 5.2 Track C（備援，只在 A1 不通過時執行）
+
+依專案擁有者描述的順序：先做不過濾的最小透明轉送，確認 Windows 藍牙音訊仍正常，再開 PSM 0x1001 取得第一個 AAP 回應。
+
+| 步驟 | 指令／動作 | 會改變的系統狀態 | 還原 | 通過／不通過 |
+|---|---|---|---|---|
+| C0 資格預檢（唯讀） | `pnputil /enum-devices /connected /class Bluetooth /drivers` [U15]。確認是單純 USB dongle：不需 firmware download（非 Intel／Realtek／MediaTek／Broadcom patchram／Qualcomm [U19]）、非 composite（`bDeviceClass` 為 0xE0 [U21]） | 無 | 不需要 | 三項皆符合才繼續；否則該機器不適用 C |
+| C1 備份 | 建立還原點（同 A2）；記下目前 driver 的 INF 名稱、版本、instance id | 新增還原點 | 不需要 | 資訊已記錄 |
+| C2 安裝 usbip-win2 | 安裝釘選的、註明 Microsoft 簽章的 x64 release [U3]。**副作用：安裝與移除都會重啟所有 USB 裝置並要求重開機** [U1] [U2] | 新增兩個 kernel driver、一個虛擬 HCD | 以其解除安裝程式移除，重開機 | 安裝後所有 USB 裝置恢復正常 |
+| C3 暫存 WinUSB INF | `pnputil /add-driver ApdTakeover.inf /install` [U15]；INF 比對 `USB\VID_xxxx&PID_yyyy` [S14]；catalog 需受信任簽章 [S13] | 該 dongle 的 function driver 換成 `winusb.sys`，**此時系統沒有藍牙 radio** | 5.3 節的還原順序 | dongle 出現在「Universal Serial Bus devices」 |
+| C4 透明轉送 | 啟動原型 USB/IP server（不過濾），`usbip.exe attach -r 127.0.0.1 -b <busid>` [U1]。loopback attach 沒有一手來源確認 | 虛擬 adapter 出現並由 inbox BTHUSB 驅動 | `usbip.exe detach -all` [U1] | 藍牙 radio 重新出現、配對仍在、A2DP 正常、HFP 通話音訊無明顯破音。任一不成立 → 不通過 |
+| C5 注入 | 啟用 credit 保留與 CID／identifier 規則，開 PSM 0x1001，送 handshake | 與 A4 相同 | 關閉注入 | 與 A4 相同的判準，且 Windows 的音訊與其他藍牙裝置不受影響 |
+| C6 還原演練 | 完整執行 5.3 節的還原順序 | 回到原生 driver | — | 藍牙完全恢復、配對仍在 |
+
+### 5.3 救援：藍牙完全失效時
+
+以下順序由筆記引用的 `pnputil` 語法與 libwdi FAQ 組成，**整體未在實機測試**。
+
+1. **停掉我們的元件。** Track C：`usbip.exe detach -all` [U1]，停止 proxy service。Track A：關閉 app。
+2. **Device Manager 路徑** [U18]：找到該裝置（Track C 在「Universal Serial Bus devices」下；Track A 在「Bluetooth」下）→「解除安裝裝置」→ 勾選「刪除此裝置的驅動程式軟體」→「掃描硬體變更」或重新插拔。
+3. **`pnputil` 路徑** [U15]：
+   ```
+   pnputil /enum-drivers
+   pnputil /enum-devices /connected /class USBDevice /drivers
+   pnputil /delete-driver oemNN.inf /uninstall /force
+   pnputil /remove-device "USB\VID_xxxx&PID_yyyy\<instance>"
+   pnputil /scan-devices
+   ```
+   Track A 只需要第 1、3、5 行。
+4. **「回復驅動程式」**（`DiRollbackDriver`）不可靠：Windows 只保留一份備份 driver，沒有備份時回 `ERROR_NO_MORE_ITEMS` [U24]。
+5. **Safe Mode：** 開機進不去或一載入就 bugcheck 時，進 Safe Mode 後執行第 3 步（推論；筆記沒有 Safe Mode 指令的來源）。注意 Track C 在 Safe Mode 下本來就沒有藍牙。
+6. **System Restore：** `rstrui.exe`，選 A2／C1 建立的還原點（推論）。
+7. **關閉 test signing（僅測試機）：** 先移除所有 test-signed driver，再 `bcdedit.exe /set testsigning off` 並重開機，然後重新開啟 Secure Boot、恢復 BitLocker。usbip-win2 的 README 警告：test-signed 的 driver 還裝著時不要關閉 test signing [U1]。
+8. **Driver Verifier：** 若在 A5 之後開機 bugcheck，`verifier /reset` 後重開機。
+
+## 6. 來源清單
+
+存取日期均為 2026-11-30。頁面日期取自筆記記錄的 `ms.date`／更新日期。
+
+**Microsoft：藍牙 API 與 driver**
+
+| 代號 | 來源 | 備註 |
+|---|---|---|
+| M1 | [Bluetooth and socket](https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket) | 2025-03 更新 |
+| M2 | [Bluetooth Driver Stack](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack) | 2025-07 |
+| M3 | [Introduction to Bluetooth Profile Drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview) | 2024-01 |
+| M4 | [How to Use the Bluetooth Driver Stack](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/using-the-bluetooth-driver-stack) | 2024-01 |
+| M5 | [Bluetooth - Windows apps](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/bluetooth) | 2026-05 |
+| M6 | [Creating a L2CAP Client Connection to a Remote Device](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/creating-a-l2cap-client-connection-to-a-remote-device) | 2024-01 |
+| M7 | [_BRB_L2CA_OPEN_CHANNEL](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthddi/ns-bthddi-_brb_l2ca_open_channel) | 2021-11 |
+| M8 | [_BRB_PSM](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthddi/ns-bthddi-_brb_psm) | 2018-04 |
+| M9 | [Installing a Bluetooth Device](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/installing-a-bluetooth-device) | 2026-04 更新 |
+| M10 | [Bluetooth Host Radio Support](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-host-radio-support) | 2025-03 |
+| M11 | [BluetoothSetServiceState](https://learn.microsoft.com/en-us/windows/win32/api/bluetoothapis/nf-bluetoothapis-bluetoothsetservicestate) | 2018-12 |
+| M12 | [bthecho README](https://github.com/microsoft/Windows-driver-samples/tree/main/bluetooth/bthecho) | MS-PL，僅供參考閱讀 |
+| M13 | [bthecho bthcli/sys/client.c](https://github.com/microsoft/Windows-driver-samples/blob/main/bluetooth/bthecho/bthcli/sys/client.c) | MS-PL，僅供參考閱讀 |
+| M14 | [Windows-driver-samples LICENSE](https://raw.githubusercontent.com/microsoft/Windows-driver-samples/main/LICENSE) | MS-PL |
+| M15 | [Transport Bus Driver guidelines](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/transport-bus-driver-for-bluetooth-power-control-handling-guidelines) | |
+| M16 | [WdfIoTargetSendInternalIoctlSynchronously](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfiotarget/nf-wdfiotarget-wdfiotargetsendinternalioctlsynchronously) | KMDF only |
+| M17 | [IOCTL_BTH_HCI_VENDOR_COMMAND](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthioctl/ni-bthioctl-ioctl_bth_hci_vendor_command) | 2018-04 |
+| M19 | [Bluetooth FAQ](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-faq) | 2017 的舊頁 |
+| M22 | [Driver Compatibility with HVCI](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard) | 2023-03 |
+| M23 | [Implement memory integrity compatible code](https://learn.microsoft.com/en-us/windows-hardware/drivers/driversecurity/implement-hvci-compatible-code) | |
+
+**簽章與散布**
+
+| 代號 | 來源 | 備註 |
+|---|---|---|
+| S1 | [Driver Signing Policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) | 2024-08 |
+| S2 | [Register for the Hardware Developer Program](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/hardware-program-register) | 2026-08 |
+| S3 | [Driver code signing requirements](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs) | 2026-08 更新 |
+| S4 | [Attestation sign Windows drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-attestation) | 2026-04 更新 |
+| S5 | [Driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) | 2026-04 更新 |
+| S6 | [Windows IT Pro Blog: Advancing Windows driver security](https://techcommunity.microsoft.com/blog/windows-itpro-blog/advancing-windows-driver-security-removing-trust-for-the-cross-signed-driver-pro/4504818) | 2026-03 發布，2026-10 更新 |
+| S7 | [The Windows Driver Policy](https://support.microsoft.com/en-us/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) | 筆記只取得摘要，非逐字 |
+| S8 | [HLK testing updates for software and filter drivers](https://techcommunity.microsoft.com/blog/windowsdriverdev/hlk-testing-updates-for-software-and-filter-drivers/4495781) | 2026-02 |
+| S9 | [Artifact Signing FAQ](https://learn.microsoft.com/en-us/azure/artifact-signing/faq) | 2026-11 |
+| S10 | [Artifact Signing quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) | 2026-11 更新 |
+| S11 | [SSL.com EV code signing](https://www.ssl.com/products/software-integrity/code-signing/ev/) | 價格為搜尋摘要，概略值 |
+| S12 | [SSL.com sole-proprietor EV](https://www.ssl.com/products/software-integrity/code-signing/ev-sole-proprietor/) | 同上 |
+| S13 | [PnP device installation signing requirements](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/pnp-device-installation-signing-requirements--windows-vista-and-later-) | |
+| S14 | [WinUSB installation](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation) | 2025-03 |
+| S15 | [libwdi Certification Practice Statement](https://github.com/pbatard/libwdi/wiki/Certification-Practice-Statement) | |
+| S16 | [Microsoft recommended driver block rules](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules) | 2026-10 更新 |
+| S17 | [OSSign GitHub org](https://github.com/ossign) | ossign.org 內容未能讀取 |
+
+**usbip-win2、WinUSB、USB/IP、PnP**
+
+| 代號 | 來源 | 備註 |
+|---|---|---|
+| U1 | [usbip-win2 README](https://github.com/vadimgrn/usbip-win2) | BSD-2-Clause |
+| U2 | [usbip-win2 releases](https://github.com/vadimgrn/usbip-win2/releases) | |
+| U3 | [usbip-win2 releases API](https://api.github.com/repos/vadimgrn/usbip-win2/releases?per_page=8) | 各版簽章註記 |
+| U4 | [usbip-win2 issue #93](https://github.com/vadimgrn/usbip-win2/issues/93) | Intel AX201 |
+| U5 | [usbip-win2 issue 搜尋 "bluetooth"](https://github.com/vadimgrn/usbip-win2/issues?q=bluetooth) | 含 #209 BSOD |
+| U6 | [usbip-win2 wiki: How automatic reattachment works](https://github.com/vadimgrn/usbip-win2/wiki/How-automatic-reattachment-works) | |
+| U8 | [Linux kernel USB/IP protocol](https://docs.kernel.org/usb/usbip_protocol.html) | |
+| U9 | [Linux drivers/usb/usbip/usbip_common.h](https://github.com/torvalds/linux/blob/master/drivers/usb/usbip/usbip_common.h) | GPL-2.0，僅引用事實 |
+| U11 | [WinUSB 桌面 app 的 isochronous 傳輸](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/getting-set-up-to-use-windows-devices-usb) | |
+| U12 | [How to transfer data to USB isochronous endpoints](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/transfer-data-to-isochronous-endpoints) | |
+| U13 | [Enumeration of USB composite devices](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/enumeration-of-the-composite-parent-device) | |
+| U14 | [CM_Register_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification) | |
+| U15 | [PnPUtil command syntax](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax) | |
+| U16 | [How Windows ranks driver packages](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/how-windows-ranks-driver-packages) | |
+| U17 | [Identifier score](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifier-score--windows-vista-and-later-) | |
+| U18 | [libwdi FAQ](https://github.com/pbatard/libwdi/wiki/FAQ) | |
+| U19 | [Linux drivers/bluetooth/btusb_main.c](https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btusb_main.c) | GPL-2.0，僅引用事實 |
+| U20 | [Linux drivers/bluetooth/btintel.c](https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btintel.c) | GPL-2.0，僅引用事實 |
+| U21 | [Bluetooth Core 5.4 Vol 4 Part B, USB Transport Layer](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/usb-transport-layer.html) | 筆記經摘要工具讀取 |
+| U22 | [BlueZ tools/btproxy.c](https://github.com/bluez/bluez/blob/master/tools/btproxy.c) | GPL-2.0-or-later |
+| U23 | [Linux drivers/bluetooth 目錄](https://github.com/torvalds/linux/tree/master/drivers/bluetooth) | |
+| U24 | [DiRollbackDriver](https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-dirollbackdriver) | |
+| U25 | [usbip-win2 wiki: v.0.9.8.1](https://github.com/vadimgrn/usbip-win2/wiki/v.0.9.8.1) | 2026-11-30 讀取 |
+| U26 | [OSSign/vadimgrn--usbip-win2](https://github.com/OSSign/vadimgrn--usbip-win2) | 沒有 release |
+
+**Bluetooth Core 5.4 與 user-mode stack**
+
+| 代號 | 來源 | 備註 |
+|---|---|---|
+| B1 | [Core 5.4 Vol 4 Part E (HCI)](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/host-controller-interface-functional-specification.html) | 僅讀到 §1–§4.6 |
+| B2 | [Core 5.4 Vol 3 Part A (L2CAP)](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host/logical-link-control-and-adaptation-protocol-specification.html) | 僅讀到 §1–§6.1.4 |
+| B3 | [Core 5.4 Vol 6 Part B (Link Layer)](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/low-energy-controller/link-layer-specification.html) | §1.3 |
+| B4 | [Core 5.4 Vol 3 Part H (SMP)](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host/security-manager-specification.html) | §2.2 |
+| B5 | [Linux include/net/bluetooth/hci.h](https://raw.githubusercontent.com/torvalds/linux/master/include/net/bluetooth/hci.h) | GPL-2.0，僅作 opcode 佐證 |
+| K1 | [BTstack LICENSE](https://raw.githubusercontent.com/bluekitchen/btstack/master/LICENSE) | 非商業授權 |
+| K2 | [BTstack README](https://raw.githubusercontent.com/bluekitchen/btstack/master/README.md) | |
+| K3 | [Bumble README](https://raw.githubusercontent.com/google/bumble/main/README.md) | Apache-2.0 |
+| K4 | [Bumble Windows platform](https://google.github.io/bumble/platforms/windows.html) | |
+
+**AAP 與 BLE**
+
+| 代號 | 來源 | 授權 |
+|---|---|---|
+| P1 | [LibrePods docs/AAP Definitions.md](https://github.com/librepods-org/librepods/blob/main/docs/AAP%20Definitions.md) | GPL-3.0-or-later |
+| P2 | [LibrePods docs/control_commands.md](https://github.com/librepods-org/librepods/blob/main/docs/control_commands.md) | GPL-3.0-or-later |
+| P3 | [LibrePods docs/opcodes.md](https://github.com/librepods-org/librepods/blob/main/docs/opcodes.md) | GPL-3.0-or-later |
+| P4 | [LibrePods docs/device-info.md](https://github.com/librepods-org/librepods/blob/main/docs/device-info.md) | GPL-3.0-or-later |
+| P5 | [LibrePods extras/proximity_keys.py](https://github.com/librepods-org/librepods/blob/main/extras/proximity_keys.py) | GPL-3.0-or-later（程式碼） |
+| P6 | [LibrePods README](https://github.com/librepods-org/librepods/blob/main/README.md) | GPL-3.0-or-later |
+| P7 | [LibrePods linux/README](https://github.com/librepods-org/librepods/blob/main/linux/README.md) | GPL-3.0-or-later |
+| P8 | [LibrePods android/README](https://github.com/librepods-org/librepods/blob/main/android/README.md) | GPL-3.0-or-later |
+| P9 | [LinuxPods aap/session.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/session.md) | GPL-3.0 |
+| P10 | [LinuxPods linux/l2cap.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/linux/l2cap.md) | GPL-3.0 |
+| P11 | [LinuxPods aap/noise-control.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/noise-control.md) | GPL-3.0 |
+| P12 | [LinuxPods aap/settings.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/settings.md) | GPL-3.0 |
+| P13 | [LinuxPods aap/battery.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/battery.md) | GPL-3.0 |
+| P14 | [LinuxPods aap/ear.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/ear.md) | GPL-3.0 |
+| P15 | [LinuxPods aap/keys.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/keys.md) | GPL-3.0 |
+| P16 | [LinuxPods ble/addresses.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/ble/addresses.md) | GPL-3.0 |
+| P17 | [LinuxPods ble/proximity-pairing.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/ble/proximity-pairing.md) | GPL-3.0 |
+| P18 | [LinuxPods aap/rename.md](https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/rename.md) | GPL-3.0 |
+| P19 | [d4rken-org/capod issue #215](https://github.com/d4rken-org/capod/issues/215) | repo GPL-3.0 |
+| P20 | [Celosia & Cunche, "Discontinued Privacy", PoPETs 2020(1)](https://www.petsymposium.org/popets/2020/popets-2020-0003.pdf) | 學術論文 |
+| P21 | [furiousMAC/continuity proximity_pairing.md](https://github.com/furiousMAC/continuity/blob/master/messages/proximity_pairing.md) | GPL-2.0 |
+| P22 | [LibrePods LICENSE](https://github.com/librepods-org/librepods/blob/main/LICENSE) | GPL-3.0 |
+
+**本機唯讀查詢**
+
+| 代號 | 來源 | 備註 |
+|---|---|---|
+| L1 | 開發機上的 `Get-PnpDevice`、`Get-PnpDeviceProperty`、`C:\Windows\INF\oem117.inf`、Driver Store 目錄列表、`HKLM\SYSTEM\CurrentControlSet\Services\ibtusb` | 2026-11-30，未改變系統狀態 |
+
+第 8 節另引用：[U1] 的 client-only 敘述與協定版本、[U2] 的 0.9.8.1／0.9.7.2 release notes、[U4] 的 issue 內容（AX201 8087:0026，未讀附件）、[U19] 的 `0x8087, 0x0033` 對應 `BTUSB_INTEL_COMBINED`、[U20] 的影像類型與 Intel Reset 註解。btusb 的 ACPI reset 與 btintel 的 `_PRR`／`_RST` 是摘要工具讀到的，未逐字核對。
+
+**本 repo 中讀過的檔案**（用於 3.7、3.8 節）：`CLAUDE.md`、`CMakeLists.txt`（installer 區段）、`CMake/InstallerCloseRunningApp.nsh.in`、`Tests/CMakeLists.txt`、`Docs/Release.md`、`Source/Core/Update.h`、`Source/Core/Update.cpp`（SHA-256 相關部分）、`Source/Core/Settings.h`（欄位與 `Impl::Sensitive`）、`Source/Core/Bluetooth_abstract.h`。
+
+## 7. 未解問題
+
+| # | 問題 | 怎麼回答 |
+|---|---|---|
+| Q1 | BthEnum 會不會為遠端 SDP 沒列出的 GUID 建立 PDO？`BluetoothSetServiceState` 對這種 GUID 的行為？[M11] | A0、A3 的實驗 |
+| Q2 | 掛在 local service devnode 上的 driver 能否以 `BtAddress` 對任意已配對裝置開 L2CAP 通道？[M7] | A3 的 P-3 實驗 |
+| Q3 | AirPods 的 SDP record 內容：是否有 `74EC2172-…`，protocol descriptor 是否指向 PSM 0x1001？ | A0 的 SDP 傾印 |
+| Q4 | AirPods 對 PSM 0x1001 的加密與配對要求；L2CAP mode、協商的 MTU | A4 記錄開通道結果與協商值；可行時加 HCI capture |
+| Q5 | Attestation 簽章的 driver 在 2026-04 政策下，於 24H2／25H2／26H1（Secure Boot＋HVCI 開啟）是否仍載入？[S5] [S6] | A1 詢問 Partner Center 支援；在乾淨的零售設定機器上測一個 attestation 簽章的 driver |
+| Q6 | OSSign 的受理條件、費用、容量 [S17] | A1 直接詢問 |
+| Q7 | 個人（無商業登記）能否通過 EV 驗證與 Hardware Dev Program 的問卷？台灣的獨資商號需要哪些文件？[S2] | A1 詢問 CA 與 Partner Center |
+| Q8 | 無專屬硬體的 Bluetooth profile driver 在 HLK 屬於哪個類別？INF 的 `Class=Bluetooth` 會不會強制套用藍牙測試類別？HLK 實驗室的硬體需求與所需時間？[S8] | 查 WHCP playlist；詢問 OSSign 或 usbip-win2 維護者的經驗 |
+| Q9 | Windows 上能否變更 host 的 Device ID vendor ID 以解鎖受閘控的功能？閘控是在配對時、SDP 時，還是每個 AAP 命令檢查？[P6] [P7] | 目前無來源；列為後續研究，不在本設計範圍 |
+| Q10 | 未測機型：AirPods 1／2／3、Pro 1、Max、Beats 的 handshake 回應、key 取得、位址類型 [P15] [P16] | 取得硬體後以 `Tools/AapProbe` 逐一記錄；app 可記錄廣播位址最高兩個 bit 做統計 |
+| Q11 | 未重新查證的 Core Spec 章節：HCI §5.4.2（PB flag）、§5.4.3（SCO 封包）、§7.3.2（Reset）、§7.3.38–§7.3.40（controller-to-host flow control 的 opcode）、§7.4.5（`Read_Buffer_Size`）、§7.7.19（NOCP）、§7.3.9；L2CAP §6.2（RTX／ERTX）、§7.1（lockstep）、§7.2.1（分段）；Vol 3 Part H Appendix D | 直接讀 Core 5.4 PDF。只在要做 C 時才是必要條件 |
+| Q12 | usbip-win2：能否 attach 到 127.0.0.1？睡眠／休眠／喚醒行為？instance id 與 port 如何決定、序號覆寫何時修復？[U2] [U6] | 讀 `usbip2_ude` 原始碼或實測（僅 Track C） |
+| Q13 | Windows 是否啟用 controller-to-host flow control、是否使用 `HCI_Flush`？它對未知 CID／identifier 的實際行為與 CID 配置策略？[B1] [B2] | HCI capture（僅 Track C） |
+| Q14 | 另一個軟體已開啟 PSM 0x1001 時，第二次 `BRB_L2CA_OPEN_CHANNEL` 的結果？AirPods 是否接受同一 host 的兩條 AAP 通道？[P10] | A4 之後的共存測試 |
+| Q15 | AirPods 是否接受來自第二個 host（第二支 dongle）的 AAP，而音訊留在另一條 link？ | 僅在重新考慮方案 E 時測試 |
+| Q16 | 配對資料在 radio 換到新 device instance 後是否保留？（方案 C） | Track C 的 C4 |
+| Q17 | 0x0F 與 0x4D 尾端位元組的語意（疑為 bitmask）、handshake 欄位意義、0x31 的 key 是否會因重設或更換 Apple ID 而輪替 [P9] [P15] | 擷取比對；不影響第一版 |
+| Q18 | NSIS installer 目前是否以系統管理員權限執行；32-bit NSIS 呼叫 `pnputil` 的路徑導向 | 讀 CPack 產生的 NSIS 腳本並在測試機驗證 |
+| Q19 | Windows 藍牙 stack「只支援一個 radio」在 Windows 11 24H2／25H2 是否仍成立？[M19] | 找較新的 Microsoft 說明或實測 |
+
+## 8. 方案 C：內建 Intel 8087:0033 版（決策後新增）
+
+本節在 2026-11-30 決策後寫成，取代 5.2 節的通用 dongle 版步驟。本機事實出自當天的唯讀查詢（`Get-PnpDevice`、`Get-PnpDeviceProperty`、讀 `C:\Windows\INF\oem117.inf`、列出 Driver Store 與服務登錄），以 [L1] 標示；這些查詢沒有改變系統狀態。本節同樣只是設計，**8.5 節的每一個實機步驟都要等專案擁有者核准才執行。**
+
+### 8.1 這台機器的實況
+
+| 項目 | 內容 | 來源 |
+|---|---|---|
+| Hardware ID | `USB\VID_8087&PID_0033&REV_0000`、`USB\VID_8087&PID_0033` | [L1] |
+| Compatible ID | `USB\COMPAT_VID_8087&Class_E0&SubClass_01&Prot_01` 起，到 `USB\Class_E0&SubClass_01&Prot_01`、`USB\Class_E0` | [L1] |
+| Instance ID | `USB\VID_8087&PID_0033\5&2AF8BBA2&0&14`，是位置衍生的，代表裝置沒有 USB 序號 | [L1] |
+| 位置 | `PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(14)`，同時有 ACPI 路徑 `ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(HS14)`，所以這個 USB port 有 ACPI companion | [L1] |
+| 子節點 | `BTH\MS_RFCOMM`、`BTH\MS_BTHBRB`、`BTH\MS_BTHPAN`、`BTH\MS_BTHLE` | [L1] |
+| 綁定的套件 | `oem117.inf`（原名 `ibtusb.inf`），DriverVer 07/02/2026 24.40.11.1；比對 `USB\VID_8087&PID_0033&REV_0000`／`REV_0001` 與 `PID_0043`；`Include=bth.inf`、`Needs=BthUsb.NT`，所以 function driver 是 inbox BTHUSB，Intel 只加 lower filter `ibtusb` | [L1] |
+| 韌體 | 套件只有 `ibtusb.inf`、`ibtusb.cat`、`ibtusb.sys`（8,273,864 bytes），沒有獨立的韌體檔。韌體應是內嵌在 `ibtusb.sys` 裡（推論：依檔案大小與套件內容） | [L1] |
+| 復原機制 | INF 的 `Recovery.HW.AddReg` 寫入 `PrrDuration = 0xA0`。名稱對應 ACPI `_PRR`（power resource for reset），表示 ibtusb 會用 ACPI 做硬體重設（推論）。Linux 對 Intel 控制器同樣先試 ACPI reset 再退回 GPIO（未重新查證，btusb 的 `btusb_intel_reset()`）[U19]，btintel 也有 `_PRR`／`_RST` 與 DSM 的重設路徑（未重新查證）[U20] | [L1] [U19] [U20] |
+| 其他 HW 設定 | `VsMsftOpCode = 0xFC1E`（Microsoft HCI 擴充）、`Sco Support Type = 0`（語意無文件）、TileLite 相關值；INF 的 install section 有 `Reboot` | [L1] |
+| Windows Update 的節奏 | Driver Store 裡有 21 個 `ibtusb.inf_amd64_*` 套件，另有 `oem118`、`oem121`、`oem138` 三個 INF 也比對 `PID_0033`。Intel 套件會頻繁經由 Windows Update 到來，任何接管設計都要假設它會被重新排名（推論，依 [U16]） | [L1] |
+| 相關服務 | `bthserv`、`BthAvctpSvc`、`BTAGService` 皆為 Manual 且執行中；`ibtusb` 服務 Start=3（demand） | [L1] |
+
+**Linux 對同一顆晶片的事實：** btusb 把 `0x8087:0x0033` 標為 `BTUSB_INTEL_COMBINED` [U19]。btintel 以版本資料中的影像類型區分 bootloader（0x01）與 operational firmware（0x03）；控制器已在 operational 時回 `Firmware already loaded` 並跳過下載 [U20]。錯誤復原用的 Intel Reset 註明「會造成 BT 控制器重新列舉」[U20]；正常開機路徑下載完韌體後是否重新列舉，讀到的部分沒有寫（Q21）。
+
+**usbip-win2 只有 client：** README 寫明它是「USB/IP Client for Windows」，server 端只說明 Linux [U1]。所以 Windows 端把實體 radio 匯出的 USB/IP server 必須由本專案自己寫，這在 5.2 節本來就是原型元件，這裡確定沒有現成品可用。它要求 server 支援協定 1.1.1 [U1]。最新版 0.9.8.1 的 release notes 沒有簽章說明，0.9.7.2 註明 attestation 簽章 [U2]，安裝前要逐版確認。
+
+### 8.2 原 C0 預檢的結果
+
+5.2 節的 C0 要求「不需 firmware download、非 composite」。這顆轉接器非 composite（單一 function，parent 是 `USB\ROOT_HUB30`），但屬於需要下載韌體的 Intel 控制器，所以 **原 C0 判定不通過**。專案擁有者選擇仍以它做原型，因此下面的設計把韌體、ACPI 重設、Windows Update 這三個 Intel 特有的問題當成一級需求，而不是排除條件。
+
+### 8.3 設計決策
+
+**D1：韌體由誰下載**
+
+| 選項 | 作法 | 判斷 |
+|---|---|---|
+| F-1（採用） | 虛擬裝置回報與實體完全相同的 descriptor，Windows 依 hardware ID 把 `oem117.inf` 綁上虛擬裝置，**由 Intel 自己的 ibtusb 經過透明轉送下載韌體**。我們的 server 在下載期間完全不解析、不注入 | 不碰 Intel 的韌體與下載協定，授權上最乾淨。未知數是 ibtusb 在沒有 ACPI companion 的虛擬裝置上能否啟動、以及 `_PRR` 復原路徑失效時的行為（推論；Q20） |
+| F-2（備案） | 開機時讓實體裝置照常由 ibtusb 載入韌體，之後在不斷電的情況下把實體換綁 WinUSB | 韌體在換綁過程中是否保留、ibtusb 卸載時會不會把控制器重設回 bootloader，都沒有來源；每次睡眠喚醒都要重來（推論） |
+| F-3（否決） | Server 自己實作 Intel 下載協定 | 韌體內嵌在 Intel 的專有 driver binary 中，取出與再散布都不可行；還要追 Intel 的協定變動 |
+
+**D2：只接管實體 instance，不讓虛擬裝置也被 WinUSB 綁走**
+
+虛擬裝置的 hardware ID 與實體完全相同。若接管用的 INF 以 `USB\VID_8087&PID_0033` 比對，Windows 會把它也排到虛擬裝置上，結果兩邊都是 WinUSB、系統沒有藍牙（推論，依 [U16] [U17]）。設計：
+
+- 接管 INF（暫名 `ApdHciBridge.inf`，`Include=winusb.inf`）**只比對 compatible ID `USB\Class_E0&SubClass_01&Prot_01`**，簽章又是自簽 Authenticode，所以在自動排名中一定輸給 Intel 的 hardware ID 比對與 WHQL 簽章（推論，依 [U16] [U17]）。新出現的虛擬裝置因此照常拿到 `oem117.inf`。
+- 實體 instance 以「指定 driver」的方式強制選用：開發期用 Device Manager 的「更新驅動程式 → 瀏覽 → 讓我從清單挑選」，之後在工具中用 `DiInstallDevice` 對單一 devnode 安裝（推論：該 API 的單一 devnode 語意實作時對照 Learn）。
+- 不改寫 descriptor 的 VID／PID：改了就比對不到 `oem117.inf`，F-1 就不成立。`REV_0000` 與 `REV_0001` 都在 Intel 的清單裡，所以改 bcdDevice 也無法區分。
+- Windows Update 可能對實體 instance 套用更新的 Intel 套件，把接管蓋掉（推論，依 8.1 節的 21 個套件）。bridge service 啟動時檢查實體 devnode 的 `DEVPKEY_Device_DriverInfPath`，不是接管 INF 時不做任何自動修復，只回報狀態；是否用群組原則限制 driver 更新留給專案擁有者決定（Q23）。
+
+**D3：電源與生命週期**
+
+- 接管 INF 關閉 WinUSB 的 selective suspend（推論：WinUSB 的 power policy 登錄值名稱實作時對照 Learn [S14]）。原生 stack 下這顆 radio 本來就會進 selective suspend（I0 查到 `DeviceSelectiveSuspended = 1`），所以 USB suspend 本身應不會丟失韌體（推論）；關閉的理由是 USB/IP 沒有 suspend／resume 的訊息 [U8]，虛擬裝置那一側的 suspend 不會傳到實體裝置，讓實體裝置一直醒著最單純。
+- **實體裝置任何一次 surprise removal 或重新列舉，bridge 都要拆掉整條 USB/IP session**（關閉 socket，讓 usbip-win2 移除虛擬裝置），等實體裝置重新出現後再匯出。虛擬裝置重新列舉時 ibtusb 會重新檢查並下載韌體，host 也會重新送 `HCI_Reset` 與 `HCI_Read_Buffer_Size`，所以 proxy 的狀態可以全部丟棄（推論，依 3.4 節 C 欄）。
+- 韌體下載途中若 Intel Reset 造成實體重新列舉（Q21），上面這條規則會讓虛擬裝置跟著消失再出現，ibtusb 在新的虛擬裝置上會看到 operational firmware 而跳過下載（推論，依 [U20] 的 Linux 行為；Windows 版 ibtusb 的行為未知）。I5 步驟要量出實際行為。
+- 睡眠（S3／Modern Standby）、休眠（S4）、關機重開機都當作「可能斷電」處理，套用同一條拆除規則。
+
+**D4：SCO／HFP**
+
+`Sco Support Type = 0` 的語意沒有文件 [L1]，無法判定這台機器的 HFP 是走 USB isochronous 還是 audio offload。若是 offload，SCO 不經過 USB，虛擬裝置上卻沒有 offload 的 ACPI／音訊 DSP 連結，通話音訊可能直接失效；若走 isochronous，就是 2 節所說的時序風險（推論）。兩種情況都只能在 I5 實測。
+
+**D5：唯一的 radio 與救援**
+
+- 這是開發機唯一的藍牙 radio。bridge service 沒在跑時沒有藍牙，所有藍牙鍵盤、滑鼠、耳機都會失效，測試期間要接有線或 2.4 GHz 的輸入裝置。
+- 方案 C 不改開機設定：不關 Secure Boot、不開 test signing，所以 A2 的 BitLocker 步驟不適用（推論）。接管 INF 的 catalog 在開發期以自建憑證簽章並加入本機 Root 與 TrustedPublisher [S13]；usbip-win2 用它自己的 Microsoft 簽章 [U1]。
+- 5.2 節原本寫「絕不在日常使用的機器上做」是 A2 對 test signing 的規則。C 的所有變更都在 driver 層級、可用 5.3 節還原；專案擁有者已決定在這台機器上做，所以 I1 的備份與 I9 的救援演練是必要步驟，不是選用。
+
+### 8.4 元件與資料流
+
+```
+Intel radio (USB, 實體) ── winusb.sys (接管 INF，只綁這個 instance)
+        │ WinUSB API
+ApdHciBridge service (LocalSystem)
+  ├─ USB/IP server，只聽 127.0.0.1，協定 1.1.1 [U1]
+  ├─ URB 轉送：EP0 control、interrupt IN、bulk IN/OUT、interface 1 isochronous
+  └─ HCI tap（第 2 階段後才啟用）：解析 command／event／ACL，保留 credit，注入 PSM 0x1001
+        │ TCP loopback
+usbip-win2 client (usbip2_ude) ── 虛擬 Intel radio ── ibtusb + BTHUSB (oem117.inf) ── Windows 藍牙 stack
+        │
+AirPodsDesktop app ── named pipe（3.6 節的 allow-list 協定）── ApdHciBridge
+```
+
+- USB 端點對應 HCI 的方式依 Bluetooth USB transport：HCI command 走 EP0 class request，event 走 interrupt IN，ACL 走 bulk，SCO 走 interface 1 的 isochronous alternate setting [U21]。實際的端點位址與 alternate setting 數量在 I0 從 descriptor 讀出，不預先寫死。
+- `SET_INTERFACE` 轉成 `WinUsb_SetCurrentAlternateSetting`（interface 1 用 `WinUsb_GetAssociatedInterface` 取得）；USB/IP 的 `CMD_UNLINK` 以 `CancelIoEx` 取消對應的 overlapped 傳輸（推論）。
+- Bridge 分三種模式，依序開放：**透明**（只轉送，不解析）、**觀察**（解析並記錄 HCI metadata，不改任何位元組）、**注入**（3.4 節的 credit 保留、CID／identifier 規則）。注入只在虛擬 radio 完成啟動之後才允許：條件是 host 已送過 `HCI_Read_Buffer_Size` 並收到成功的 Command Complete（推論）。
+- Intel 的 vendor command（OGF 0x3F）與 vendor event（0xFF）在所有模式都原樣轉送，因為韌體下載與 boot complete 都走這些封包 [U20]。
+- 記錄規則沿用 3.4 節的遮蔽表；觀察模式另外不記任何 vendor command 的 payload，因為韌體下載的內容是 Intel 的專有資料。
+- 對應到 repo：`apd_hci`（純 HCI／L2CAP codec 與 proxy 狀態機）、`apd_usbip`（純 USB/IP codec），兩者都是無平台依賴的 static library，可用 `QCoreApplication` 測試；`Tools/ApdHciBridge/` 放 service 執行檔與 WinUSB 程式碼，原型期不進任何產品 target。
+
+### 8.5 第 0 階段步驟（內建 Intel 版）
+
+順序原則：先把 server 與 loopback 在**無關的 USB 裝置**上驗證完，才碰藍牙；接管後先透明、再觀察、最後注入。每一步不通過就停在那一步，先執行還原。
+
+| 步驟 | 指令／動作 | 會改變的系統狀態 | 還原 | 通過／不通過 |
+|---|---|---|---|---|
+| I0 唯讀補查 | (1) 以 WDK 的 USBView 或自寫的唯讀工具傾印 device／configuration descriptor，記下 interface 數、端點位址、interface 1 的 alternate setting。(2) 讀 `Microsoft-Windows-Kernel-PnP/Configuration` 事件記錄，看這個 instance 每次開機列舉幾次（判斷韌體載入是否造成重新列舉，Q21）。(3) 讀 `System` 記錄中來源為 `ibtusb` 的事件。(4) 列出 AirPods 的音訊端點，確認 HFP 端點存在 | 無 | 不需要 | descriptor 與事件已記錄。descriptor 若與 issue #93 一樣無法通過驗證的跡象（例如 Windows 以外的工具報錯），先記下，I5 會直接驗證 [U4] |
+| I1 備份 | 建立還原點；`pnputil /enum-drivers` 存檔；`reg export` 匯出該 instance 的 device 與 driver 登錄機碼；備妥非藍牙的鍵盤滑鼠；把 5.3 節與本表的還原指令印出或存在不需藍牙也能讀的地方 | 新增還原點與幾個檔案 | 不需要 | 資料齊全 |
+| I2 安裝 usbip-win2 | 安裝釘選版本，安裝前確認該版的簽章說明 [U2]。**安裝會重啟所有 USB hub 並要求重開機** [U1]，藍牙也會短暫中斷 | 新增 `usbip2_ude`、`usbip2_filter` 與虛擬 HCD | 以其解除安裝程式移除後重開機 | 重開機後所有 USB 裝置與藍牙正常 |
+| I3 用無關裝置驗證 server | 把一支不重要的 USB 隨身碟或滑鼠綁 WinUSB（同一份接管 INF 機制、不同的比對 ID），啟動原型 server，`usbip.exe attach -r 127.0.0.1 -b <busid>` [U1] | 該測試裝置改由 WinUSB 驅動，之後以虛擬裝置出現 | `usbip.exe detach -all` [U1]；`pnputil /delete-driver oemNN.inf /uninstall /force`；`pnputil /scan-devices` [U15] | loopback attach 成功（回答 Q12 的一半），測試裝置在虛擬 HCD 上可正常使用 |
+| I4 接管 Intel radio | `pnputil /add-driver ApdHciBridge.inf`（**不加 `/install`**）[U15]，再以 Device Manager「讓我從清單挑選」只對 `USB\VID_8087&PID_0033\5&2AF8BBA2&0&14` 選用 | 實體 radio 改由 `winusb.sys` 驅動，**此時系統沒有藍牙** | Device Manager 對該裝置「回復驅動程式」或改選 Intel 的驅動；不行就 5.3 節 | 實體 radio 出現在「Universal Serial Bus devices」，driver 是 winusb |
+| I5 透明轉送 | 啟動 bridge（透明模式），loopback attach | 虛擬 radio 出現 | `usbip.exe detach -all`，再依 I4 還原 | 全部成立才通過：(1) 虛擬 devnode 綁到 `oem117.inf`，`ibtusb` 載入；(2) 韌體載入、藍牙 radio 出現（記錄 ibtusb 事件與實體裝置是否重新列舉）；(3) 配對清單還在（Q16）；(4) AirPods 重新連上，A2DP 播放正常；(5) HFP 通話音訊正常（D4）；(6) 其他已配對裝置正常。issue #93 的「Invalid Configuration Descriptor」若出現，就在這一步停下 [U4] |
+| I6 生命週期 | 依序做：停用再啟用實體裝置、睡眠喚醒、休眠喚醒、重開機（bridge 設為自動啟動）、停止 bridge service | 無新增 | 同 I5 | 每一項之後藍牙都在 60 s 內自行恢復，且沒有殘留的虛擬裝置 |
+| I7 觀察模式 | 啟用 HCI 解析與 metadata 記錄（遮蔽表照 3.4 節） | 只多一份本機記錄檔 | 關閉觀察模式並刪除記錄 | 能從記錄回答：`HCI_Read_Buffer_Size` 的值、Windows 是否啟用 controller-to-host flow control、它的 local CID 配置模式、是否使用 `HCI_Flush`（Q13）；全程音訊不受影響 |
+| I8 注入 | 啟用 credit 保留與 CID／identifier 規則，對 AirPods 現有的 ACL handle 發 L2CAP Connection Request（PSM 0x1001），送 handshake 與 0x0F | 與 AirPods 多一條 L2CAP 通道，不送任何設定命令 | 關閉注入 | 與 A4 相同的五項判準，且 Windows 的音訊與其他藍牙裝置不受影響 |
+| I9 救援演練 | 不經由 bridge，完整執行 5.3 節的還原順序 | 回到 Intel 原生 driver | — | 藍牙完全恢復、配對仍在、`pnputil /enum-drivers` 中沒有殘留的接管 INF |
+
+### 8.6 新增風險
+
+| # | 風險 | 可能性 | 影響 | 緩解 | 決策者 |
+|---|---|---|---|---|---|
+| R13 | ibtusb 在沒有 ACPI companion 的虛擬裝置上啟動失敗，或在需要 `_PRR` 重設時卡住 | 中 | 致命（F-1 不成立） | I5 實測；不成立則試 F-2，再不成立就回到通用 dongle 或方案 A | 開發者 |
+| R14 | usbip-win2 對 Intel radio 的 configuration descriptor 驗證失敗（AX201 8087:0026 在 Linux server 上匯出時出現「Invalid Configuration Descriptor」，維護者在 AX200 重現，2024-10 起未結）[U4] | 中 | 致命 | I0 先讀 descriptor；I5 實測；必要時把現象回報上游 issue（需專案擁有者核准後自行發出） | 開發者 |
+| R15 | Windows Update 對實體 instance 套用新的 Intel 套件，蓋掉接管 | 高 | 高（bridge 失效，藍牙回到原生，AAP 消失） | D2 的狀態檢查與回報；是否限制 driver 更新由專案擁有者決定 | 專案擁有者 |
+| R16 | HFP 走 audio offload，虛擬裝置上通話音訊失效 | 未知 | 高 | I0 確認端點、I5 實測 | 開發者 |
+| R17 | 在日常使用的開發機上失去唯一的藍牙 radio | 中 | 中 | I1 備份、非藍牙輸入裝置、I9 演練、bridge 停止時自動 detach | 專案擁有者 |
+| R18 | 實體 radio 在韌體載入或睡眠後重新列舉，導致虛擬裝置反覆出現、消失 | 中 | 中 | D3 的拆除規則；I6 量測恢復時間 | 開發者 |
+
+### 8.7 新增未解問題
+
+| # | 問題 | 怎麼回答 |
+|---|---|---|
+| Q20 | Windows 版 ibtusb 在沒有 ACPI companion 的裝置上能否啟動？它何時呼叫 `_PRR`？ | I5 實測並讀 `ibtusb` 事件 |
+| Q21 | 正常開機時 Intel 控制器下載完韌體後，USB 端會不會重新列舉？[U20] | I0 的 Kernel-PnP 事件；I5 觀察實體裝置 |
+| Q22 | 換綁 WinUSB 的過程中韌體是否保留（F-2 的前提）？ | 只在 F-1 失敗時才測 |
+| Q23 | 要不要、以及用什麼方式阻止 Windows Update 對實體 instance 換 driver？各方式的副作用？ | 專案擁有者決定；先查 Learn 的 device installation 群組原則 |
+| Q24 | `Sco Support Type = 0` 的意義；這台機器的 HFP 是否 offload？ | I0、I5 |
+| Q25 | usbip-win2 0.9.8.1 是否為 Microsoft 簽章？ | I2 之前讀 release 檔案本身的簽章 |
+
+### 8.8 I0 結果（2026-11-30）
+
+全部是唯讀查詢：descriptor 透過 root hub 的 `IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION` 讀取（與 USBView 相同的做法，這台機器沒有裝 USBView），其餘是事件記錄、PnP 屬性與登錄讀取。沒有改變系統狀態。下文的藍牙位址一律省略。
+
+**(1) USB descriptor**
+
+| 項目 | 值 |
+|---|---|
+| Device | `12 01 01 02 E0 01 01 40 87 80 33 00 00 00 00 00 00 01`：bcdUSB 2.01，class E0/01/01，bMaxPacketSize0 64，bcdDevice 0x0000，**iManufacturer／iProduct／iSerialNumber 全為 0**（沒有任何字串，也沒有序號），1 個 configuration |
+| Configuration | wTotalLength 200，2 個 interface，bmAttributes 0xE0（self-powered、remote wakeup），100 mA。沒有 IAD |
+| Interface 0 | E0/01/01，3 個端點：`0x81` interrupt IN 64、`0x02` bulk OUT 64、`0x82` bulk IN 64（bInterval 皆 1） |
+| Interface 1 | E0/01/01，alternate setting 0–6，每個都是 `0x03` isoch OUT＋`0x83` isoch IN，間隔 1，wMaxPacketSize 依序 0、9、17、25、33、49、63，與 USB transport 規格的表一致 [U21] |
+| BOS | `05 0F 0C 00 01 07 10 02 0E 04 00 00`：只有一個 USB 2.0 Extension capability，bmAttributes 0x0000040E（支援 LPM 與 BESL） |
+| String 0 | `04 03 09 04`（只有 LANGID 0x0409） |
+
+判讀：bulk 與 EP0 都是 64 bytes，所以是 full-speed 裝置（推論）。這是標準的 Bluetooth USB 配置，沒有看出明顯不合規格之處；issue #93 的「Invalid Configuration Descriptor」是否會在這顆上出現，只能在 I5 驗證 [U4]。Server 的 `OP_REP_DEVLIST`／`OP_REP_IMPORT` 與 descriptor 回應可以直接用這份資料。因為沒有序號，虛擬裝置的 instance ID 也會是位置衍生的，每次 attach 到不同的虛擬 port 就可能是新的 devnode（推論；對應 Q16）。
+
+**(2) Kernel-PnP 事件：無法回答 Q21。** `Microsoft-Windows-Kernel-PnP/Configuration` 對這個 instance 只有 6 筆，全是 driver 安裝事件（400／403／410，2026-07-16、2026-08-21，套件在 `oem118`／`oem121`／`oem117` 之間切換），沒有每次開機的列舉紀錄。韌體載入後是否重新列舉仍要在 I5 觀察。這些事件另外證實 8.1 節的判斷：Windows 會在 Intel 的幾個套件之間換來換去，而且每次都要求重開機（403）。
+
+**(3) `ibtusb` 事件：** System 記錄中沒有任何來源為 `ibtusb` 的事件。BTHUSB 有：一次「命令逾時，介面卡沒有回應」（2026-09-22，警告）、多次「無法在本機介面卡上儲存連結金鑰」（資訊）、對 iPhone 的相互驗證失敗（錯誤，7 次）。這些可以當作接管前的基準：I5 之後出現的新事件才算回歸。
+
+**(4) 音訊端點與 radio 參數**
+
+- AirPods 有 A2DP（`{0000110B-…}`）、AVRCP、HFP（`{0000111E-…}` Hands-Free AG，與 `BTHHFENUM\BTHHFPAUDIO` 的耳機端點）。HFP 走 inbox 的 BTHHFENUM。從這些資料仍看不出 SCO 是走 USB isochronous 還是 offload（Q24 未解）。
+- radio 的 `Device Parameters` 另有 `SCO Max Channels = 2`、`DeviceSelectiveSuspended = 1`、`FWVersion`（ibtusb 記錄的韌體版本）、`RadioState = 2`、`EnumerationRetryCount = 0`。`DeviceSelectiveSuspended = 1` 已用來修正 D3。
+
+**(5) 額外發現：AirPods 的 SDP 有發布 AAP service（回答 Q3，也回答方案 A 的 P-1）**
+
+已配對的 AirPods（model id `PID&2030`）底下有一個名為「AAP Server」的節點：`BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}_VID&0001004c_PID&2030`，compatible ID 是 `BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}`，parent 是 `BTH\MS_BTHBRB`，狀態 OK、沒有綁任何 driver（raw PDO）。iPhone 底下則有「AAP Client」（`{1FF31936-572E-4B36-A2BF-B2409B1AA6F4}`）。
+
+- 對方案 C：沒有影響，C 不經過 BthEnum。
+- 對方案 A：3.3 節的頭號技術未知（R3、Q1、Q3）以最好的結果解開。A0 的通過條件「看到 `BTHENUM\{74ec2172-…}` 節點」已成立，profile driver 的 INF 可以直接比對這個 compatible ID，不需要 P-2 或 P-3。A 剩下的關卡只有簽章（R1、R2）。這是事實紀錄，不改變方案 C 的決定。
+- 節點掛在 `BTH\MS_BTHBRB` 下，所以它在 C 的虛擬 radio 上也會重新出現（推論），之後若要回到 A 不受 C 的實驗影響。
+
+### 8.9 I1 結果（2026-11-30）
+
+備份放在 repo 之外的 `C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30\`，不進版本控制。
+
+| 項目 | 狀態 |
+|---|---|
+| Driver 與裝置清單 | 已存：`pnputil /enum-drivers`、`/enum-devices /class Bluetooth /drivers`、radio 的 `/drivers /stack /properties`、`Get-PnpDevice -Class Bluetooth` 的 CSV |
+| 登錄機碼 | 已匯出（只供比對，不可直接匯入）：radio 的 Enum 機碼、driver 機碼 `{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\0000`、`ibtusb` 與 `BTHUSB` 服務機碼 |
+| 非藍牙輸入裝置 | 已確認：3 個鍵盤、3 個滑鼠 HID 介面全部在 USB 上（兩個 USB 裝置，其中一個經 USB hub），沒有藍牙輸入裝置。它們與 radio 同在 `USB\ROOT_HUB30` 下，所以 I2 安裝 usbip-win2 重啟 hub 時會短暫斷線 [U1] |
+| 救援說明 | 已寫成 `RESCUE.txt`，內容是 5.3 節套上這台機器的實際 instance ID 與 INF 名稱 |
+| 還原點 | 已建立：#236「pre-ApdHciBridge I1」，2026-11-30 10:00（專案擁有者以提升權限執行 `New-RestorePoint.ps1`，結果在 `restore-point.log`）。C: 的系統保護開啟，陰影複製上限 19.1 GB；前兩個還原點是 Windows Update 建立的 #234、#235 |
+
+### 8.10 I2 前置：usbip-win2 的版本與簽章（Q25，2026-11-30）
+
+資料來自 GitHub releases API 的 release body 與 asset digest [U3]、0.9.8.1 的 wiki release notes [U25]、OSSign 的 mirror repo [U26]。沒有下載任何 binary。
+
+| 版本 | 發布日 | 簽章（依 release notes） | 與本案相關的內容 |
+|---|---|---|---|
+| 0.9.7.5 | 2026-01-31 | **x64 WHLK 認證**，附 Certification Report；installer 與所有 binary 由 Microsoft 簽章（OSSign 建置） | 沒有下一列的 Full-speed 修正 |
+| 0.9.7.7 | 2026-04-21 | Attestation 簽章 | **修正 Low／Full-speed 裝置的「Invalid Configuration Descriptor」**，這正是 issue #93 的症狀 [U4]；這顆 Intel radio 是 full-speed（8.8 節）。另修正 high IRQL 存取 paged memory 的 BSOD |
+| 0.9.7.8 | 2026-07-04 | 未註明 | 作者自己標註有記憶體毀損與 BSOD 的 bug，建議改用前一版 |
+| 0.9.8.0 | 2026-09-07 | 未註明 | 修正 0.9.7.8 的 BSOD；新增 WSK event callback 接收模式（`--receive-mode=low-latency`，適合小量高頻的資料） |
+| 0.9.8.1（最新） | 2026-09-27 | **不明**：release body 附 Microsoft Hardware Certification Report 連結（只有 HLK 送審才有報告，推論為 WHLK）；但 wiki 的 installer 段落寫它會檢查 kernel test signing、未開啟時警告使用者，uninstaller 會移除測試憑證。這可能只是給 test 建置用的邏輯，也可能表示這版是 test 簽章 | 作者註明是 AI 輔助 code review 的結果、100 個 commit、可能有回歸；新增 configuration descriptor 邊界檢查；修正 loopback 上的 `FD_CONNECT` 處理。序號覆寫的修正（a2a1159）不在這版 |
+
+- OSSign 的 mirror repo 沒有任何 release；README 說簽好的 driver 由作者發布在上游 [U26]。
+- x64 installer 的 SHA-256（GitHub `digest` 欄位）：0.9.8.1 `38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a`（26,083,632 bytes）；0.9.7.7 `51620fa5f9f8be5932bc9d786deee557ce06d5407a99cab490dcfac71f185fea`（33,226,344 bytes）[U3]。
+- **結論：Q25 從文字無法定案。** 0.9.8.1 若是 test 簽章，就違反「不得要求 test mode」的規則，開發機也不能用（D5 的前提是不改開機設定）。要定案必須檢查 binary：installer 的 Authenticode，以及其中 `.cat` 的簽章者與 EKU。WHQL 與 attestation 的簽章者都是「Microsoft Windows Hardware Compatibility Publisher」，要靠 EKU 區分：`1.3.6.1.4.1.311.10.3.5`（Windows Hardware Driver Verification）對應 WHQL，`1.3.6.1.4.1.311.10.3.5.1`（Attested Verification）對應 attestation（未重新查證）。
+- **Binary 檢查（經專案擁有者同意下載，未執行）：** `USBip-0.9.8.1-x64.exe` 存在 `C:\Users\User\Desktop\Project\ApdBluetoothBackup\downloads\usbip-win2-0.9.8.1\`，SHA-256 與 GitHub digest 相符。Installer 的 Authenticode 有效，簽章者是 `Cloudyne Systems (Scheibling Consulting AB)`（瑞典，EV，GlobalSign GCC R45 EV CodeSigning CA 2020），以 Microsoft 的 timestamp 服務加註時間。這不是測試憑證，也不是 Microsoft 簽章；它與 OSSign 的關係沒有一手來源（推論：OSSign 以這張 EV 憑證送 Partner Center）。Payload 以 Inno Setup 7.0.0.3 壓縮，raw bytes 中找不到任何 `.cat` 或簽章者字串，所以 driver 的簽章仍看不到。
+- **原始碼檢查：** 在 `v.0.9.8.1` tag 的 `userspace/innosetup/setup.iss` 中，`#define TEST_SIGNED_DRIVERS` 是開著的；但 `v.0.9.7.5`（WHLK、Microsoft 簽章）、`v.0.9.7.7`、`v.0.9.8.0` 的 tag 也完全一樣，同檔第 64 行註明「since 0.9.7.5 不再為 GitHub release 安裝測試憑證」。所以這個 define 是開發預設值，release 建置時會改掉，原始碼不能代表發行版。wiki 提到的 test signing 檢查就是這段程式碼，不代表這一版是 test 簽章。
+- **安全的偵測方式：** `InitializeSetup()` 只呼叫 `check_test_sign_mode()`。若發行版是 test 簽章建置，而本機沒開 test signing（本機確實沒開），installer 會在做任何變更**之前**跳出「Run Bcdedit.exe -set TESTSIGNING ON」並結束。所以 I2 開啟 installer 時，看到這個訊息就代表是 test 簽章，什麼都沒改，直接停下；看到安裝精靈則代表不是 test 簽章。WHLK 與 attestation 的區分要等安裝後讀 Driver Store 中 `usbip2_ude`、`usbip2_filter` 的 `.cat` EKU（重開機之前就能讀）。
+- **Q25 的答案（I2 後確認）：** 0.9.8.1 x64 的 driver 是 WHQL（WHLK）簽章，見 8.11 節。
+- 版本取捨（決策前的推論，已選 0.9.8.1）：0.9.7.7 是 Full-speed 修正之後、BSOD bug 之前的最後一版，風險最清楚，但只有 attestation 簽章（R1 的政策模糊）。0.9.8.1 若確認是 WHLK，簽章最好，但有作者自承的回歸風險。0.9.7.5 簽章最好，卻缺 Full-speed 修正，對這顆 radio 不適用。
+
+### 8.11 I2 結果（2026-11-30）
+
+專案擁有者以系統管理員身分執行 `USBip-0.9.8.1-x64.exe`，沒有出現 test signing 的警告，直接進入安裝精靈。系統在 10:18 重新開機（installer 要求重開機 [U1]）。之後以 `Check-UsbipSigning.ps1`（唯讀，存在備份資料夾）檢查。
+
+| 項目 | 結果 |
+|---|---|
+| Driver 套件 | `usbip2_filter.inf_amd64_2af67c4689565fb6`、`usbip2_ude.inf_amd64_bcfb5e9b79f800fa` |
+| 簽章 | 兩個套件的 `.cat` 與 `.sys` 都是 Valid，簽章者「Microsoft Windows Hardware Compatibility Publisher」，issuer「Microsoft Windows Third Party Component CA 2012」 |
+| EKU | `1.3.6.1.4.1.311.10.3.5`（Windows Hardware Driver Verification）、`1.3.6.1.4.1.311.10.3.39`（Windows Hardware Driver Extended Verification）、Code Signing。沒有 attestation 的 EKU，所以這是 **WHQL（WHLK）簽章**，Q25 結案。這也符合 release body 附 Certification Report 的事實 [U3] |
+| 測試憑證 | LocalMachine 的 Root 與 TrustedPublisher 中沒有 USBip 憑證 |
+| 虛擬 host controller | `ROOT\USB\0000`「USBip 3.X Emulated Host Controller」，狀態 OK |
+| 服務 | `usbip2_filter`、`usbip2_ude` 皆為 Start=3（demand），從 Driver Store 載入。重開機後 `usbip2_filter` 沒有掛在任何現存裝置或 class 上（推論：它只在 USB/IP 裝置出現時才會用到） |
+| Intel radio | 仍是 `oem117.inf`＋`ibtusb`，狀態 OK，沒有被 usbip-win2 動到 |
+| 其他 | 沒有任何有問題代碼的現存裝置；6 個鍵盤滑鼠 HID 介面正常；AirPods 與 iPhone 的藍牙節點 OK；開機後 System 記錄中沒有 usbip／BTH／USB／ibtusb／Kernel-PnP 的錯誤或警告 |
+
+**I2 通過。** 對方案 C 的意義：使用者端依賴的兩個第三方 kernel driver 是 WHQL 簽章，不需要 test mode，符合專案擁有者的規則；R1 的 attestation 政策模糊對這一版不適用。剩下的 usbip-win2 風險是作者自承的回歸（0.9.8.1 的大量 AI 輔助修改）與 issue #93 是否在這顆 radio 上重現 [U4]，兩者都在 I3、I5 驗證。
+
+### 8.12 I3 進度（2026-11-30）：原型 server 已完成，等待綁定測試裝置
+
+**程式（分支 `proto/hci-bridge`，`Tools/ApdHciBridge/`，未 commit）**
+
+| 檔案 | 內容 |
+|---|---|
+| `UsbIpProtocol.*` | 純 USB/IP codec：OP_REQ/REP_DEVLIST、OP_REQ/REP_IMPORT、CMD/RET_SUBMIT、CMD/RET_UNLINK、setup packet 解析、特殊控制請求分類。日後的 `apd_usbip` |
+| `UsbDescriptors.*` | 純 descriptor 解析：interface → alternate setting → endpoint，畸形或截斷的 descriptor 回 `nullopt` |
+| `WinUsbDevice.*` | 以 PnP instance ID 開啟裝置；**function driver 不是 WinUSB 就拒絕開啟**；每個 interface 一個 WinUSB handle；追蹤目前的 alternate setting |
+| `UsbIpServer.*` | 只聽 127.0.0.1（`SO_EXCLUSIVEADDRUSE`），一次一個 session；所有傳輸都走 overlapped I/O，完成由 I/O completion port 回報；一把 mutex 同時保護待完成表與 socket 寫入，所以 RET_SUBMIT 不會跑到「決定 unlink」之前 |
+| `Tests/UsbIpProtocolTests.cpp` | 以 kernel 文件的 CmdIntrIN／RetIntrIn 範例、本機量到的 Intel 與 MSI descriptor 驗證；全部通過 |
+
+協定事實的來源：kernel 的 USB/IP protocol 文件 [U8]，以及經 GitHub API 讀取的 `include/uapi/linux/usbip.h`、`include/uapi/linux/usb/ch9.h`、`drivers/usb/usbip/stub_rx.c`、`stub_tx.c`、`usbip_common.c`（GPL-2.0，只取事實，沒有複製程式碼）。重點：
+
+- 文件的欄位說明寫「非 ISO 時 `number_of_packets` 為 0xFFFFFFFF」，但同一頁的範例封包是 `start_frame = 0xFFFFFFFF`、`number_of_packets = 0`。Linux stub 把 CMD 的這兩個值原樣放進 URB，再原樣回在 RET 中，所以 server 照做：原樣回傳 client 送來的值，是否為 ISO 改由端點類型判斷。
+- 特殊控制請求比照 Linux stub：CLEAR_FEATURE(ENDPOINT_HALT) → `WinUsb_ResetPipe`；SET_INTERFACE → `WinUsb_SetCurrentAlternateSetting`；SET_CONFIGURATION 只接受目前已選的 configuration（WinUSB 不能換）；hub-class 的 SET_FEATURE(PORT_RESET) 回報成功但**實際沒有重設**（WinUSB 沒有 port reset）。這一點在 I5 要特別看：ibtusb 若靠 port reset 重載韌體就會失效（Q20 相關）。
+- WinUSB 對 interface 為對象的控制請求會把 wIndex 低位元組改成所用 handle 的 interface 號碼，所以 server 依 wIndex 選對應的 interface handle。
+- Unlink：URB 還在進行時取消，完成時改回 RET_UNLINK（帶 URB 的 status，通常是 -ECONNRESET），不送 RET_SUBMIT；URB 已完成時直接回 RET_UNLINK status 0。
+- 尚未實作：isochronous（回 -ENOSYS），I5 的 SCO 才需要；`URB_ZERO_PACKET` 旗標（WinUSB 只有整條 pipe 的 policy）。
+
+**已在本機驗證（唯讀）：** `/W4` 無警告；測試通過；`--list` 回報目前沒有 WinUSB 裝置；對 MSI 裝置（HidUsb）與 Intel radio（BTHUSB）的開啟都被拒絕，所以這支程式碰不到還在原生 driver 上的藍牙。
+
+**測試裝置：** 主機板的 MSI Mystic Light RGB 控制器 `USB\VID_1462&PID_7D99\7D9924101807`（root hub port 9）。USB 1.1 full-speed、單一 HID interface、interrupt IN `0x81` 與 OUT `0x02`（64 bytes）、有字串 descriptor；沒有任何 MSI 軟體在執行。它和 Intel radio 一樣是 full-speed，所以也能先驗證 0.9.7.7 的 Full-speed descriptor 修正。換綁的代價只是暫時無法調整主機板燈效。
+
+**綁定方式（第一次嘗試失敗）：** 原本打算用 inbox `C:\Windows\INF\winusb.inf` 的通用「WinUsb Device」model（`USB\MS_COMP_WINUSB`），在 Device Manager 以「從磁片安裝」選用。實測清單裡找不到它，10:51:59 的 Kernel-PnP 事件顯示裝置只是重新裝回 `input.inf`。原因（推論）：「從磁片安裝」只列出與裝置目前 class 相同的 driver，這個裝置是 HIDClass，`winusb.inf` 是 USBDevice class；而 WinUSB 的通用 model 比對的 ID 這個裝置又沒有，所以也不在相容清單裡。
+
+**綁定方式（改用）：** `Tools/ApdHciBridge/Driver/MsiTest/` 的自製 INF `ApdWinUsbTest.inf`，只比對 `USB\VID_1462&PID_7D99`，以 `Include=winusb.inf`／`Needs=WINUSB.NT` 使用 inbox 的 winusb.sys，套件裡沒有任何 binary。x64 上 PnP 仍要求套件的 catalog 有受信任的簽章 [S13]，所以 `Install-TestDriver.ps1`（需系統管理員）會：
+
+1. 以 `makecat` 產生 catalog（已在本機以不需權限的方式試跑成功；INF 也以 SetupAPI 開啟驗證過）。
+2. 建立自簽憑證：只有 Code Signing EKU、30 天到期、私鑰不可匯出。
+3. 簽完這一個 catalog 後**立即刪除私鑰**，此後任何人都無法再用這張憑證簽任何東西。
+4. 把公開憑證加入 LocalMachine 的 Root 與 TrustedPublisher。
+5. `pnputil /add-driver`，再以 `UpdateDriverForPlugAndPlayDevices`（`INSTALLFLAG_FORCE`）只對這個 hardware ID 強制套用。`input.inf` 是 Microsoft 簽章，排名會贏過非 WHQL 的套件，所以必須強制（推論，依 [U16]）。本機只有一個裝置符合這個 hardware ID。
+
+還原：同資料夾的 `Uninstall-TestDriver.ps1`（刪除套件讓裝置回到 `input.inf`，並從兩個存放區移除憑證）。紀錄與狀態檔寫在 `ApdBluetoothBackup\2026-11-30\`。這套作法與 I4 接管 Intel radio 時要用的相同，所以 I3 也順便驗證了 I4 的安裝路徑。
+
+**I3 實測結果（10:59 起）**
+
+| 項目 | 結果 |
+|---|---|
+| 安裝 | 專案擁有者以提升權限執行 `Install-TestDriver.ps1`：catalog 簽章、`signtool verify /pa` 通過、私鑰已刪除（CurrentUser\My 與 LocalMachine\My 都已沒有這張憑證；Root 與 TrustedPublisher 中只有公開憑證，thumbprint `21920C76…2B67`，2026-12-30 到期）；套件發布為 `oem154.inf`；MSI 裝置改為 WinUSB，不需重開機 |
+| `--list` | 回報 `USB\VID_1462&PID_7D99\7D9924101807` |
+| `usbip list -r 127.0.0.1` | 正確解出我們的 DEVLIST：1-1、1462:7d99、一個 HID interface（03/00/00） |
+| `usbip attach -r 127.0.0.1 -b 1-1` | **成功，不需要系統管理員**；`usbip port` 顯示 Full Speed(12Mbps)、zero-copy 接收模式。**Q12 的 loopback 部分：可行** |
+| 列舉 | usbip-win2 經 USB/IP 讀 device descriptor、configuration（255 → 41 bytes）、字串，約 5 s 後再讀一輪，接著 `SET_CONFIGURATION 1`；全部 status 0。虛擬裝置 `USB\VID_1462&PID_7D99\2&3B7C36A2&0&1` 狀態 OK。**Full-speed 裝置沒有出現 issue #93 的「Invalid Configuration Descriptor」**（R14 對 full-speed 的部分降低） |
+| detach | `usbip detach -p 1` 後 bridge 記錄 session 結束、取消未完成的傳輸、沒有卡住；虛擬 devnode 消失，bridge 回到 listen；再次 attach 得到**同一個 instance ID**（位置衍生，port 1） |
+
+**D2 的預測得到實證：** 虛擬裝置的 hardware ID 與實體相同，所以 Windows 把 `oem154.inf`（WinUSB）裝到虛擬裝置上，而不是 HID。更值得注意的是：在全新的 devnode 上，**自簽、以 hardware ID 比對的套件贏過 Microsoft 簽章、以 compatible ID 比對的 `input.inf`**，而在實體裝置上卻需要 `INSTALLFLAG_FORCE` 才換得過去（推論：既有 devnode 的換裝與全新 devnode 的排名走不同的路徑，或 identifier score 在這裡比簽章的差距更重要；[U16] 沒有讀到能解釋的段落）。對 I4 的含意：接管 INF **絕對不能**以 hardware ID 比對 Intel radio，否則虛擬 radio 也會被 WinUSB 綁走；只比對 compatible ID 的設計要在 I5 確認 Intel 的 `oem117.inf`（hardware ID、WHQL）仍會贏。
+
+**事故：換錯裝置（11:03）。** 為了測 interrupt 傳輸，請專案擁有者在 Device Manager 把**虛擬**裝置改回 HID，結果 11:03:13 改到的是**實體**裝置（兩者同名「MYSTIC LIGHT」）。實體裝置的 WinUSB 被拿掉，bridge 在沒有任何記錄的情況下結束（背景工作回報 exit code 4，不是程式自己的退出碼，System／Application 記錄也沒有 crash 事件；確切原因未查明），虛擬裝置也跟著消失。系統其餘部分沒有受影響。教訓與修正：
+
+- **要求使用者在同名裝置之間手動挑選是設計錯誤。** 改為 bridge 的測試專用選項 `--test-product-id`：在 DEVLIST／IMPORT 與 GET_DESCRIPTOR(DEVICE) 的回應中改報另一個 idProduct，虛擬裝置就不再符合 `oem154.inf`，Windows 會自動依 compatible ID 綁上 HID。這個選項對 wireless-controller class（0xE0）的裝置一律拒絕，因為 Intel radio 必須保留真實 ID 才會配到 ibtusb。
+- **bridge 沒有處理 PnP 移除**，3.4 節本來就要求這件事。現在以 `CM_Register_Notification`（`CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE`）監看裝置：收到 query-remove、remove-pending 或 remove-complete 時停止服務、等 session 取消並收完所有傳輸、關閉全部 WinUSB handle 與檔案 handle，以 exit code 3 結束，不會用開著的 handle 擋住 driver 變更。這也是 D3「實體裝置任何一次移除都要拆掉整條 session」在 I5 需要的行為。
+- `Rebind-TestDriver.ps1`：沿用已簽章、已發布的 `oem154.inf`，只把實體裝置重新強制綁回 WinUSB；不建新憑證、不動憑證存放區；虛擬裝置還在線上時拒絕執行，避免強制安裝落到虛擬裝置上。
+
+**I3 第二輪（11:25 起，`--test-product-id 7D9F`）：資料路徑通過**
+
+| 項目 | 結果 |
+|---|---|
+| 重新綁定 | `Rebind-TestDriver.ps1`：HidUsb → WINUSB，不需重開機 |
+| 自動綁 HID | 虛擬裝置 `USB\VID_1462&PID_7D9F\7D9924101807` 自動裝上 `input.inf`（「USB 輸入裝置」），子節點「HID-compliant device」也 OK；不需要任何手動挑選 |
+| HID 啟動流量 | 描述元與 SET_CONFIGURATION 之後：class 請求 SET_IDLE（無資料階段）、HID report descriptor（254 bytes，與 HID class descriptor 的 `wDescriptorLength = 0x00FE` 一致）、兩個 interrupt IN（`0x81`）讀取掛著等待 |
+| UNLINK（真實 client） | HID 閒置約 6 s 後 unlink 兩個掛著的讀取；兩者都以 -104（Win32 995）完成，回 RET_UNLINK、沒有 RET_SUBMIT |
+| 唯讀探測 | 開啟虛擬 HID 裝置後 HID 恢復：再送 SET_IDLE、重新掛兩個 interrupt IN；8 個 GET_REPORT(feature)（report ID 82、83、128–130、160–162，interface 為對象的 class 請求）全部成功，資料階段短於上限（185／242 of 761），interrupt IN 在 3 s 內沒有資料（閒置的 RGB 控制器本來就不會主動送） |
+| 未測 | interrupt OUT：刻意不對 RGB 控制器寫入任何資料 |
+| detach | session 正常結束；虛擬裝置消失；bridge 繼續 listen |
+
+**PnP 移除測試（11:28）：** attach 中由專案擁有者以提升權限執行 `pnputil /restart-device "USB\VID_1462&PID_7D99\7D9924101807"`。bridge 收到 `CM_NOTIFY_ACTION_DEVICEQUERYREMOVE`（action 2），1 ms 內停止服務、結束 session、關閉所有 handle，以 exit code 3 結束；`pnputil` 沒有被開著的 handle 擋下，實體裝置重新啟動後仍是 WINUSB、狀態 OK；虛擬裝置隨 session 消失。**通過。**
+
+**I3 結論：通過。** 控制傳輸（標準、class、interface 對象、短資料階段）、interrupt IN、UNLINK、SET_CONFIGURATION 的處理、loopback attach/detach、PnP 移除時主動釋放裝置，全部在真實的 usbip-win2 client 下運作。I5 還缺的是 isochronous（SCO）與 bulk（ACL）；bulk 與 interrupt 在 WinUSB 上走同一組 ReadPipe／WritePipe，風險較低（推論）。
+
+[M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
+[M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
+[M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview
+[M4]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/using-the-bluetooth-driver-stack
+[M5]: https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/bluetooth
+[M6]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/creating-a-l2cap-client-connection-to-a-remote-device
+[M7]: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthddi/ns-bthddi-_brb_l2ca_open_channel
+[M8]: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthddi/ns-bthddi-_brb_psm
+[M9]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/installing-a-bluetooth-device
+[M10]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-host-radio-support
+[M11]: https://learn.microsoft.com/en-us/windows/win32/api/bluetoothapis/nf-bluetoothapis-bluetoothsetservicestate
+[M12]: https://github.com/microsoft/Windows-driver-samples/tree/main/bluetooth/bthecho
+[M13]: https://github.com/microsoft/Windows-driver-samples/blob/main/bluetooth/bthecho/bthcli/sys/client.c
+[M14]: https://raw.githubusercontent.com/microsoft/Windows-driver-samples/main/LICENSE
+[M15]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/transport-bus-driver-for-bluetooth-power-control-handling-guidelines
+[M16]: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfiotarget/nf-wdfiotarget-wdfiotargetsendinternalioctlsynchronously
+[M17]: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/bthioctl/ni-bthioctl-ioctl_bth_hci_vendor_command
+[M19]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-faq
+[M22]: https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard
+[M23]: https://learn.microsoft.com/en-us/windows-hardware/drivers/driversecurity/implement-hvci-compatible-code
+[S1]: https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-
+[S2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/hardware-program-register
+[S3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs
+[S4]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-attestation
+[S5]: https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings
+[S6]: https://techcommunity.microsoft.com/blog/windows-itpro-blog/advancing-windows-driver-security-removing-trust-for-the-cross-signed-driver-pro/4504818
+[S7]: https://support.microsoft.com/en-us/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443
+[S8]: https://techcommunity.microsoft.com/blog/windowsdriverdev/hlk-testing-updates-for-software-and-filter-drivers/4495781
+[S9]: https://learn.microsoft.com/en-us/azure/artifact-signing/faq
+[S10]: https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart
+[S11]: https://www.ssl.com/products/software-integrity/code-signing/ev/
+[S12]: https://www.ssl.com/products/software-integrity/code-signing/ev-sole-proprietor/
+[S13]: https://learn.microsoft.com/en-us/windows-hardware/drivers/install/pnp-device-installation-signing-requirements--windows-vista-and-later-
+[S14]: https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation
+[S15]: https://github.com/pbatard/libwdi/wiki/Certification-Practice-Statement
+[S16]: https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules
+[S17]: https://github.com/ossign
+[U1]: https://github.com/vadimgrn/usbip-win2
+[U2]: https://github.com/vadimgrn/usbip-win2/releases
+[U3]: https://api.github.com/repos/vadimgrn/usbip-win2/releases?per_page=8
+[U4]: https://github.com/vadimgrn/usbip-win2/issues/93
+[U5]: https://github.com/vadimgrn/usbip-win2/issues?q=bluetooth
+[U6]: https://github.com/vadimgrn/usbip-win2/wiki/How-automatic-reattachment-works
+[U8]: https://docs.kernel.org/usb/usbip_protocol.html
+[U9]: https://github.com/torvalds/linux/blob/master/drivers/usb/usbip/usbip_common.h
+[U11]: https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/getting-set-up-to-use-windows-devices-usb
+[U12]: https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/transfer-data-to-isochronous-endpoints
+[U13]: https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/enumeration-of-the-composite-parent-device
+[U14]: https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification
+[U15]: https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax
+[U16]: https://learn.microsoft.com/en-us/windows-hardware/drivers/install/how-windows-ranks-driver-packages
+[U17]: https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifier-score--windows-vista-and-later-
+[U18]: https://github.com/pbatard/libwdi/wiki/FAQ
+[U19]: https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btusb_main.c
+[U20]: https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btintel.c
+[U21]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/usb-transport-layer.html
+[U22]: https://github.com/bluez/bluez/blob/master/tools/btproxy.c
+[U23]: https://github.com/torvalds/linux/tree/master/drivers/bluetooth
+[U24]: https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-dirollbackdriver
+[U25]: https://github.com/vadimgrn/usbip-win2/wiki/v.0.9.8.1
+[U26]: https://github.com/OSSign/vadimgrn--usbip-win2
+[B1]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/host-controller-interface-functional-specification.html
+[B2]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host/logical-link-control-and-adaptation-protocol-specification.html
+[B3]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/low-energy-controller/link-layer-specification.html
+[B4]: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host/security-manager-specification.html
+[B5]: https://raw.githubusercontent.com/torvalds/linux/master/include/net/bluetooth/hci.h
+[K1]: https://raw.githubusercontent.com/bluekitchen/btstack/master/LICENSE
+[K2]: https://raw.githubusercontent.com/bluekitchen/btstack/master/README.md
+[K3]: https://raw.githubusercontent.com/google/bumble/main/README.md
+[K4]: https://google.github.io/bumble/platforms/windows.html
+[P1]: https://github.com/librepods-org/librepods/blob/main/docs/AAP%20Definitions.md
+[P2]: https://github.com/librepods-org/librepods/blob/main/docs/control_commands.md
+[P3]: https://github.com/librepods-org/librepods/blob/main/docs/opcodes.md
+[P4]: https://github.com/librepods-org/librepods/blob/main/docs/device-info.md
+[P5]: https://github.com/librepods-org/librepods/blob/main/extras/proximity_keys.py
+[P6]: https://github.com/librepods-org/librepods/blob/main/README.md
+[P7]: https://github.com/librepods-org/librepods/blob/main/linux/README.md
+[P8]: https://github.com/librepods-org/librepods/blob/main/android/README.md
+[P9]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/session.md
+[P10]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/linux/l2cap.md
+[P11]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/noise-control.md
+[P12]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/settings.md
+[P13]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/battery.md
+[P14]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/ear.md
+[P15]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/keys.md
+[P16]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/ble/addresses.md
+[P17]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/ble/proximity-pairing.md
+[P18]: https://github.com/mstroecker/LinuxPods/blob/main/docs/protocol/aap/rename.md
+[P19]: https://github.com/d4rken-org/capod/issues/215
+[P20]: https://www.petsymposium.org/popets/2020/popets-2020-0003.pdf
+[P21]: https://github.com/furiousMAC/continuity/blob/master/messages/proximity_pairing.md
+[P22]: https://github.com/librepods-org/librepods/blob/main/LICENSE
