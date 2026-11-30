@@ -2,9 +2,13 @@
 # The Bluetooth Support Service (bthserv) holds the running BTHUSB stack open and vetoes the
 # removal (Kernel-PnP event 225 on 2026-11-30), so stop it, restart the device, start it again.
 # Run in an elevated PowerShell. Bluetooth drops for the duration.
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the transcript.
+# -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
+param([string]$BackupDir, [string]$InstanceId)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
-$instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
+$instance = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033'
 
 function Get-RunningStack {
     # Keep this file ASCII: Windows PowerShell 5.1 reads a BOM-less script in the ANSI code

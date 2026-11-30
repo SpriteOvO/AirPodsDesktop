@@ -116,4 +116,58 @@ function Get-DeviceDriverInf([string]$InstanceId) {
     (Get-PnpDeviceProperty -InstanceId $InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data
 }
 
-Export-ModuleMember -Function Get-DeviceDriverCandidates, Install-DeviceDriver, Get-DeviceDriverInf
+# Machine-specific values. The scripts used to hard-code the first PC's radio instance and
+# backup folder; they now take parameters and find the rest at run time.
+
+# The folder that holds RESCUE.txt, the driver backup and the scripts' state files and logs.
+# From -BackupDir, else the APD_BLUETOOTH_BACKUP environment variable. It must already exist:
+# it is made (with RESCUE.txt) during the backup step, before anything is changed.
+function Resolve-BackupDir([string]$Path) {
+    if (-not $Path) { $Path = $env:APD_BLUETOOTH_BACKUP }
+    if (-not $Path) {
+        throw 'Pass -BackupDir <folder with RESCUE.txt and the driver backup>, or set APD_BLUETOOTH_BACKUP.'
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "Backup folder '$Path' does not exist." }
+    (Resolve-Path -LiteralPath $Path).Path
+}
+
+# True when the devnode sits below a PCI host controller, i.e. it is the physical device. The
+# copy usbip-win2 presents sits below a root-enumerated virtual host controller, with no PCI
+# ancestor. Both have the same hardware ID.
+function Test-PhysicalUsbDevice([string]$InstanceId) {
+    $p = $InstanceId
+    for ($i = 0; $i -lt 16 -and $p; $i++) {
+        if ($p -match '^PCI\\') { return $true }
+        $p = (Get-PnpDeviceProperty -InstanceId $p -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data
+    }
+    $false
+}
+
+# The instance ID to act on: -InstanceId when given (it must exist), else the one present
+# device with this hardware ID (for example USB\VID_8087&PID_0033), physical unless -Virtual.
+function Resolve-UsbInstance([string]$InstanceId, [string]$HardwareId, [switch]$Virtual) {
+    if ($InstanceId) {
+        Get-PnpDevice -InstanceId $InstanceId -ErrorAction Stop | Out-Null
+        return $InstanceId
+    }
+    $kind = if ($Virtual) { 'virtual' } else { 'physical' }
+    $prefix = '^' + [regex]::Escape($HardwareId) + '\\'
+    $found = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match $prefix } |
+        Where-Object { (Test-PhysicalUsbDevice $_.InstanceId) -ne [bool]$Virtual })
+    if ($found.Count -ne 1) {
+        throw "Expected one present $kind $HardwareId device, found $($found.Count). Pass -InstanceId."
+    }
+    $found[0].InstanceId
+}
+
+# The newest Windows SDK copy of a tool such as makecat.exe or signtool.exe.
+function Find-WindowsSdkTool([string]$Name) {
+    $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\$Name" -ErrorAction SilentlyContinue |
+        Where-Object { $_.Directory.Parent.Name -match '^\d+(\.\d+)+$' } |
+        Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+    if (-not $tool) { throw "$Name not found; install the Windows SDK." }
+    $tool.FullName
+}
+
+Export-ModuleMember -Function Get-DeviceDriverCandidates, Install-DeviceDriver, Get-DeviceDriverInf,
+    Resolve-BackupDir, Test-PhysicalUsbDevice, Resolve-UsbInstance, Find-WindowsSdkTool

@@ -52,6 +52,18 @@ address from the paired AirPods. The address is never logged; the log has states
 AAP opcodes and lengths, and decoded battery levels only. See `Source/AapInjector.h` for the
 rules.
 
+## Driver scripts
+
+`Driver/IntelTakeover` and `Driver/MsiTest` hold no machine-specific values. Each script takes
+`-BackupDir`, the folder made in the backup step that holds `RESCUE.txt`, the scripts' state
+files and transcripts; setting `APD_BLUETOOTH_BACKUP` once per machine does the same. The device
+is the one present physical device with the expected hardware ID (`8087:0033`, or `1462:7D99`
+for the MSI test), told apart from the usbip-win2 copy by its PCI host controller; `-InstanceId`
+overrides that. `Install-Takeover.ps1` records which Intel package (`oemNN.inf`) the radio was on,
+and `Restore-IntelDriver.ps1` goes back to it (`-IntelInf` overrides; an older state file falls
+back to the one Intel Bluetooth package in the Driver Store that fits the radio). The Windows SDK
+tools are the newest installed. Helpers are in `Driver/DeviceDriver.psm1`.
+
 ## Layout
 
 | File | Role |

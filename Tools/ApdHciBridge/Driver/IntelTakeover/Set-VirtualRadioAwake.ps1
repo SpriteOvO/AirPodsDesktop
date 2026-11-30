@@ -4,10 +4,13 @@
 # This is the "Allow the computer to turn off this device to save power" setting, per devnode,
 # through the WDM power-policy WMI class. Run in an elevated PowerShell while it is attached.
 # Undo: run again with -Allow.
-param([switch]$Allow)
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the transcript.
+# -InstanceId picks the virtual radio; by default the one present virtual 8087:0033 is used.
+param([string]$BackupDir, [string]$InstanceId, [switch]$Allow)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
-$virtual = 'USB\VID_8087&PID_0033\2&3B7C36A2&0&1'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
+$virtual = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033' -Virtual
 
 Start-Transcript -Path (Join-Path $backup 'virtual-radio-power.log') -Force | Out-Null
 try {

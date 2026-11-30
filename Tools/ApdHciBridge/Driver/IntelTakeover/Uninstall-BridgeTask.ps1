@@ -2,8 +2,11 @@
 # Bluetooth is off afterwards until a bridge serves the radio again or Restore-IntelDriver.ps1 runs.
 # The log (%ProgramFiles%\ApdHciBridge\logs) goes with the folder. Earlier installs logged to
 # %ProgramData%\ApdHciBridge; that folder is left alone. Run in an elevated PowerShell.
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the transcript.
+param([string]$BackupDir)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
 $binDir = Join-Path $env:ProgramFiles 'ApdHciBridge'
 $usbip = 'C:\Program Files\USBip\usbip.exe'
 $taskName = 'ApdHciBridge'

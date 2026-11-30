@@ -1,12 +1,16 @@
 # Put the physical MSI Mystic Light controller back on WinUSB after it was switched away.
 # Reuses the package Install-TestDriver.ps1 already signed and published; creates no certificate
 # and touches no certificate store. Run in an elevated PowerShell.
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the state file and log.
+# -InstanceId picks the device; by default the one present physical 1462:7D99 is used.
+param([string]$BackupDir, [string]$InstanceId)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
 $stateFile = Join-Path $backup 'msi-test-driver.state.json'
 $inf = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Build\MsiTestPackage\ApdWinUsbTest.inf'))
 $hwid = 'USB\VID_1462&PID_7D99'
-$instance = 'USB\VID_1462&PID_7D99\7D9924101807'
+$instance = Resolve-UsbInstance $InstanceId $hwid
 
 Start-Transcript -Path (Join-Path $backup 'msi-test-driver-rebind.log') -Force | Out-Null
 try {

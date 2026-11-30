@@ -9,15 +9,21 @@
 #      catalog for ApdHciBridge.inf, then DELETES the private key.
 #   2. Adds the public certificate to LocalMachine\Root and LocalMachine\TrustedPublisher.
 #   3. Adds the package to the Driver Store WITHOUT letting Windows install it anywhere.
-#   4. Installs it on exactly one devnode, the physical radio below, with DiInstallDevice.
+#   4. Installs it on exactly one devnode, the physical radio, with DiInstallDevice.
+#
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder with RESCUE.txt; the state file
+# that Restore-IntelDriver.ps1 reads goes there, including which Intel INF the radio was on.
+# -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
+param([string]$BackupDir, [string]$InstanceId)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$stage = [IO.Path]::GetFullPath((Join-Path $here '..\..\Build\IntelTakeoverPackage'))
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
-$stateFile = Join-Path $backup 'intel-takeover.state.json'
-$instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
-$sdk = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
 Import-Module (Join-Path $here '..\DeviceDriver.psm1') -Force
+$stage = [IO.Path]::GetFullPath((Join-Path $here '..\..\Build\IntelTakeoverPackage'))
+$backup = Resolve-BackupDir $BackupDir
+$stateFile = Join-Path $backup 'intel-takeover.state.json'
+$instance = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033'
+$makecat = Find-WindowsSdkTool 'makecat.exe'
+$signtool = Find-WindowsSdkTool 'signtool.exe'
 
 Start-Transcript -Path (Join-Path $backup 'intel-takeover-install.log') -Force | Out-Null
 try {
@@ -29,11 +35,16 @@ try {
     # ---- Preflight: refuse unless the machine is in the state the plan assumes.
     $dev = Get-PnpDevice -InstanceId $instance -ErrorAction Stop
     $inf0 = Get-DeviceDriverInf $instance
-    "Radio before: $($dev.FriendlyName) service=$($dev.Service) inf=$inf0 status=$($dev.Status)"
-    if ($inf0 -ne 'oem117.inf') { throw "Expected the radio on oem117.inf, found '$inf0'. Stopping." }
-    foreach ($exe in 'C:\Program Files\USBip\usbip.exe', (Join-Path $here '..\..\Build\RelWithDebInfo\ApdHciBridge.exe')) {
-        if (-not (Test-Path $exe)) { throw "Missing $exe" }
+    $provider0 = (Get-PnpDeviceProperty -InstanceId $instance -KeyName DEVPKEY_Device_DriverProvider).Data
+    "Radio: $instance"
+    "Radio before: $($dev.FriendlyName) service=$($dev.Service) inf=$inf0 provider=$provider0 status=$($dev.Status)"
+    # Intel's own package (an oemNN.inf from Intel on BTHUSB) is what the restore goes back to.
+    if ($inf0 -notmatch '^oem\d+\.inf$' -or $provider0 -notmatch '^Intel' -or $dev.Service -ne 'BTHUSB') {
+        throw "Expected the radio on Intel's driver package (BTHUSB, an oemNN.inf from Intel), found inf='$inf0' provider='$provider0' service='$($dev.Service)'. Stopping."
     }
+    if (-not (Test-Path 'C:\Program Files\USBip\usbip.exe')) { throw 'Missing C:\Program Files\USBip\usbip.exe' }
+    $bridges = 'Release', 'RelWithDebInfo' | ForEach-Object { Join-Path $here "..\..\Build\$_\ApdHciBridge.exe" }
+    if (-not ($bridges | Where-Object { Test-Path $_ })) { throw 'Missing ApdHciBridge.exe; build the bridge first.' }
     $btInput = Get-PnpDevice -Class Keyboard, Mouse -PresentOnly | Where-Object {
         $p = $_.InstanceId
         for ($i = 0; $i -lt 6 -and $p; $i++) {
@@ -62,7 +73,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
 [CatalogFiles]
 <hash>ApdHciBridge.inf=$inf
 "@ | Set-Content -Path $cdf -Encoding ascii
-    & "$sdk\makecat.exe" -v $cdf
+    & $makecat -v $cdf
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cat)) { throw 'makecat failed' }
 
     $cert = New-SelfSignedCertificate -Type CodeSigningCert `
@@ -72,7 +83,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     $thumb = $cert.Thumbprint
     "Certificate: $thumb, expires $($cert.NotAfter)"
     try {
-        & "$sdk\signtool.exe" sign /fd SHA256 /s My /sha1 $thumb $cat
+        & $signtool sign /fd SHA256 /s My /sha1 $thumb $cat
         if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed' }
     } finally {
         Remove-Item "Cert:\CurrentUser\My\$thumb" -DeleteKey
@@ -83,9 +94,9 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     certutil -f -addstore Root $cer | Out-Null
     certutil -f -addstore TrustedPublisher $cer | Out-Null
     'Public certificate added to LocalMachine Root and TrustedPublisher'
-    @{ thumbprint = $thumb; oemInf = $null } | ConvertTo-Json | Set-Content $stateFile
+    @{ thumbprint = $thumb; oemInf = $null; intelInf = $inf0 } | ConvertTo-Json | Set-Content $stateFile
 
-    & "$sdk\signtool.exe" verify /pa $cat
+    & $signtool verify /pa $cat
     if ($LASTEXITCODE -ne 0) { throw 'catalog does not verify' }
 
     # ---- Driver Store only: no /install, so Windows applies it to nothing by itself.
@@ -93,7 +104,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     $out
     $oem = ($out | Select-String -Pattern 'oem\d+\.inf').Matches.Value | Select-Object -First 1
     if (-not $oem) { throw 'pnputil did not report a published name' }
-    @{ thumbprint = $thumb; oemInf = $oem } | ConvertTo-Json | Set-Content $stateFile
+    @{ thumbprint = $thumb; oemInf = $oem; intelInf = $inf0 } | ConvertTo-Json | Set-Content $stateFile
     "Published as $oem"
     "Radio after add-driver (must be unchanged): $(Get-DeviceDriverInf $instance)"
 

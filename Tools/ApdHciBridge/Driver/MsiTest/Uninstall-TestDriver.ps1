@@ -1,9 +1,13 @@
 # Undo Install-TestDriver.ps1. Run in an elevated PowerShell.
 # Removes the package (the MSI device falls back to input.inf) and the test certificate.
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, which holds the state file.
+# -InstanceId picks the device; by default the one present physical 1462:7D99 is used.
+param([string]$BackupDir, [string]$InstanceId)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
 $stateFile = Join-Path $backup 'msi-test-driver.state.json'
-$instance = 'USB\VID_1462&PID_7D99\7D9924101807'
+$instance = Resolve-UsbInstance $InstanceId 'USB\VID_1462&PID_7D99'
 
 Start-Transcript -Path (Join-Path $backup 'msi-test-driver-uninstall.log') -Force | Out-Null
 try {

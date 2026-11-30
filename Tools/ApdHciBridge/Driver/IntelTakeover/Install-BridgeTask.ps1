@@ -21,10 +21,14 @@
 # -AapMask sets the four subscription bytes after opcode 0x0F (default FFFFFFFF; AirPods 5 sends no battery with FFFFFEFF).
 # -KickAttach: when the bridge is ready, it asks usbip-win2 once to attach instead of waiting
 # for the client's own retry (experimental; see 8.17).
-param([switch]$InjectAap, [int]$AapHoldSeconds = 0, [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach)
+# -BackupDir (or APD_BLUETOOTH_BACKUP) is the backup folder of this PC, for the transcript.
+# -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
+param([string]$BackupDir, [string]$InstanceId, [switch]$InjectAap, [int]$AapHoldSeconds = 0,
+    [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach)
 $ErrorActionPreference = 'Stop'
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
-$instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
+Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
+$backup = Resolve-BackupDir $BackupDir
+$instance = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033'
 # Release, so the RelWithDebInfo copy can keep running (and stay locked) during development.
 $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Build\Release\ApdHciBridge.exe'))
 $binDir = Join-Path $env:ProgramFiles 'ApdHciBridge'

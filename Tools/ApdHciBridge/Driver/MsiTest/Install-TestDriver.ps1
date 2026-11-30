@@ -7,14 +7,20 @@
 #      else can ever be signed with this certificate.
 #   3. Adds the public certificate to LocalMachine\Root and LocalMachine\TrustedPublisher.
 #   4. Adds the package to the Driver Store and forces it onto the MSI device only.
+#
+# -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the state file and log.
+# -InstanceId picks the device; by default the one present physical 1462:7D99 is used.
+param([string]$BackupDir, [string]$InstanceId)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+Import-Module (Join-Path $here '..\DeviceDriver.psm1') -Force
 $stage = [IO.Path]::GetFullPath((Join-Path $here '..\..\Build\MsiTestPackage'))
-$backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
+$backup = Resolve-BackupDir $BackupDir
 $stateFile = Join-Path $backup 'msi-test-driver.state.json'
 $hwid = 'USB\VID_1462&PID_7D99'
-$instance = 'USB\VID_1462&PID_7D99\7D9924101807'
-$sdk = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
+$instance = Resolve-UsbInstance $InstanceId $hwid
+$makecat = Find-WindowsSdkTool 'makecat.exe'
+$signtool = Find-WindowsSdkTool 'signtool.exe'
 
 Start-Transcript -Path (Join-Path $backup 'msi-test-driver-install.log') -Force | Out-Null
 try {
@@ -41,7 +47,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
 [CatalogFiles]
 <hash>ApdWinUsbTest.inf=$inf
 "@ | Set-Content -Path $cdf -Encoding ascii
-    & "$sdk\makecat.exe" -v $cdf
+    & $makecat -v $cdf
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cat)) { throw 'makecat failed' }
 
     $cert = New-SelfSignedCertificate -Type CodeSigningCert `
@@ -51,7 +57,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     $thumb = $cert.Thumbprint
     "Certificate: $thumb, expires $($cert.NotAfter)"
     try {
-        & "$sdk\signtool.exe" sign /fd SHA256 /s My /sha1 $thumb $cat
+        & $signtool sign /fd SHA256 /s My /sha1 $thumb $cat
         if ($LASTEXITCODE -ne 0) { throw 'signtool sign failed' }
     } finally {
         # The key is only ever used for this one catalog.
@@ -66,7 +72,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     "Public certificate added to LocalMachine Root and TrustedPublisher"
     @{ thumbprint = $thumb; oemInf = $null } | ConvertTo-Json | Set-Content $stateFile
 
-    & "$sdk\signtool.exe" verify /pa $cat
+    & $signtool verify /pa $cat
     if ($LASTEXITCODE -ne 0) { throw 'catalog does not verify' }
 
     $out = pnputil /add-driver $inf
