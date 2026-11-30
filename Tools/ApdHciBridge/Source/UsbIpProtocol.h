@@ -247,16 +247,27 @@ std::vector<uint8_t> EncodeRetUnlink(const RetUnlink &ret);
 SetupPacket ParseSetup(const std::array<uint8_t, 8> &raw);
 SpecialRequest ClassifySetup(const SetupPacket &setup);
 
-// The bmRequestType to send for a vendor request that WinUSB would refuse or misroute: its
-// recipient field holds a reserved value (4-31), or it names an endpoint while wIndex is not
-// one of `endpoints` (the device's endpoint addresses). It keeps direction and type and becomes
-// a device request. MediaTek's drivers access chip registers this way, carrying the register
-// address in wValue/wIndex: Linux with 0x5E / 0xDE, the Windows driver with 0x42 / 0xC2, which
-// shows the chip ignores the recipient (Docs/Research/AapAccess.md 8.27). WinUSB refuses the
-// writes with ERROR_INVALID_PARAMETER and never completes the reads. Device, not interface:
-// WinUSB rewrites the low byte of wIndex for interface requests. nullopt for every other
-// request, which goes out unchanged.
+// The bmRequestType to send for a vendor OUT request that WinUSB would refuse: its recipient
+// field holds a reserved value (4-31), or it names an endpoint while wIndex is not one of
+// `endpoints` (the device's endpoint addresses). It keeps direction and type and becomes a
+// device request. MediaTek's drivers write chip registers this way, carrying the register
+// address in wValue/wIndex: Linux with 0x5E, the Windows driver with 0x42; WinUSB refuses
+// them with ERROR_INVALID_PARAMETER (Docs/Research/AapAccess.md 8.27). IN requests are left
+// alone: the RZ616 does read the recipient there (bRequest 1 to the device is its WMT event
+// read, to an endpoint a register read). Device, not interface: WinUSB rewrites the low byte
+// of wIndex for interface requests. nullopt for every other request, which goes out
+// unchanged.
 std::optional<uint8_t>
 VendorRecipientRewrite(uint8_t requestType, uint16_t index, std::span<const uint8_t> endpoints);
+
+// MediaTek only (--mediatek): whether a request is the driver's USB-side ("uhw") register read,
+// a vendor IN request with bRequest 1, wLength 4, and a reserved recipient or an endpoint that
+// wIndex does not name (0xDE on Linux, 0xC2 on Windows). WinUSB never completes it. The chip
+// also reads registers with 0xC0 / bRequest 0x63 (Linux's reg_read, the same wValue/wIndex
+// address split; btmtk.h lists 0x70010200, read that way, under its UHW register mapping), so
+// the bridge sends it that way instead (8.27).
+bool IsMediaTekUhwRead(const SetupPacket &setup, std::span<const uint8_t> endpoints);
+inline constexpr uint8_t kMediaTekRegReadType = 0xC0;
+inline constexpr uint8_t kMediaTekRegReadRequest = 0x63;
 
 } // namespace UsbIp

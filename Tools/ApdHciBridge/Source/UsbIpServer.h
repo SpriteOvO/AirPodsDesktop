@@ -49,6 +49,8 @@ public:
         // command (vendor and standard requests), never their data; at most kControlTraceLines
         // per session (8.27).
         bool traceControl{false};
+        // MediaTek register reads through WinUSB (UsbIp::IsMediaTekUhwRead, 8.27).
+        bool mediatek{false};
         // Hold SCO OUT transfers back to the rate SCO IN arrives at (ScoPacer.h, 8.24).
         bool paceSco{false};
         // I8: open an AAP channel to this peer through the proxy (AapInjector.h).

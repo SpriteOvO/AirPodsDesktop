@@ -279,7 +279,8 @@ VendorRecipientRewrite(uint8_t requestType, uint16_t index, std::span<const uint
     constexpr uint8_t kRecipientMask = 0x1F;
     constexpr uint8_t kRecipientEndpoint = 0x02;
     constexpr uint8_t kLastDefinedRecipient = 0x03; // other
-    if ((requestType & kTypeMask) != kTypeVendor) {
+    constexpr uint8_t kDeviceToHost = 0x80;
+    if ((requestType & kTypeMask) != kTypeVendor || (requestType & kDeviceToHost) != 0) {
         return std::nullopt;
     }
     const uint8_t recipient = requestType & kRecipientMask;
@@ -292,6 +293,24 @@ VendorRecipientRewrite(uint8_t requestType, uint16_t index, std::span<const uint
         return std::nullopt;
     }
     return static_cast<uint8_t>(requestType & ~kRecipientMask);
+}
+
+bool IsMediaTekUhwRead(const SetupPacket &setup, std::span<const uint8_t> endpoints)
+{
+    constexpr uint8_t kTypeMask = 0x60;
+    constexpr uint8_t kTypeVendor = 0x40;
+    constexpr uint8_t kRecipientEndpoint = 0x02;
+    constexpr uint8_t kLastDefinedRecipient = 0x03;
+    constexpr uint8_t kUhwRead = 0x01;
+    if (!setup.IsDeviceToHost() || (setup.requestType & kTypeMask) != kTypeVendor ||
+        setup.request != kUhwRead || setup.length != 4)
+    {
+        return false;
+    }
+    const auto endpoint = static_cast<uint8_t>(setup.index & 0xFF);
+    return setup.Recipient() > kLastDefinedRecipient ||
+           (setup.Recipient() == kRecipientEndpoint &&
+            std::find(endpoints.begin(), endpoints.end(), endpoint) == endpoints.end());
 }
 
 SpecialRequest ClassifySetup(const SetupPacket &setup)

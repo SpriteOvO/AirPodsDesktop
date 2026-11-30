@@ -689,6 +689,14 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
         }
     }
     packet.Request = setup.request;
+    if (_options.mediatek && UsbIp::IsMediaTekUhwRead(setup, _endpointAddresses)) {
+        packet.RequestType = UsbIp::kMediaTekRegReadType;
+        packet.Request = UsbIp::kMediaTekRegReadRequest;
+        if (++_recipientRewrites <= 3) {
+            Log("seq {}: MediaTek register read {:04x}{:04x} sent as {:02x}/{:02x}",
+                cmd.base.seqnum, setup.value, setup.index, packet.RequestType, packet.Request);
+        }
+    }
     packet.Value = setup.value;
     packet.Index = setup.index;
     packet.Length = setup.length;
@@ -723,7 +731,7 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
         ++_controlTraceLines;
         raw->traced = true;
         Log("seq {}: control type {:02x} req {:02x} value {:04x} index {:04x} len {}",
-            cmd.base.seqnum, packet.RequestType, setup.request, setup.value, setup.index,
+            cmd.base.seqnum, packet.RequestType, packet.Request, setup.value, setup.index,
             setup.length);
     }
     IssueOrFail(std::move(urb), "ControlTransfer", [=](OVERLAPPED *ov) {

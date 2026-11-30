@@ -219,9 +219,10 @@ void ClassifiesSpecialRequests()
         return UsbIp::VendorRecipientRewrite(type, index, eps);
     };
     CHECK(rewrite(0x5E, 0x0018) == std::optional<uint8_t>{uint8_t{0x40}});
-    CHECK(rewrite(0xDE, 0x0018) == std::optional<uint8_t>{uint8_t{0xC0}});
     CHECK(rewrite(0x42, 0x03BC) == std::optional<uint8_t>{uint8_t{0x40}});
-    CHECK(rewrite(0xC2, 0x2610) == std::optional<uint8_t>{uint8_t{0xC0}});
+    // Reads keep their recipient: the RZ616 tells register reads from WMT event reads by it.
+    CHECK(!rewrite(0xDE, 0x0018));
+    CHECK(!rewrite(0xC2, 0x2610));
     CHECK(!rewrite(0x42, 0x0082)); // a real endpoint
     CHECK(!rewrite(0xC2, 0x000A));
     CHECK(!rewrite(0xC0, 0x0008));
@@ -231,6 +232,19 @@ void ClassifiesSpecialRequests()
     CHECK(!rewrite(0x3E, 0x0000)); // class, reserved recipient
     CHECK(!rewrite(0x1E, 0x0000)); // standard, reserved recipient
     CHECK(!rewrite(0x20, 0x0000)); // HCI command
+
+    // --mediatek: the uhw register read (0x70002610 here, MTK_BT_SUBSYS_RST) is recognized; the
+    // WMT event read (0xC0 / 1 / 0x0030), reg_read (0x63) and real endpoints are not.
+    auto uhwRead = [&eps](std::array<uint8_t, 8> raw) {
+        return UsbIp::IsMediaTekUhwRead(UsbIp::ParseSetup(raw), eps);
+    };
+    CHECK(uhwRead({0xC2, 0x01, 0x00, 0x70, 0x10, 0x26, 0x04, 0x00}));
+    CHECK(uhwRead({0xDE, 0x01, 0x00, 0x70, 0x10, 0x26, 0x04, 0x00}));
+    CHECK(!uhwRead({0xC0, 0x01, 0x30, 0x00, 0x00, 0x00, 0x40, 0x00}));
+    CHECK(!uhwRead({0xC0, 0x63, 0x01, 0x70, 0x00, 0x02, 0x04, 0x00}));
+    CHECK(!uhwRead({0xC2, 0x01, 0x00, 0x70, 0x82, 0x00, 0x04, 0x00})); // endpoint 0x82
+    CHECK(!uhwRead({0x42, 0x01, 0x00, 0x70, 0x10, 0x26, 0x04, 0x00})); // OUT
+    CHECK(!uhwRead({0xC2, 0x01, 0x00, 0x70, 0x10, 0x26, 0x08, 0x00})); // not 4 bytes
 
     const auto s = UsbIp::ParseSetup({0xA1, 0x01, 0x34, 0x12, 0x02, 0x00, 0x40, 0x00});
     CHECK(s.IsDeviceToHost());
