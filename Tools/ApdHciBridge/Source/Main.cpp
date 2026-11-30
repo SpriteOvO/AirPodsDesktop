@@ -6,6 +6,11 @@
 //   ApdHciBridge --list
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
 //                [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]
+//                [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]]
+//
+// --inject-aap (step I8): reserve an ACL buffer from the host and, once the link to that
+// address is encrypted, open an AAP channel, handshake, subscribe, hold it, close it
+// (AapInjector.h). The address is used in memory only and never logged.
 //
 // Then, in another console: usbip.exe attach -r 127.0.0.1 -b 1-1
 //
@@ -24,6 +29,7 @@
 #include <cfgmgr32.h>
 #include <share.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <string>
@@ -106,7 +112,8 @@ int Usage()
     std::fputs(
         "usage: ApdHciBridge --list\n"
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
-        "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n",
+        "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n"
+        "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]]\n",
         stderr);
     return 2;
 }
@@ -208,6 +215,24 @@ int wmain(int argc, wchar_t **argv)
         else if (arg == L"--persist") {
             persist = true;
         }
+        else if (arg == L"--inject-aap" && hasValue) {
+            const auto peer = Hci::AapInjector::ParseAddress(Narrow(argv[++i]));
+            if (!peer) {
+                std::fputs(
+                    "--inject-aap needs a Bluetooth address like AA:BB:CC:DD:EE:FF\n", stderr);
+                return 2;
+            }
+            if (!options.injectAap) {
+                options.injectAap.emplace();
+            }
+            options.injectAap->peer = *peer;
+        }
+        else if (arg == L"--aap-hold" && hasValue) {
+            if (!options.injectAap) {
+                options.injectAap.emplace();
+            }
+            options.injectAap->holdMs = static_cast<int64_t>(std::stoul(argv[++i])) * 1000;
+        }
         else if (arg == L"--log" && hasValue) {
             // Append the log to a file: a scheduled task has no console to redirect. Opened
             // with read sharing so the log can be read while the bridge runs (freopen denies it).
@@ -223,6 +248,15 @@ int wmain(int argc, wchar_t **argv)
         else {
             return Usage();
         }
+    }
+
+    if (options.injectAap &&
+        std::all_of(options.injectAap->peer.begin(), options.injectAap->peer.end(), [](uint8_t b) {
+            return b == 0;
+        }))
+    {
+        std::fputs("--aap-hold needs --inject-aap\n", stderr);
+        return 2;
     }
 
     if (list) {

@@ -2,8 +2,9 @@
 
 Route C prototype from `Docs/Research/AapAccess.md` section 8. Exports one USB device that is
 bound to WinUSB over USB/IP (protocol 1.1.1) on `127.0.0.1`, so the usbip-win2 client can attach
-it as a virtual device. This stage forwards traffic transparently, isochronous transfers (SCO
-audio for HFP) included: it can trace HCI metadata but changes nothing, and has no injection yet.
+it as a virtual device. It forwards traffic transparently, isochronous transfers (SCO audio for
+HFP) included, can trace HCI metadata, and with `--inject-aap` opens its own AAP channel to the
+AirPods next to Windows' connections (step I8).
 
 Not part of the AirPodsDesktop build. Build it on its own:
 
@@ -42,6 +43,13 @@ every 5 s instead of logged one by one. It also logs the L2CAP signaling command
 (command, identifier, PSM, CIDs, result), only on connection handles the session saw open; every
 other ACL frame, SMP included, is only counted.
 
+`--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]` (step I8) reserves one ACL buffer from the
+host and, once the link to that address is encrypted, opens PSM 0x1001 on local CID 0xFFFF,
+sends the AAP handshake and the notification subscription, holds the channel and closes it; the
+host never sees the proxy's signaling or data. `Install-BridgeTask.ps1 -InjectAap` reads the
+address from the paired AirPods. The address is never logged; the log has states, CIDs, results
+and AAP opcodes and lengths only. See `Source/AapInjector.h` for the rules.
+
 ## Layout
 
 | File | Role |
@@ -53,6 +61,8 @@ other ACL frame, SMP included, is only counted.
 | `Source/HciTrace.*` | Pure HCI metadata decoder (allowlist) and the noisy-packet summarizer |
 | `Tests/UsbIpProtocolTests.cpp` | Codec and parser tests (kernel doc captures, measured descriptors) |
 | `Tests/HciTraceTests.cpp` | Decoder tests, including that addresses and keys stay out of the log |
+| `Source/AapInjector.*` | Pure I8 proxy: credit reservation, L2CAP channel, AAP handshake |
+| `Tests/AapInjectorTests.cpp` | Proxy tests: credits, fragments, filtering, the whole channel, failures |
 
 Protocol facts come from the Linux kernel USB/IP protocol document and the uapi header; no
 Linux code is used. The special control requests (clear halt, set interface, set

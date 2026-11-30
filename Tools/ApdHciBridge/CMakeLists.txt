@@ -19,6 +19,7 @@ add_library(apd_usbip STATIC
     Source/UsbIpProtocol.cpp
     Source/UsbDescriptors.cpp
     Source/HciTrace.cpp
+    Source/AapInjector.cpp
 )
 target_include_directories(apd_usbip PUBLIC Source)
 
@@ -37,3 +38,6 @@ add_test(NAME UsbIpProtocolTests COMMAND UsbIpProtocolTests)
 add_executable(HciTraceTests Tests/HciTraceTests.cpp)
 target_link_libraries(HciTraceTests PRIVATE apd_usbip)
 add_test(NAME HciTraceTests COMMAND HciTraceTests)
+add_executable(AapInjectorTests Tests/AapInjectorTests.cpp)
+target_link_libraries(AapInjectorTests PRIVATE apd_usbip)
+add_test(NAME AapInjectorTests COMMAND AapInjectorTests)

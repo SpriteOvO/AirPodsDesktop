@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "AapInjector.h"
 #include "HciTrace.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
@@ -40,6 +41,8 @@ public:
         bool verbose{false};
         // Log HCI command and event metadata (names, status, modes; see HciTrace.h).
         bool hciTrace{false};
+        // I8: open an AAP channel to this peer through the proxy (AapInjector.h).
+        std::optional<Hci::AapInjector::Options> injectAap;
         // Test only: report this idProduct instead of the device's, in DEVLIST/IMPORT and in the
         // device descriptor, so the virtual copy does not match the INF that claims the
         // physical device. Main refuses it for Bluetooth radios.
@@ -74,7 +77,10 @@ private:
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
         bool hciEvent{false}; // interrupt IN read: an HCI event (traced under --hci-trace)
-        bool aclIn{false};    // bulk IN read: ACL data, traced under --hci-trace
+        bool aclIn{false};    // bulk IN read: ACL data
+        bool proxy{false};    // the proxy's own ACL write: no USB/IP reply
+        WINUSB_INTERFACE_HANDLE pipeHandle{}; // for reading again (bulk and interrupt)
+        uint8_t pipeAddress{};
 
         // Isochronous transfers (SCO audio). The buffer is registered with WinUSB for this one
         // transfer and unregistered when it completes.
@@ -104,6 +110,20 @@ private:
     void CompleteIsoLocked(PendingUrb &urb, int32_t status);
     // Caller holds _mutex. Logs the isochronous summary at most every 5 s.
     void LogIsoStatsLocked();
+
+    using PendingMap = std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>>;
+
+    static int64_t NowMs();
+    // Caller holds _mutex. Registers and issues; on immediate failure answers the client.
+    void IssueLocked(
+        std::unique_ptr<PendingUrb> urb, const char *what,
+        const std::function<BOOL(OVERLAPPED *)> &issue);
+    // Caller holds _mutex. Sends whatever the proxy has ready, before any later host packet.
+    void SendProxyReadyLocked();
+    void FlushInjectorLogLocked();
+    // Caller holds _mutex. Issues the same read again (its data was all the proxy's).
+    void ReissueReadLocked(PendingMap::node_type node);
+    void InjectorTimerLoop();
 
     // Feeds one described HCI packet to the tracer and logs what it returns.
     void TraceHci(const Hci::Described &d);
@@ -145,8 +165,14 @@ private:
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
     bool _resetSucceeded{false}; // an HCI_Reset succeeded in this session (design D3)
-    std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>> _pending;
+    PendingMap _pending;
     IsoStats _isoStats;
+
+    // I8. All under _mutex, so the host's ACL writes and the proxy's keep their order.
+    std::optional<Hci::AapInjector> _injector;
+    std::thread _injectorThread;
+    std::condition_variable _injectorWake;
+    uint32_t _proxySeq{0};
 
     std::mutex _traceMutex; // commands are traced on the session thread, events on completion
     Hci::Tracer _tracer;

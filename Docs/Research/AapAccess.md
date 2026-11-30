@@ -1120,6 +1120,52 @@ ACL 只在**這個 session 看到開啟的 connection handle** 上解析（`Conn
 
 **新發現：HFP 期間有大量 `Data_Buffer_Overflow`（event 0x1A）。** 16:15:31–16:15:40 約 10 s 內 329 次，約每 30 ms 一次；回頭查 I5 的 HFP log（當時這個 event 還沒有名字，記成 `Event_0x1A`），14:56 的兩次 HFP 有 592 次、14:48 有 331 次，所以**不是觀察模式造成的，而是 isochronous 轉送本身就有**。推論：host 送出的 SCO OUT（每 5 s 約 830 筆、52 KB，約 10.5 KB/s）比 mic 方向（約 8.4 KB/s）多約 25%，controller 的 SCO buffer 溢位而丟掉部分下行語音；可能原因是 bridge 每筆 OUT 都用 `ContinueStream = FALSE` 盡快送出，失去了原生 stack 的時序。這會影響通話時**對方聲音**的品質，錄音（上行）不受影響。之後的 bridge 會解出 link type（SCO 或 ACL）以確認；需要對照原生驅動下是否也有這個 event。使用者回報：錄音期間音樂音質變差、錄完恢復，這是 Windows 在麥克風使用中改走 HFP 的正常行為（單聲道、語音頻寬），本身不能說明是否有斷音；要判斷溢位的影響，需要在 HFP 期間聽是否有斷續或爆音，並對照原生驅動。使用者再確認：HFP 期間只是音質降低，**沒有斷續或爆音**。所以溢位目前沒有可聽見的影響（推論：被丟掉的是多送的那約 25%，或丟在靜音段）；仍列為待查，I8 之後再對照原生驅動，必要時改善 OUT 的排程。
 
+### 8.20 I8 準備（2026-11-30）：注入
+
+純邏輯的 proxy 在 `Source/AapInjector.*`（`Tests/AapInjectorTests.cpp` 驗證），bridge 以 `--inject-aap <位址> [--aap-hold 秒]` 啟用。位址只在記憶體裡比對 `Connection_Complete` 的 BD_ADDR，不寫進 log；`Install-BridgeTask.ps1 -InjectAap` 從已配對的 AirPods 節點（`BTHENUM\DEV_…`）取得位址、只傳給排程工作，不顯示。
+
+| 項目 | 作法（依 3.4 與 I7 的實測） |
+|---|---|
+| credit 保留 | 改寫 `Read_Buffer_Size` 的 Command_Complete：controller 的 4 個 ACL buffer 對 host 回報 3 個，proxy 保留 1 個。每個 handle 依送出順序記錄 owner（host／proxy），`Number_Of_Completed_Packets` 中屬於 proxy 的數量扣掉後才給 host（扣到 0 時保留該項、數量 0，不刪 event）。`Disconnection_Complete` 時歸還該 handle 上 proxy 佔用的 buffer；`HCI_Reset` 或新 session 時全部清除。proxy 的寫入若沒送到 controller，歸還 credit 並移除它在完成順序裡的位置 |
+| 只在全新初始化後注入 | 這個 session 沒看到 `Read_Buffer_Size`（例如 bridge 在藍牙已啟動後才換上）就不注入，因為無法保留 buffer |
+| 時機 | AirPods 的 ACL 加密完成（`Encryption_Change` enabled）後等 5 s，讓 Windows 先開完自己的通道 |
+| CID／identifier | 本地 CID 固定 0xFFFF（Windows 每條連線從 0x0040 往上配）；identifier 取「host 最近一次的 identifier + 128」起算、跳過 0（host 的計數器全連線共用） |
+| 流程 | Connection_Request（PSM 0x1001）→ 等 pending／success → 送 Configuration_Request（無 option：MTU 672、basic mode），回應對方的 Configuration_Request（記下 MTU option，全部接受）→ 雙向設定完成後送 16-byte handshake → 等開頭 `01 00 04 00` 的回應 → 送 `0F`（`FF FF FE FF`）→ 保持（預設 20 s）→ Disconnection_Request。每一步 10 s 逾時，逾時或被拒就正常關閉。不送任何 0x09 設定、不送 0x30 取 key |
+| 不讓 Windows 看到 | controller 送來的 signaling 中，回應 proxy identifier 的、以及對端針對 0xFFFF 的 Configuration／Disconnection Request 都由 proxy 處理並移除；0xFFFF 上的資料（含跨 fragment 重組）也移除。一個 frame 裡同時有 host 的 command 時只移除 proxy 的並修正長度；整個 transfer 都是 proxy 的就不回給 client，而是對 controller 重新發一次同樣的讀取 |
+| 不插在分段中間 | 記錄 host 每個 PDU 的分段進度，host 的 start fragment 之後、最後一段之前 proxy 不送 |
+| 排序 | host 的 ACL 寫入、owner 記錄與 proxy 的送出都在同一把鎖內，controller 看到的順序就是記錄的順序 |
+| 放棄的 connect | 逾時後才到的成功 Connection_Response 會立刻被關閉，不留孤兒通道（3.1 [P10]） |
+| log | 只記狀態轉換、CID、結果碼、對端的 MTU option、handshake 回應的延遲與長度、收到的 AAP opcode 與長度；不記任何 AAP payload |
+
+### 8.21 I8 結果（2026-11-30 16:36）：第一次注入
+
+以 `Install-BridgeTask.ps1 -InjectAap` 換上注入版 bridge，AirPods 配戴中、播放音樂。
+
+| 時間 | 經過 |
+|---|---|
+| 16:36:38.8 | `Read_Buffer_Size` 改寫：controller 4 個 ACL buffer，host 得到 3 個，proxy 保留 1 個 |
+| 16:36:43.4 | AirPods 的 ACL（這次是 handle 512，iPhone 先連上拿到 256）；43.8 加密完成，進入 settling |
+| 16:36:48.758 | proxy 送 `Connection_Request psm=0x1001 scid=0xFFFF`，identifier 35（host 最近一次是 163 → +128 環繞） |
+| 16:36:48.784–.785 | `Connection_Response` pending（status 1）→ success，對端 CID 0x2B09 |
+| 16:36:48.788 | 對端的 `Configuration_Request`：**MTU 2582**，另有 option 0x02（Flush Timeout）；proxy 全部接受 |
+| 16:36:48.795 | proxy 的 `Configuration_Request` 得到 success，雙向設定完成，送出 handshake |
+| 16:36:48.818 | **handshake 回應：24 ms，18 bytes**（長度與 3.1 節 Pro 3 的紀錄相同），送出 0x0F |
+| 16:36:48.825–49.063 | 收到 28 個 AAP 封包：0x002B（289 B）、0x0002（76 B）、0x001D（253 B，device info）、13 筆 0x0009（各 11 B，設定）、0x0063、0x004E、0x0055、0x0008、兩筆 0x000C、0x000E、0x002E、0x0006（ear）、兩筆 0x0017（525 B 與 21 B） |
+| 16:37:08.823–.830 | 保持 20 s 後 `Disconnection_Request`，7 ms 後 `Disconnection_Response`，通道關閉 |
+
+A4 判準：
+
+| 判準 | 結果 |
+|---|---|
+| (1) 開通道成功並記下 MTU | **通過。** 對端 MTU 2582（proxy 這端預設 672）；basic mode（沒有 RFC option） |
+| (2) 約 2 s 內收到 `01 00 04 00` 開頭的回應 | **通過。** 24 ms（3.1 節的 Pro 3 是 1.04–1.23 s；這裡 ACL 早已建立並加密了 8 s） |
+| (3) 0x0F 後 1 s 內收到 battery（`04 00 04 00 04 00`） | **未觀察到 0x0004。** 0x0F 後約 160–180 ms 內收到 0x0008、0x000C、0x000E、0x002E、0x0006，與 3.1 節「0x0F 之後送 battery 0x04、0x08、0x0C、0x0E、0x2E、ear 0x06」的順序一致，只少了 0x04；所以 0x0F 確實送達並生效（推論）。battery 為什麼沒來未知：這副 AirPods 的型號不同、電量沒變化時不送，或要在別的條件下才送，都未驗證 |
+| (4) 全程音訊不中斷 | trace 上 A2DP 的 Number_Of_Completed_Packets 從注入前到關閉後一直維持每 5 s 234–235（約 47／s），沒有空檔；**使用者確認全程沒有中斷。通過** |
+| (5) 關閉後 AirPods 仍保持連線 | **通過。** 關閉後 AirPods 的 ACL 沒有斷，三個音訊端點都在，A2DP 繼續 |
+| Windows 與其他裝置不受影響 | trace 中 host 沒有送出任何 `Command_Reject`，也沒有非 ok 的 status（每個 session 都有的兩次 `Switch_Role status=0x21` 除外，與注入無關）；iPhone 的 ACL 與 LE 連線照常 |
+
+**意義：** 方案 C 的核心假設成立：在不改 Windows 藍牙 stack、不需要 test signing 的情況下，從 USB/IP bridge 注入一條 L2CAP 通道到 AirPods，AAP handshake 與通知訂閱都成功，Windows 的音訊與其他連線不受影響。0x0004 battery 的缺席要在下一輪查清楚。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview

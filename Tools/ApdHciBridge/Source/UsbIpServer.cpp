@@ -59,11 +59,18 @@ UsbIpServer::UsbIpServer(WinUsbDevice &device, Options options)
             _exported.idProduct);
         _exported.idProduct = *_options.testProductId;
     }
+    if (_options.injectAap) {
+        _injector.emplace(*_options.injectAap);
+    }
 }
 
 UsbIpServer::~UsbIpServer()
 {
     Stop();
+    if (_injectorThread.joinable()) {
+        _injectorWake.notify_all();
+        _injectorThread.join();
+    }
     if (_completionThread.joinable()) {
         PostQueuedCompletionStatus(_iocp, 0, kQuitKey, nullptr);
         _completionThread.join();
@@ -119,6 +126,10 @@ bool UsbIpServer::Start(std::string &error)
     Log("listening on 127.0.0.1:{} as busid {} ({:04x}:{:04x}, speed {}, {} interface(s))",
         _options.port, _options.busId, _exported.idVendor, _exported.idProduct,
         static_cast<uint32_t>(_exported.speed), _exported.interfaces.size());
+    if (_injector) {
+        Log("AAP: injection on (I8); the peer address is set but not logged");
+        _injectorThread = std::thread([this] { InjectorTimerLoop(); });
+    }
     return true;
 }
 
@@ -135,6 +146,7 @@ void UsbIpServer::Stop()
     if (_client != INVALID_SOCKET) {
         shutdown(_client, SD_BOTH); // unblocks recv() in the session
     }
+    _injectorWake.notify_all();
 }
 
 void UsbIpServer::Run()
@@ -211,6 +223,9 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _client = s;
         _sessionBroken = false;
         _resetSucceeded = false;
+        if (_injector) {
+            _injector->Reset();
+        }
     }
     {
         std::lock_guard lock(_traceMutex);
@@ -319,18 +334,29 @@ void UsbIpServer::HandleSubmit(
                     pipe->endpoint.type == UsbDesc::TransferType::Interrupt;
     // ACL data is on the bulk endpoints: host-to-controller traced now, the other way on
     // completion.
-    if (_options.hciTrace && pipe->endpoint.type == UsbDesc::TransferType::Bulk) {
-        if (cmd.base.direction == UsbIp::kDirIn) {
-            urb->aclIn = true;
-        }
-        else {
-            TraceAcl(urb->buffer, true);
-        }
+    const bool bulk = pipe->endpoint.type == UsbDesc::TransferType::Bulk;
+    urb->aclIn = bulk && cmd.base.direction == UsbIp::kDirIn;
+    if (_options.hciTrace && bulk && cmd.base.direction != UsbIp::kDirIn) {
+        TraceAcl(urb->buffer, true);
     }
+    urb->pipeHandle = pipe->handle;
+    urb->pipeAddress = address;
 
     auto *raw = urb.get();
     const auto handle = pipe->handle;
     const auto length = static_cast<ULONG>(raw->buffer.size());
+    if (_injector && bulk && cmd.base.direction != UsbIp::kDirIn) {
+        // With injection on, the host's ACL and the proxy's share the controller's buffers, so
+        // recording the owner, issuing the write and sending whatever the proxy has ready
+        // happen under one lock, in the order the controller will see them.
+        std::lock_guard lock(_mutex);
+        _injector->OnHostAcl(raw->buffer);
+        IssueLocked(std::move(urb), "WritePipe", [=](OVERLAPPED *ov) {
+            return WinUsb_WritePipe(handle, address, raw->buffer.data(), length, nullptr, ov);
+        });
+        SendProxyReadyLocked();
+        return;
+    }
     if (cmd.base.direction == UsbIp::kDirIn) {
         IssueOrFail(std::move(urb), "ReadPipe", [=](OVERLAPPED *ov) {
             return WinUsb_ReadPipe(handle, address, raw->buffer.data(), length, nullptr, ov);
@@ -535,6 +561,13 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
     // Vol 4, Part B). Traced when issued: the data stage is already here.
     if (_options.hciTrace && setup.requestType == 0x20 && setup.request == 0x00) {
         TraceHci(Hci::DescribeCommand(urb->buffer));
+    }
+    if (_injector && setup.requestType == 0x20 && setup.request == 0x00) {
+        std::lock_guard lock(_mutex);
+        _injector->OnHostCommand(urb->buffer);
+        FlushInjectorLogLocked();
+    }
+    if (_options.hciTrace && setup.requestType == 0x20 && setup.request == 0x00) {
         constexpr uint8_t kResetLo = 0x03, kResetHi = 0x0C;
         if (urb->buffer.size() >= 2 && urb->buffer[0] == kResetLo && urb->buffer[1] == kResetHi) {
             std::lock_guard lock(_traceMutex);
@@ -699,6 +732,21 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
         return;
     }
 
+    if (urb.proxy) {
+        // The proxy's own ACL write: nobody on the USB/IP side is waiting for it.
+        if (status != 0) {
+            Log("AAP: proxy write failed: win32 {}", error);
+            if (_injector) {
+                _injector->OnProxySendFailed();
+                FlushInjectorLogLocked();
+            }
+        }
+        if (_pending.empty()) {
+            _drained.notify_all();
+        }
+        return;
+    }
+
     if (urb.hciEvent && status == 0 && !urb.unlinked) {
         const auto n = std::min<size_t>(bytes, urb.buffer.size());
         const std::span<const uint8_t> event(urb.buffer.data(), n);
@@ -735,18 +783,37 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
                 }
             }
         }
+        // I8: credit reservation and completion accounting rewrite the event in place.
+        if (_injector) {
+            _injector->OnEvent(std::span<uint8_t>(urb.buffer.data(), n), NowMs());
+            SendProxyReadyLocked();
+            FlushInjectorLogLocked();
+        }
     }
 
+    uint32_t actual = std::min<uint32_t>(bytes, static_cast<uint32_t>(urb.buffer.size()));
     if (urb.aclIn && status == 0 && !urb.unlinked) {
-        const auto n = std::min<size_t>(bytes, urb.buffer.size());
-        TraceAcl(std::span<const uint8_t>(urb.buffer.data(), n), false);
+        if (_options.hciTrace) {
+            TraceAcl(std::span<const uint8_t>(urb.buffer.data(), actual), false);
+        }
+        if (_injector) {
+            actual = static_cast<uint32_t>(
+                _injector->OnControllerAcl(std::span<uint8_t>(urb.buffer.data(), actual), NowMs()));
+            SendProxyReadyLocked();
+            FlushInjectorLogLocked();
+            if (actual == 0) {
+                // Everything in it was the proxy's: read again for the host instead of
+                // answering with an empty transfer.
+                ReissueReadLocked(std::move(node));
+                return;
+            }
+        }
     }
 
     if (urb.unlinked) {
         SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, status}));
     }
     else {
-        const uint32_t actual = std::min<uint32_t>(bytes, static_cast<uint32_t>(urb.buffer.size()));
         UsbIp::RetSubmit ret{seqnum, status, actual, urb.startFrame, urb.numberOfPackets, 0};
         std::span<const uint8_t> inData;
         if (urb.direction == UsbIp::kDirIn) {
@@ -803,6 +870,150 @@ void UsbIpServer::TraceHci(const Hci::Described &d)
     std::lock_guard lock(_traceMutex);
     for (const auto &line : _tracer.Feed(d, nowMs)) {
         Log("{}", line);
+    }
+}
+
+int64_t UsbIpServer::NowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void UsbIpServer::IssueLocked(
+    std::unique_ptr<PendingUrb> urb, const char *what,
+    const std::function<BOOL(OVERLAPPED *)> &issue)
+{
+    auto *raw = urb.get();
+    const auto seqnum = raw->seqnum;
+    if (!_pending.try_emplace(seqnum, std::move(urb)).second) {
+        Log("seq {}: duplicate in-flight seqnum; dropping the session", seqnum);
+        _sessionBroken = true;
+        if (_client != INVALID_SOCKET) {
+            shutdown(_client, SD_BOTH);
+        }
+        return;
+    }
+    if (_options.verbose) {
+        Log("seq {}: {} ep {:02x} {} len {}", seqnum, what, raw->ep, DirName(raw->direction),
+            raw->buffer.size());
+    }
+    if (issue(&raw->slot.ov) || GetLastError() == ERROR_IO_PENDING) {
+        return;
+    }
+    const DWORD err = GetLastError();
+    Log("seq {}: {} failed immediately: {}", seqnum, what, err);
+    auto node = _pending.extract(seqnum);
+    if (!node.empty() && node.mapped()->proxy) {
+        if (_injector) {
+            _injector->OnProxySendFailed();
+            FlushInjectorLogLocked();
+        }
+    }
+    else if (!node.empty()) {
+        const auto &p = node.mapped();
+        UsbIp::RetSubmit ret{seqnum,        MapWin32ErrorToErrno(err), 0,
+                             p->startFrame, p->numberOfPackets,        0};
+        SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
+    }
+    if (_pending.empty()) {
+        _drained.notify_all();
+    }
+}
+
+void UsbIpServer::SendProxyReadyLocked()
+{
+    if (!_injector) {
+        return;
+    }
+    auto ready = _injector->TakeReady();
+    if (ready.empty()) {
+        _injectorWake.notify_all(); // a deadline may have moved
+        return;
+    }
+    constexpr uint8_t kBulkOut = 0x02; // HCI ACL out (Bluetooth USB transport, design 8.4)
+    const auto pipe = _device.FindPipe(kBulkOut);
+    for (auto &packet : ready) {
+        if (_options.hciTrace) {
+            TraceAcl(packet, true);
+        }
+        if (!pipe) {
+            Log("AAP: no bulk OUT pipe; dropping a proxy packet");
+            continue;
+        }
+        auto urb = std::make_unique<PendingUrb>();
+        const uint32_t seqnum = 0xF0000000u | (_proxySeq++ & 0x0FFFFFFFu);
+        urb->slot.seqnum = seqnum;
+        urb->seqnum = seqnum;
+        urb->ep = kBulkOut;
+        urb->direction = UsbIp::kDirOut;
+        urb->proxy = true;
+        urb->buffer = std::move(packet);
+        auto *raw = urb.get();
+        const auto handle = pipe->handle;
+        const auto length = static_cast<ULONG>(raw->buffer.size());
+        IssueLocked(std::move(urb), "proxy WritePipe", [=](OVERLAPPED *ov) {
+            return WinUsb_WritePipe(handle, kBulkOut, raw->buffer.data(), length, nullptr, ov);
+        });
+    }
+    _injectorWake.notify_all();
+}
+
+void UsbIpServer::FlushInjectorLogLocked()
+{
+    if (_injector) {
+        for (const auto &line : _injector->TakeLog()) {
+            Log("{}", line);
+        }
+    }
+}
+
+void UsbIpServer::ReissueReadLocked(PendingMap::node_type node)
+{
+    auto &urb = *node.mapped();
+    urb.slot.ov = OVERLAPPED{};
+    const auto seqnum = urb.seqnum;
+    const auto handle = urb.pipeHandle;
+    const auto address = urb.pipeAddress;
+    const auto length = static_cast<ULONG>(urb.buffer.size());
+    auto *raw = &urb;
+    _pending.insert(std::move(node));
+    if (WinUsb_ReadPipe(handle, address, raw->buffer.data(), length, nullptr, &raw->slot.ov) ||
+        GetLastError() == ERROR_IO_PENDING)
+    {
+        return;
+    }
+    const DWORD err = GetLastError();
+    Log("seq {}: re-read after a proxy-only transfer failed: {}", seqnum, err);
+    auto again = _pending.extract(seqnum);
+    if (!again.empty()) {
+        const auto &p = again.mapped();
+        UsbIp::RetSubmit ret{seqnum,        MapWin32ErrorToErrno(err), 0,
+                             p->startFrame, p->numberOfPackets,        0};
+        SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
+    }
+}
+
+void UsbIpServer::InjectorTimerLoop()
+{
+    std::unique_lock lock(_mutex);
+    while (!_stopping) {
+        const auto deadline = _injector ? _injector->NextDeadline() : std::nullopt;
+        if (deadline) {
+            const auto wait = std::chrono::milliseconds(std::max<int64_t>(0, *deadline - NowMs()));
+            _injectorWake.wait_for(lock, wait);
+        }
+        else {
+            _injectorWake.wait_for(lock, std::chrono::seconds(1));
+        }
+        if (_stopping) {
+            break;
+        }
+        if (_injector && _client != INVALID_SOCKET && !_sessionBroken) {
+            _injector->Tick(NowMs()); // may queue packets
+            SendProxyReadyLocked();
+            FlushInjectorLogLocked();
+        }
     }
 }
 

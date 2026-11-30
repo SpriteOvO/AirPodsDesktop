@@ -9,6 +9,12 @@
 #   3. Registers the scheduled task "ApdHciBridge" (at startup, SYSTEM, restarted on failure)
 #      and starts it. If another bridge still holds the radio, the task's bridge waits for it.
 #   4. "usbip port --stash": the currently attached devices become persistent devices.
+#
+# -InjectAap (step I8): the bridge also opens an AAP channel to the paired AirPods, handshakes,
+# subscribes, holds it for -AapHoldSeconds and closes it, once per connection (AapInjector.h).
+# The AirPods address is read from the paired device here, passed to the task only, and never
+# printed. Run again without -InjectAap to turn injection off.
+param([switch]$InjectAap, [int]$AapHoldSeconds = 20)
 $ErrorActionPreference = 'Stop'
 $backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
 $instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
@@ -47,6 +53,22 @@ try {
     "Log: $log"
 
     $arguments = "--instance `"$instance`" --persist --hci-trace --log `"$log`""
+    if ($InjectAap) {
+        # BTHENUM\DEV_<12 hex digits> is the paired device node; its name says which one.
+        # A device can leave a second, non-present node with the same address; count addresses.
+        $hexes = @(Get-PnpDevice -Class Bluetooth | Where-Object {
+                $_.FriendlyName -match 'AirPods' -and $_.InstanceId -match '^BTHENUM\\DEV_[0-9A-F]{12}\\' } |
+            ForEach-Object { ([regex]::Match($_.InstanceId, '^BTHENUM\\DEV_([0-9A-F]{12})')).Groups[1].Value } |
+            Sort-Object -Unique)
+        if ($hexes.Count -ne 1) { throw "Expected one paired AirPods address, found $($hexes.Count)." }
+        $hex = $hexes[0]
+        $peer = (0..5 | ForEach-Object { $hex.Substring($_ * 2, 2) }) -join ':'
+        $arguments += " --inject-aap $peer --aap-hold $AapHoldSeconds"
+        "AAP injection on for the paired AirPods (address not shown), hold $AapHoldSeconds s"
+    }
+    else {
+        'AAP injection off'
+    }
     $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
