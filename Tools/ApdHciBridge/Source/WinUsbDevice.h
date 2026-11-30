@@ -30,6 +30,10 @@ public:
     // Lists present USB devices whose function driver is WinUSB, as "instance id" strings.
     static std::vector<std::wstring> ListWinUsbDevices();
 
+    // Whether the device is present but its function driver is not WinUSB: another package took
+    // it, e.g. through Windows Update (risk R15).
+    static bool BoundToOtherDriver(const std::wstring &instanceId);
+
     // Fails (nullptr + message) unless the device is present and bound to WinUSB.
     static std::unique_ptr<WinUsbDevice> Open(const std::wstring &instanceId, std::string &error);
 

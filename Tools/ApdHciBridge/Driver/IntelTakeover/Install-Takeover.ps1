@@ -5,8 +5,10 @@
 # restore script runs. Keyboards and mice on this PC are USB, so input keeps working.
 #
 # What it changes:
-#   1. Creates a self-signed code-signing certificate (30 days, code signing EKU only), signs one
-#      catalog for ApdHciBridge.inf, then DELETES the private key.
+#   1. Creates a self-signed code-signing certificate (code signing EKU only), signs one catalog
+#      for ApdHciBridge.inf, then DELETES the private key. It is valid for 20 years: the catalog
+#      carries no timestamp, and Repair-Takeover.ps1 selects the same package again whenever
+#      another driver took the radio; with the key gone, a long validity signs nothing more.
 #   2. Adds the public certificate to LocalMachine\Root and LocalMachine\TrustedPublisher.
 #   3. Adds the package to the Driver Store WITHOUT letting Windows install it anywhere.
 #   4. Installs it on exactly one devnode, the physical radio, with DiInstallDevice.
@@ -79,7 +81,7 @@ CATATTR1=0x10010001:OSAttr:2:10.0
     $cert = New-SelfSignedCertificate -Type CodeSigningCert `
         -Subject 'CN=AirPodsDesktop prototype HCI bridge signing (this PC only)' `
         -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable `
-        -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddDays(30)
+        -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(20)
     $thumb = $cert.Thumbprint
     "Certificate: $thumb, expires $($cert.NotAfter)"
     try {

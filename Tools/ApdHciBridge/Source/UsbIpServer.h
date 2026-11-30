@@ -49,6 +49,9 @@ public:
         bool paceSco{false};
         // I8: open an AAP channel to this peer through the proxy (AapInjector.h).
         std::optional<Hci::AapInjector::Options> injectAap;
+        // The app's pipe (AapPipeServer.h). Owned by the caller, which outlives the server and
+        // routes the pipe's callbacks to OnAppSdu and AppGreeting while the server runs.
+        AapPipeServer *pipe{nullptr};
         // Test only: report this idProduct instead of the device's, in DEVLIST/IMPORT and in the
         // device descriptor, so the virtual copy does not match the INF that claims the
         // physical device. Main refuses it for Bluetooth radios.
@@ -65,6 +68,12 @@ public:
     bool HasClient();
     void Run();  // returns after Stop()
     void Stop(); // safe to call from a console control handler
+
+    // The pipe's callbacks while this server runs (AapPipeServer). An AAP SDU from the app;
+    // returns whether it was accepted.
+    bool OnAppSdu(std::span<const uint8_t> sdu);
+    // What a client that just connected gets first: status, then the replay.
+    std::vector<std::vector<uint8_t>> AppGreeting();
 
 private:
     // OVERLAPPED must be the first member so a completion can be traced back to its URB.
@@ -199,7 +208,7 @@ private:
 
     // The app's view of the channel (AapPipeServer). _replay and the last published status are
     // under _mutex; the pipe has its own thread.
-    std::unique_ptr<AapPipeServer> _pipe;
+    AapPipeServer *_pipe{nullptr}; // Options::pipe, while injecting
     AapPipe::ReplayCache _replay;
     bool _publishedUp{false};
     bool _publishedPeer{false};

@@ -52,6 +52,12 @@ address from the paired AirPods. The address is never logged; the log has states
 AAP opcodes and lengths, and decoded battery levels only. See `Source/AapInjector.h` for the
 rules.
 
+With `--inject-aap` the app's pipe stays up for the whole process, not only while the radio is
+served, and its status carries a radio state: serving, unavailable, or bound to another driver.
+The last one is risk R15, a vendor package from Windows Update replacing the takeover. The app
+then shows a notification and a tray item that runs `Repair-Takeover.ps1` elevated (8.25). The
+bridge only reports; it never changes a driver.
+
 `--pace-sco` (experimental, 8.24) holds SCO OUT transfers back to the rate SCO IN arrives at.
 Through the bridge the host sends voice about 25% faster than the air interface drains it, and
 the controller drops the surplus with `Data_Buffer_Overflow`; pacing slows the host's clock
@@ -69,6 +75,13 @@ overrides that. `Install-Takeover.ps1` records which Intel package (`oemNN.inf`)
 and `Restore-IntelDriver.ps1` goes back to it (`-IntelInf` overrides; an older state file falls
 back to the one Intel Bluetooth package in the Driver Store that fits the radio). The Windows SDK
 tools are the newest installed. Helpers are in `Driver/DeviceDriver.psm1`.
+
+`Install-BridgeTask.ps1` also puts `Repair-Takeover.ps1`, `DeviceDriver.psm1` and
+`takeover.json` (the radio and the takeover package recorded by `Install-Takeover.ps1`) in
+`%ProgramFiles%\ApdHciBridge`, which only administrators can write. The repair selects that
+package on the radio again and exits 0 (done), 3 (done, reboot needed), 2 (nothing to repair) or
+1 (failed; `logs\repair.log`). The takeover certificate is valid for 20 years so the same
+unsigned-timestamp catalog still installs later; its private key is deleted right after signing.
 
 ## Layout
 

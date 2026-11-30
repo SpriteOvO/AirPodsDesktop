@@ -135,6 +135,12 @@ std::vector<std::wstring> WinUsbDevice::ListWinUsbDevices()
     return result;
 }
 
+bool WinUsbDevice::BoundToOtherDriver(const std::wstring &instanceId)
+{
+    const auto service = DevNodeService(instanceId);
+    return !service.empty() && !EqualsIgnoreCase(service, L"WinUSB");
+}
+
 std::unique_ptr<WinUsbDevice> WinUsbDevice::Open(const std::wstring &instanceId, std::string &error)
 {
     const auto service = DevNodeService(instanceId);
@@ -144,10 +150,12 @@ std::unique_ptr<WinUsbDevice> WinUsbDevice::Open(const std::wstring &instanceId,
     }
     if (!EqualsIgnoreCase(service, L"WinUSB")) {
         // Design D2 / risk R15: Windows Update can put a newer vendor package on the device and
-        // replace the takeover. The bridge only reports it; it never repairs it on its own.
+        // replace the takeover. The bridge only reports it, to the app too; the user repairs it
+        // (elevated) from the app, it never repairs itself.
         error = "device is bound to '" + Narrow(service) +
                 "', not WinUSB; refusing to open it (if this was the takeover, another driver "
-                "replaced it, e.g. through Windows Update; run Install-Takeover.ps1 again)";
+                "replaced it, e.g. through Windows Update; repair it from the app's tray menu or "
+                "run Install-Takeover.ps1 again)";
         return nullptr;
     }
     const auto path = UsbDeviceInterfacePath(instanceId);

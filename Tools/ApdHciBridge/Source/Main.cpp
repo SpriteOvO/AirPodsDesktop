@@ -22,10 +22,15 @@
 // session, wait for the device to come back and serve it again, instead of exiting. The
 // usbip-win2 client keeps retrying the attach on its own, so the virtual radio returns by itself.
 //
+// With --inject-aap the app's pipe lives as long as the process, not just while the radio is
+// served, so the app also learns why there is no radio (8.25): another driver took it, and the
+// app offers the repair.
+//
 // Exit codes: 0 stopped by Ctrl+C, 1 could not start, 2 bad arguments, 3 device removed
 // (without --persist).
 //
 
+#include "AapPipeServer.h"
 #include "Log.h"
 #include "UsbIpServer.h"
 #include "WinUsbDevice.h"
@@ -36,6 +41,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -57,6 +63,60 @@ bool StopRequested()
 {
     return WaitForSingleObject(g_stopEvent, 0) == WAIT_OBJECT_0;
 }
+
+// Routes the app's pipe to the server while one runs; otherwise answers with the radio state.
+// The pipe thread calls in under _mutex, so Detach waits for a call into the server to finish
+// before the server goes away.
+class PipeRouter
+{
+public:
+    bool OnSend(std::span<const uint8_t> sdu)
+    {
+        std::lock_guard lock(_mutex);
+        return _server != nullptr && _server->OnAppSdu(sdu);
+    }
+
+    std::vector<std::vector<uint8_t>> Greet()
+    {
+        std::lock_guard lock(_mutex);
+        if (_server != nullptr) {
+            return _server->AppGreeting();
+        }
+        return {AapPipe::EncodeStatus(false, false, _radio)};
+    }
+
+    void Attach(Bridge::UsbIpServer *server, Bridge::AapPipeServer &pipe)
+    {
+        std::lock_guard lock(_mutex);
+        _server = server;
+        _radio = AapPipe::RadioState::Serving;
+        pipe.Publish(AapPipe::EncodeStatus(false, false, _radio));
+    }
+
+    void Detach()
+    {
+        std::lock_guard lock(_mutex);
+        _server = nullptr;
+    }
+
+    // While no server runs: tells the app when the reason changes.
+    void SetRadio(AapPipe::RadioState radio, Bridge::AapPipeServer &pipe)
+    {
+        std::lock_guard lock(_mutex);
+        if (_server != nullptr || radio == _radio) {
+            return;
+        }
+        _radio = radio;
+        pipe.Publish(AapPipe::EncodeStatus(false, false, radio));
+    }
+
+private:
+    std::mutex _mutex;
+    Bridge::UsbIpServer *_server{nullptr};
+    AapPipe::RadioState _radio{AapPipe::RadioState::Unavailable};
+};
+
+PipeRouter g_router;
 
 // PnP removal handling (design 3.4): when Windows wants the device back (driver change,
 // disable, unplug), stop serving, close every handle and let the removal proceed instead of
@@ -181,6 +241,9 @@ Outcome ServeOnce(
     if (!server.Start(error)) {
         return Outcome::StartFailed;
     }
+    if (options.pipe != nullptr) {
+        g_router.Attach(&server, *options.pipe);
+    }
 
     RemovalWatch watch;
     watch.server = &server;
@@ -215,6 +278,7 @@ Outcome ServeOnce(
     }
     server.Run();
     kicker = {}; // requests stop and joins
+    g_router.Detach();
     g_server = nullptr;
     SetEvent(watch.serverStopped);
     // Waits for a callback that is still running, so `watch`, the server and the device all
@@ -344,6 +408,31 @@ int wmain(int argc, wchar_t **argv)
     g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     SetConsoleCtrlHandler(OnConsoleCtrl, TRUE);
 
+    std::unique_ptr<Bridge::AapPipeServer> pipe;
+    if (options.injectAap) {
+        pipe = std::make_unique<Bridge::AapPipeServer>(
+            [](std::span<const uint8_t> sdu) { return g_router.OnSend(sdu); },
+            [] { return g_router.Greet(); });
+        std::string pipeError;
+        if (pipe->Start(pipeError)) {
+            options.pipe = pipe.get();
+        }
+        else {
+            // The bridge still serves the radio; only the app link is missing.
+            Bridge::Log("AAP pipe: not available: {}", pipeError);
+            pipe.reset();
+        }
+    }
+    const auto reportRadio = [&pipe, &instanceId] {
+        if (pipe) {
+            g_router.SetRadio(
+                Bridge::WinUsbDevice::BoundToOtherDriver(instanceId)
+                    ? AapPipe::RadioState::OtherDriver
+                    : AapPipe::RadioState::Unavailable,
+                *pipe);
+        }
+    };
+
     std::string lastWait; // log a wait reason once, not every second
     for (;;) {
         std::string error;
@@ -362,6 +451,7 @@ int wmain(int argc, wchar_t **argv)
             }
             Bridge::Log("the device was removed; waiting for it to return");
             lastWait.clear();
+            reportRadio();
             break;
         case Outcome::Unavailable:
         case Outcome::StartFailed:
@@ -375,6 +465,7 @@ int wmain(int argc, wchar_t **argv)
                 Bridge::Log("waiting: {}", error);
                 lastWait = error;
             }
+            reportRadio();
             break;
         }
         if (WaitForSingleObject(g_stopEvent, 1000) == WAIT_OBJECT_0) {

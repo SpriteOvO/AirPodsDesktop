@@ -12,6 +12,9 @@
 #   3. Registers the scheduled task "ApdHciBridge" (at startup, SYSTEM, restarted on failure)
 #      and starts it. If another bridge still holds the radio, the task's bridge waits for it.
 #   4. "usbip port --stash": the currently attached devices become persistent devices.
+#   5. Puts Repair-Takeover.ps1, DeviceDriver.psm1 and takeover.json (the radio and the takeover
+#      package from Install-Takeover.ps1's state file) next to the bridge, so the app can repair
+#      the takeover elevated after another driver took the radio (8.24, 8.25).
 #
 # -InjectAap: the bridge also opens an AAP channel to the paired AirPods (AapInjector.h) and
 # serves it to the app over a named pipe. -AapHoldSeconds 0 (default) keeps the channel open;
@@ -80,6 +83,20 @@ try {
     Copy-Item $source $binDir -Force
     $exe = Join-Path $binDir 'ApdHciBridge.exe'
     "Bridge copied to $exe"
+
+    # The app's one-click repair (8.25): it runs the script from here, elevated. Only
+    # administrators can write this folder, so what runs elevated is what this script put here.
+    Copy-Item (Join-Path $PSScriptRoot 'Repair-Takeover.ps1'), (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') $binDir -Force
+    $takeoverState = Join-Path $backup 'intel-takeover.state.json'
+    $takeoverInf = if (Test-Path $takeoverState) { (Get-Content $takeoverState -Raw | ConvertFrom-Json).oemInf } else { $null }
+    if ($takeoverInf) {
+        @{ instance = $instance; takeoverInf = $takeoverInf } | ConvertTo-Json | Set-Content (Join-Path $binDir 'takeover.json')
+        "Repair: $takeoverInf on the radio"
+    }
+    else {
+        Remove-Item (Join-Path $binDir 'takeover.json') -ErrorAction SilentlyContinue
+        "WARNING: no takeover package recorded in $takeoverState; the app's repair is unavailable."
+    }
 
     $arguments = "--instance `"$instance`" --persist --hci-trace --log `"$log`""
     if ($InjectAap) {

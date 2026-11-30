@@ -6,7 +6,8 @@
 // payload (at most kMaxPayload bytes). A message with another version, an unknown type or an
 // oversized payload ends the connection.
 //
-//   bridge -> app   Status      u8 channelUp, u8 peerConnected
+//   bridge -> app   Status      u8 channelUp, u8 peerConnected, u8 radio (RadioState; added
+//                               after version 1 shipped, so a reader must accept 2 bytes)
 //   bridge -> app   AapPacket   one AAP SDU from the AirPods (never 0x0031, proximity keys)
 //   bridge -> app   SendResult  u8 accepted
 //   app -> bridge   SendAap     one AAP SDU; the bridge accepts only control commands (0x0009)
@@ -37,6 +38,15 @@ enum class Type : uint16_t {
     SendAap = 16,
 };
 
+// Why the bridge has a radio or not (8.25). OtherDriver: the radio is present but bound to
+// another driver, typically a vendor package from Windows Update that replaced the takeover; the
+// app offers the repair then.
+enum class RadioState : uint8_t {
+    Serving = 0,
+    Unavailable = 1,
+    OtherDriver = 2,
+};
+
 struct Header {
     uint16_t version{};
     Type type{};
@@ -44,7 +54,8 @@ struct Header {
 };
 
 std::vector<uint8_t> Encode(Type type, std::span<const uint8_t> payload);
-std::vector<uint8_t> EncodeStatus(bool channelUp, bool peerConnected);
+std::vector<uint8_t>
+EncodeStatus(bool channelUp, bool peerConnected, RadioState radio = RadioState::Serving);
 // nullopt when the header is not valid for this version (the connection must end).
 std::optional<Header> ParseHeader(std::span<const uint8_t> header8);
 

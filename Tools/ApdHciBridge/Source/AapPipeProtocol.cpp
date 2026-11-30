@@ -30,10 +30,11 @@ std::vector<uint8_t> Encode(Type type, std::span<const uint8_t> payload)
     return out;
 }
 
-std::vector<uint8_t> EncodeStatus(bool channelUp, bool peerConnected)
+std::vector<uint8_t> EncodeStatus(bool channelUp, bool peerConnected, RadioState radio)
 {
     const uint8_t payload[] = {
-        static_cast<uint8_t>(channelUp ? 1 : 0), static_cast<uint8_t>(peerConnected ? 1 : 0)};
+        static_cast<uint8_t>(channelUp ? 1 : 0), static_cast<uint8_t>(peerConnected ? 1 : 0),
+        static_cast<uint8_t>(radio)};
     return Encode(Type::Status, payload);
 }
 

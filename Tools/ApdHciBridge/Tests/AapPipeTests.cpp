@@ -35,7 +35,9 @@ void Frames()
     CHECK(h && h->type == AapPipe::Type::AapPacket && h->length == payload.size());
 
     const auto status = AapPipe::EncodeStatus(true, false);
-    CHECK(status.size() == 10 && status[8] == 1 && status[9] == 0);
+    CHECK(status.size() == 11 && status[8] == 1 && status[9] == 0 && status[10] == 0);
+    const auto taken = AapPipe::EncodeStatus(false, false, AapPipe::RadioState::OtherDriver);
+    CHECK(taken.size() == 11 && taken[4] == 3 && taken[8] == 0 && taken[10] == 2);
 
     // Wrong version, unknown type, oversized, short.
     CHECK(!AapPipe::ParseHeader(Bytes{0x02, 0x00, 0x10, 0x00, 0, 0, 0, 0}));
