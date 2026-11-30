@@ -227,6 +227,7 @@ private Q_SLOTS:
     void ParsesAapListeningMode();
     void EncodesAapListeningMode();
     void ReadsAapPipeFrames();
+    void ParsesAapPipeStatus();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
     void ResolvesAirPods5DisplayName();
@@ -2035,6 +2036,26 @@ void AirPodsDomainTests::ReadsAapPipeFrames()
     Pipe::FrameReader wrongWay;
     wrongWay.Push(Pipe::Encode(Pipe::Type::SendAap, sdu));
     QVERIFY(wrongWay.Broken());
+}
+
+// The radio byte was added after the first bridges shipped (8.25): two bytes still parse.
+void AirPodsDomainTests::ParsesAapPipeStatus()
+{
+    using namespace Core::Aap::Pipe;
+    const auto old = ParseStatus(std::vector<uint8_t>{1, 1});
+    QVERIFY(old.has_value());
+    QVERIFY(old->channelUp && old->peerConnected);
+    QCOMPARE(old->radio, RadioState::Serving);
+
+    const auto taken = ParseStatus(std::vector<uint8_t>{0, 0, 2});
+    QVERIFY(taken.has_value());
+    QVERIFY(!taken->channelUp);
+    QCOMPARE(taken->radio, RadioState::OtherDriver);
+
+    QCOMPARE(ParseStatus(std::vector<uint8_t>{0, 0, 9})->radio, RadioState::Unavailable);
+    QVERIFY(!ParseStatus(std::vector<uint8_t>{1}).has_value());
+    // A closed pipe reads as no radio, which offers no repair.
+    QCOMPARE(Status{}.radio, RadioState::Unavailable);
 }
 
 QTEST_GUILESS_MAIN(AirPodsDomainTests)

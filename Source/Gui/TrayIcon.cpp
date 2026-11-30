@@ -53,6 +53,11 @@ TrayIcon::TrayIcon(
 
     _actionNewVersion->setVisible(false);
     _actionLowAudioLatency->setCheckable(true);
+    _actionRepairAap->setVisible(false);
+    connect(_actionRepairAap, &QAction::triggered, this, [this] {
+        _actionRepairAap->setEnabled(false);
+        emit AapRepairRequested();
+    });
 
     Theme::ConfigurePopupSurface(_menuListeningMode);
     _listeningModeGroup->setExclusive(true);
@@ -68,6 +73,7 @@ TrayIcon::TrayIcon(
     }
 
     _menu->addAction(_actionNewVersion);
+    _menu->addAction(_actionRepairAap);
     _menu->addSeparator();
     _menu->addMenu(_menuListeningMode);
     _menu->addAction(_actionLowAudioLatency);
@@ -90,6 +96,7 @@ void TrayIcon::UpdateListeningModeMenu()
     _actionListeningMode[1]->setText(tr("Noise cancellation"));
     _actionListeningMode[2]->setText(tr("Transparency"));
     _actionListeningMode[3]->setText(tr("Adaptive"));
+    _actionRepairAap->setText(tr("Repair noise control and exact battery..."));
 
     const auto mode = _airPodsState.has_value() ? _airPodsState->listeningMode : std::nullopt;
     _menuListeningMode->menuAction()->setVisible(mode.has_value());
@@ -140,6 +147,57 @@ void TrayIcon::VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseIn
     _updateReleaseInfo = releaseInfo;
     _actionNewVersion->setVisible(true);
     Repaint();
+}
+
+void TrayIcon::SetAapRadioTaken(bool taken)
+{
+    _actionRepairAap->setVisible(taken);
+    _actionRepairAap->setEnabled(true);
+    if (taken) {
+        ShowMessage(
+            tr("Noise control is unavailable"),
+            tr("Another Bluetooth driver, for example from Windows Update, replaced the one that "
+               "noise control and exact battery levels need. Right-click the tray icon and choose "
+               "\"Repair noise control and exact battery\"."),
+            QSystemTrayIcon::Warning);
+    }
+}
+
+void TrayIcon::AapRepairFinished(Core::Aap::RepairResult result)
+{
+    using Core::Aap::RepairResult;
+    _actionRepairAap->setEnabled(true);
+    switch (result) {
+    case RepairResult::Repaired:
+    case RepairResult::NothingToRepair:
+        _actionRepairAap->setVisible(false);
+        ShowMessage(
+            tr("Repaired"),
+            tr("Bluetooth restarts briefly; noise control returns once the AirPods reconnect."));
+        break;
+    case RepairResult::RebootRequired:
+        ShowMessage(
+            tr("Restart required"),
+            tr("The repair is done. Restart Windows to bring noise control back."),
+            QSystemTrayIcon::Warning);
+        break;
+    case RepairResult::Declined:
+        break;
+    case RepairResult::NotInstalled:
+        ShowMessage(
+            tr("Repair unavailable"),
+            tr("The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 "
+               "again."),
+            QSystemTrayIcon::Warning);
+        break;
+    case RepairResult::Failed:
+        ShowMessage(
+            tr("Repair failed"),
+            tr("See repair.log in the bridge's logs folder. Running Install-Takeover.ps1 again "
+               "also repairs it."),
+            QSystemTrayIcon::Warning);
+        break;
+    }
 }
 
 void TrayIcon::ShowMainWindow()

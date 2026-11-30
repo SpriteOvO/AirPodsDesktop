@@ -140,6 +140,21 @@ std::vector<uint8_t> Encode(Type type, std::span<const uint8_t> payload)
     return out;
 }
 
+std::optional<Status> ParseStatus(std::span<const uint8_t> payload)
+{
+    if (payload.size() < 2) {
+        return std::nullopt;
+    }
+    Status status{.channelUp = payload[0] != 0, .peerConnected = payload[1] != 0};
+    if (payload.size() < 3) {
+        status.radio = RadioState::Serving;
+    }
+    else if (payload[2] <= static_cast<uint8_t>(RadioState::OtherDriver)) {
+        status.radio = static_cast<RadioState>(payload[2]);
+    }
+    return status;
+}
+
 std::vector<Frame> FrameReader::Push(std::span<const uint8_t> bytes)
 {
     std::vector<Frame> frames;

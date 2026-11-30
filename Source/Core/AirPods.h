@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -25,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -249,6 +251,9 @@ public:
 
     // Through the route C bridge's AAP channel; ignored when there is none.
     void SetListeningMode(Aap::ListeningMode mode);
+    // Runs the bridge's takeover repair elevated, on a thread of its own; AapRepairFinished
+    // reports the result. Ignored while a repair is running.
+    void RepairAapBridge();
 
 private:
     // What the AAP channel adds to the advertised state (route C, Docs/Research/AapAccess.md).
@@ -274,6 +279,9 @@ private:
     // re-emitted on top of it. Empty while the device is lost or disconnected.
     std::optional<State> _lastAdvertisedState;
     AapView _aap;
+    bool _aapRadioTaken{false};
+    std::atomic<bool> _aapRepairing{false};
+    std::jthread _aapRepairThread;
 
     // Destroyed before the members above: its thread's callbacks reach them and `_mutex`.
     std::unique_ptr<Aap::Client> _aapClient;
@@ -290,7 +298,7 @@ private:
     bool OnAdvertisementReceived(const Bluetooth::AdvertisementWatcher::ReceivedData &data);
     void OnAdvWatcherStateChanged(
         Bluetooth::AdvertisementWatcher::State state, const std::optional<std::string> &optError);
-    void OnAapStatus(bool channelUp);
+    void OnAapStatus(Aap::Pipe::Status status);
     void OnAapPacket(std::vector<uint8_t> sdu);
     // Caller holds `_mutex`.
     State WithAap(State state) const;
@@ -303,6 +311,9 @@ Q_SIGNALS:
     void LidToggled(bool opened);
     void ScannerAvailabilityChanged(bool available);
     void DeviceConnectionChanged(bool connected);
+    // The route C bridge reports that another driver took its radio (or no longer does).
+    void AapRadioTakenChanged(bool taken);
+    void AapRepairFinished(Core::Aap::RepairResult result);
 };
 
 std::vector<Core::Bluetooth::Device> GetDevices();

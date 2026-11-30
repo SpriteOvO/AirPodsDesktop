@@ -24,6 +24,8 @@
 #include <span>
 #include <vector>
 
+#include "Aap.h"
+
 namespace Core::Aap {
 
 // Connects to the route C bridge's pipe (Aap.h, Pipe) and keeps trying while it is absent, so
@@ -33,7 +35,8 @@ namespace Core::Aap {
 class Client
 {
 public:
-    using OnStatus = std::function<void(bool channelUp)>;
+    // A Status from the bridge; a default Status (radio Unavailable) when the pipe closes.
+    using OnStatus = std::function<void(Pipe::Status status)>;
     using OnPacket = std::function<void(std::vector<uint8_t> sdu)>;
 
     Client(OnStatus onStatus, OnPacket onPacket);
@@ -48,5 +51,19 @@ private:
     struct Impl;
     std::unique_ptr<Impl> _impl;
 };
+
+enum class RepairResult {
+    Repaired,
+    RebootRequired,
+    NothingToRepair,
+    Declined,     // the UAC prompt was dismissed
+    NotInstalled, // no repair script next to the installed bridge
+    Failed,
+};
+
+// Runs the installed bridge's Repair-Takeover.ps1 elevated (a UAC prompt) and waits for it: it
+// puts the takeover package back on the radio after another driver took it (decided in
+// Docs/Research/AapAccess.md 8.24). Blocking; call it off the GUI thread.
+RepairResult RunRepair();
 
 } // namespace Core::Aap

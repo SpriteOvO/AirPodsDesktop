@@ -24,6 +24,8 @@
 
 #include <Windows.h>
 #include <AclAPI.h>
+#include <ShlObj.h>
+#include <shellapi.h>
 
 #include <mutex>
 #include <thread>
@@ -110,7 +112,7 @@ struct Client::Impl {
                 pipe = INVALID_HANDLE_VALUE;
             }
             CloseHandle(h);
-            onStatus(false);
+            onStatus(Pipe::Status{});
             LOG(Info, "AAP: disconnected from the bridge.");
         }
     }
@@ -142,8 +144,8 @@ struct Client::Impl {
             for (auto &frame : reader.Push({chunk, got})) {
                 switch (frame.type) {
                 case Pipe::Type::Status:
-                    if (!frame.payload.empty()) {
-                        onStatus(frame.payload[0] != 0);
+                    if (const auto status = Pipe::ParseStatus(frame.payload)) {
+                        onStatus(*status);
                     }
                     break;
                 case Pipe::Type::AapPacket:
@@ -175,6 +177,63 @@ Client::Client(OnStatus onStatus, OnPacket onPacket) : _impl{std::make_unique<Im
 }
 
 Client::~Client() = default;
+
+RepairResult RunRepair()
+{
+    // Only administrators can write the bridge's folder (Install-BridgeTask.ps1), so the script
+    // that runs elevated is the one the install put there.
+    PWSTR programFiles = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &programFiles))) {
+        return RepairResult::NotInstalled;
+    }
+    const std::wstring script = std::wstring{programFiles} + L"\\ApdHciBridge\\Repair-Takeover.ps1";
+    CoTaskMemFree(programFiles);
+    if (GetFileAttributesW(script.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        LOG(Warn, "AAP: no repair script next to the installed bridge.");
+        return RepairResult::NotInstalled;
+    }
+
+    wchar_t system[MAX_PATH]{};
+    if (GetSystemDirectoryW(system, MAX_PATH) == 0) {
+        return RepairResult::Failed;
+    }
+    const std::wstring powershell =
+        std::wstring{system} + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const std::wstring parameters =
+        L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + L"\"";
+
+    SHELLEXECUTEINFOW info{sizeof(info)};
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = L"runas";
+    info.lpFile = powershell.c_str();
+    info.lpParameters = parameters.c_str();
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info)) {
+        const DWORD error = GetLastError();
+        if (error == ERROR_CANCELLED) {
+            LOG(Info, "AAP: the repair was not allowed to run elevated.");
+            return RepairResult::Declined;
+        }
+        LOG(Warn, "AAP: cannot start the repair ({}).", error);
+        return RepairResult::Failed;
+    }
+    WaitForSingleObject(info.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(info.hProcess, &code);
+    CloseHandle(info.hProcess);
+    LOG(Info, "AAP: the repair exited with {}.", code);
+    // Repair-Takeover.ps1's exit codes.
+    switch (code) {
+    case 0:
+        return RepairResult::Repaired;
+    case 2:
+        return RepairResult::NothingToRepair;
+    case 3:
+        return RepairResult::RebootRequired;
+    default:
+        return RepairResult::Failed;
+    }
+}
 
 void Client::Send(std::span<const uint8_t> sdu)
 {

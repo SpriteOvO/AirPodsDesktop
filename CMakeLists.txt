@@ -527,7 +527,7 @@ target_link_libraries(
 )
 
 if (WIN32)
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser)
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Shell32)
 endif()
 
 target_link_libraries(

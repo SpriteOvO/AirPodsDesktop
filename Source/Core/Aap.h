@@ -83,7 +83,7 @@ inline constexpr size_t kHeaderSize = 8;
 inline constexpr size_t kMaxPayload = 1024;
 
 enum class Type : uint16_t {
-    Status = 1,     // u8 channelUp, u8 peerConnected
+    Status = 1,     // u8 channelUp, u8 peerConnected[, u8 RadioState]
     AapPacket = 2,  // one AAP SDU
     SendResult = 3, // u8 accepted
     SendAap = 16,   // app -> bridge: one AAP SDU (control commands only)
@@ -93,6 +93,27 @@ struct Frame {
     Type type{};
     std::vector<uint8_t> payload;
 };
+
+// Why the bridge has a radio or not. OtherDriver: the radio is present but another driver took
+// it, typically a vendor package from Windows Update; the app offers the repair then
+// (Docs/Research/AapAccess.md 8.25).
+enum class RadioState : uint8_t {
+    Serving = 0,
+    Unavailable = 1,
+    OtherDriver = 2,
+};
+
+struct Status {
+    bool channelUp{false};
+    bool peerConnected{false};
+    RadioState radio{RadioState::Unavailable};
+
+    bool operator==(const Status &rhs) const = default;
+};
+
+// A Status payload. Bridges before the radio byte send two bytes and are serving; an unknown
+// radio value reads as Unavailable. nullopt when shorter than two bytes.
+std::optional<Status> ParseStatus(std::span<const uint8_t> payload);
 
 std::vector<uint8_t> Encode(Type type, std::span<const uint8_t> payload);
 

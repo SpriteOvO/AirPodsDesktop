@@ -78,7 +78,7 @@ Manager::Manager(QObject *parent) : QObject{parent}
     };
 
     _aapClient = std::make_unique<Aap::Client>(
-        [this](bool channelUp) { OnAapStatus(channelUp); },
+        [this](Aap::Pipe::Status status) { OnAapStatus(status); },
         [this](std::vector<uint8_t> sdu) { OnAapPacket(std::move(sdu)); });
 }
 
@@ -296,15 +296,40 @@ void Manager::SetListeningMode(Aap::ListeningMode mode)
     }
 }
 
-void Manager::OnAapStatus(bool channelUp)
+void Manager::RepairAapBridge()
 {
-    std::lock_guard<std::mutex> lock{_mutex};
-    if (channelUp == _aap.channelUp) {
+    if (_aapRepairing.exchange(true)) {
         return;
     }
-    LOG(Info, "AAP: channel {}.", channelUp ? "up" : "down");
-    _aap = AapView{.channelUp = channelUp};
-    ReemitWithAapLocked();
+    LOG(Info, "AAP: repairing the bridge's takeover.");
+    _aapRepairThread = std::jthread{[this] {
+        const auto result = Aap::RunRepair();
+        _aapRepairing = false;
+        emit AapRepairFinished(result);
+    }};
+}
+
+void Manager::OnAapStatus(Aap::Pipe::Status status)
+{
+    const bool taken = status.radio == Aap::Pipe::RadioState::OtherDriver;
+    bool takenChanged = false;
+    {
+        std::lock_guard<std::mutex> lock{_mutex};
+        if (taken != _aapRadioTaken) {
+            _aapRadioTaken = taken;
+            takenChanged = true;
+            LOG(Info, "AAP: the bridge's radio is {}.",
+                taken ? "bound to another driver" : "no longer bound to another driver");
+        }
+        if (status.channelUp != _aap.channelUp) {
+            LOG(Info, "AAP: channel {}.", status.channelUp ? "up" : "down");
+            _aap = AapView{.channelUp = status.channelUp};
+            ReemitWithAapLocked();
+        }
+    }
+    if (takenChanged) {
+        emit AapRadioTakenChanged(taken);
+    }
 }
 
 void Manager::OnAapPacket(std::vector<uint8_t> sdu)

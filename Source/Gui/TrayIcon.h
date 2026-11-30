@@ -53,6 +53,9 @@ public:
     void Disconnect();
     void Unbind();
     void VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
+    // Route C: another driver took the bridge's radio (or gave it back); offers the repair.
+    void SetAapRadioTaken(bool taken);
+    void AapRepairFinished(Core::Aap::RepairResult result);
     void ShowContextMenu(const QPoint &position);
 
 Q_SIGNALS:
@@ -62,6 +65,7 @@ Q_SIGNALS:
     void UserUpdateRequested(const Core::Update::ReleaseInfo &releaseInfo);
     void ToolTipChanged(const QString &text);
     void ListeningModeRequested(Core::Aap::ListeningMode mode);
+    void AapRepairRequested();
 
 private:
     struct IconRenderState {
@@ -82,6 +86,8 @@ private:
     QMenu *_menuListeningMode = new QMenu{this};
     QActionGroup *_listeningModeGroup = new QActionGroup{this};
     std::array<QAction *, 4> _actionListeningMode{}; // in Core::Aap::ListeningMode order
+    // Shown only while the route C bridge reports its radio taken by another driver.
+    QAction *_actionRepairAap = new QAction{this};
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
