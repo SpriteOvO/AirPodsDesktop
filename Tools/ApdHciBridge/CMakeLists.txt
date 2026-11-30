@@ -21,6 +21,7 @@ add_library(apd_usbip STATIC
     Source/HciTrace.cpp
     Source/AapInjector.cpp
     Source/AapPipeProtocol.cpp
+    Source/ScoPacer.cpp
 )
 target_include_directories(apd_usbip PUBLIC Source)
 
@@ -46,3 +47,6 @@ add_test(NAME AapInjectorTests COMMAND AapInjectorTests)
 add_executable(AapPipeTests Tests/AapPipeTests.cpp)
 target_link_libraries(AapPipeTests PRIVATE apd_usbip)
 add_test(NAME AapPipeTests COMMAND AapPipeTests)
+add_executable(ScoPacerTests Tests/ScoPacerTests.cpp)
+target_link_libraries(ScoPacerTests PRIVATE apd_usbip)
+add_test(NAME ScoPacerTests COMMAND ScoPacerTests)

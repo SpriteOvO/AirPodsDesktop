@@ -255,6 +255,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _client = s;
         _sessionBroken = false;
         _resetSucceeded = false;
+        _scoPacer.Reset();
         if (_injector) {
             _injector->Reset();
         }
@@ -312,6 +313,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
     {
         std::lock_guard lock(_mutex);
         _sessionBroken = true;
+        DropHeldScoLocked(false);
     }
     _device.AbortAll();
     {
@@ -453,11 +455,85 @@ void UsbIpServer::HandleIso(
                 buffer, 0, length, FALSE, packets, raw->isoResults.data(), ov);
         });
     }
+    else if (_options.paceSco) {
+        // Held transfers go first, so the controller sees OUT in the order the host sent it.
+        std::lock_guard lock(_mutex);
+        const auto d = _scoPacer.Submit(length, NowMs());
+        ReleaseHeldScoLocked(d.releaseHeld);
+        DropOldestHeldScoLocked(d.dropHeld);
+        if (d.sendNow) {
+            IssueIsoOutLocked(std::move(urb));
+        }
+        else {
+            _scoHeld.push_back(std::move(urb));
+        }
+    }
     else {
         IssueOrFail(std::move(urb), "WriteIsochPipeAsap", [=](OVERLAPPED *ov) {
             return WinUsb_WriteIsochPipeAsap(buffer, 0, length, FALSE, ov);
         });
     }
+}
+
+void UsbIpServer::IssueIsoOutLocked(std::unique_ptr<PendingUrb> urb)
+{
+    auto *raw = urb.get();
+    const auto seqnum = raw->seqnum;
+    if (!_pending.try_emplace(seqnum, std::move(urb)).second) {
+        Log("seq {}: duplicate in-flight seqnum; dropping the session", seqnum);
+        ReleaseIsoLocked(*urb);
+        _sessionBroken = true;
+        if (_client != INVALID_SOCKET) {
+            shutdown(_client, SD_BOTH);
+        }
+        return;
+    }
+    const auto length = static_cast<ULONG>(raw->buffer.size());
+    if (WinUsb_WriteIsochPipeAsap(raw->isoBuffer, 0, length, FALSE, &raw->slot.ov) ||
+        GetLastError() == ERROR_IO_PENDING)
+    {
+        return;
+    }
+    const DWORD err = GetLastError();
+    auto node = _pending.extract(seqnum);
+    if (_isoStats.failed < 3) {
+        Log("seq {}: paced WriteIsochPipeAsap failed immediately: win32 {}", seqnum, err);
+    }
+    CompleteIsoLocked(*node.mapped(), MapWin32ErrorToErrno(err));
+    _drained.notify_all();
+}
+
+void UsbIpServer::ReleaseHeldScoLocked(size_t count)
+{
+    for (; count > 0 && !_scoHeld.empty(); --count) {
+        auto urb = std::move(_scoHeld.front());
+        _scoHeld.pop_front();
+        IssueIsoOutLocked(std::move(urb));
+    }
+}
+
+void UsbIpServer::DropOldestHeldScoLocked(size_t count)
+{
+    for (; count > 0 && !_scoHeld.empty(); --count) {
+        auto urb = std::move(_scoHeld.front());
+        _scoHeld.pop_front();
+        ReleaseIsoLocked(*urb);
+        SendLocked(UsbIp::EncodeIsoOutCompletion(urb->seqnum, urb->startFrame, urb->isoRequested));
+    }
+}
+
+void UsbIpServer::DropHeldScoLocked(bool answer)
+{
+    const int32_t status = MapWin32ErrorToErrno(ERROR_OPERATION_ABORTED);
+    for (auto &urb : _scoHeld) {
+        ReleaseIsoLocked(*urb);
+        if (answer) {
+            SendLocked(
+                UsbIp::EncodeIsoFailure(urb->seqnum, status, urb->startFrame, urb->isoRequested));
+        }
+    }
+    _scoHeld.clear();
+    _scoPacer.Reset();
 }
 
 void UsbIpServer::PaceIsoFailure(size_t packets)
@@ -497,6 +573,11 @@ void UsbIpServer::LogIsoStatsLocked()
         "failed {} (last {})",
         s.inDone, s.inPackets, s.inBytes, s.inPacketErrors, s.outDone, s.outBytes, s.failed,
         s.lastFailure);
+    if (_options.paceSco) {
+        const auto p = _scoPacer.TakeStats();
+        Log("sco pacing (5 s): held {}, dropped {}, unpaced {}, waiting now {}", p.held, p.dropped,
+            p.unpaced, _scoHeld.size());
+    }
     const auto keep = s.lastLogMs;
     s = {};
     s.lastLogMs = keep;
@@ -520,6 +601,10 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
         // Linux flushes the endpoints of the old setting on SET_INTERFACE. WinUSB refuses the
         // switch with ERROR_BUSY while isochronous transfers or buffers are still on it (seen on
         // 2026-11-30 when SCO ended), so cancel them and wait for their completions first.
+        {
+            std::lock_guard lock(_mutex);
+            DropHeldScoLocked(true);
+        }
         _device.AbortInterface(iface);
         {
             std::unique_lock lock(_mutex);
@@ -699,6 +784,17 @@ void UsbIpServer::CompleteImmediately(
 void UsbIpServer::HandleUnlink(const UsbIp::CmdUnlink &cmd)
 {
     std::lock_guard lock(_mutex);
+    for (size_t i = 0; i < _scoHeld.size(); ++i) {
+        if (_scoHeld[i]->seqnum == cmd.unlinkSeqnum) {
+            // Held by the pacer and never issued: cancelled as is.
+            ReleaseIsoLocked(*_scoHeld[i]);
+            _scoHeld.erase(_scoHeld.begin() + static_cast<std::ptrdiff_t>(i));
+            _scoPacer.Remove(i);
+            SendLocked(UsbIp::EncodeRetUnlink(
+                {cmd.base.seqnum, MapWin32ErrorToErrno(ERROR_OPERATION_ABORTED)}));
+            return;
+        }
+    }
     const auto it = _pending.find(cmd.unlinkSeqnum);
     if (it == _pending.end()) {
         // Already completed and answered; the unlink itself succeeds with status 0.
@@ -875,9 +971,11 @@ void UsbIpServer::CompleteIsoLocked(PendingUrb &urb, int32_t status)
         // descriptors carry where each packet landed and how much arrived.
         std::vector<UsbIp::IsoPacketResult> results;
         results.reserve(urb.isoResults.size());
+        size_t received = 0;
         for (const auto &d : urb.isoResults) {
             const int32_t packetStatus = d.Status == 0 ? 0 : UsbIp::Errno::kXDev;
             results.push_back({d.Offset, d.Length, packetStatus});
+            received += packetStatus == 0 ? d.Length : 0;
             s.inBytes += d.Length;
             s.inPacketErrors += packetStatus != 0;
         }
@@ -885,6 +983,9 @@ void UsbIpServer::CompleteIsoLocked(PendingUrb &urb, int32_t status)
         s.inPackets += results.size();
         SendLocked(UsbIp::EncodeIsoInCompletion(
             urb.seqnum, urb.startFrame, urb.isoRequested, results, urb.buffer));
+        if (_options.paceSco) {
+            ReleaseHeldScoLocked(_scoPacer.OnIn(received, NowMs()));
+        }
     }
     else {
         ++s.outDone;

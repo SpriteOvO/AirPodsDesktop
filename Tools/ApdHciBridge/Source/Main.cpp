@@ -7,7 +7,10 @@
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
 //                [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]
 //                [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]
-//                [--attach-with PATH-TO-usbip.exe]
+//                [--attach-with PATH-TO-usbip.exe] [--pace-sco]
+//
+// --pace-sco (8.24, experimental): hold SCO OUT transfers back to the rate SCO IN arrives at,
+// so the controller is not sent more voice than the air interface drains (ScoPacer.h).
 //
 // --inject-aap (step I8): reserve an ACL buffer from the host and, once the link to that
 // address is encrypted, open an AAP channel, handshake, subscribe, hold it, close it
@@ -116,7 +119,7 @@ int Usage()
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
         "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n"
         "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]\n"
-        "       [--attach-with PATH-TO-usbip.exe]\n",
+        "       [--attach-with PATH-TO-usbip.exe] [--pace-sco]\n",
         stderr);
     return 2;
 }
@@ -259,6 +262,9 @@ int wmain(int argc, wchar_t **argv)
         }
         else if (arg == L"--persist") {
             persist = true;
+        }
+        else if (arg == L"--pace-sco") {
+            options.paceSco = true;
         }
         else if (arg == L"--inject-aap" && hasValue) {
             const auto peer = Hci::AapInjector::ParseAddress(Narrow(argv[++i]));

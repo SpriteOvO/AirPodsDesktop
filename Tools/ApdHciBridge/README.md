@@ -52,6 +52,12 @@ address from the paired AirPods. The address is never logged; the log has states
 AAP opcodes and lengths, and decoded battery levels only. See `Source/AapInjector.h` for the
 rules.
 
+`--pace-sco` (experimental, 8.24) holds SCO OUT transfers back to the rate SCO IN arrives at.
+Through the bridge the host sends voice about 25% faster than the air interface drains it, and
+the controller drops the surplus with `Data_Buffer_Overflow`; pacing slows the host's clock
+instead. `Install-BridgeTask.ps1 -PaceSco` turns it on, and the 5 s isochronous summary then
+adds a `sco pacing` line. See `Source/ScoPacer.h` for the rules.
+
 ## Driver scripts
 
 `Driver/IntelTakeover` and `Driver/MsiTest` hold no machine-specific values. Each script takes
@@ -77,6 +83,8 @@ tools are the newest installed. Helpers are in `Driver/DeviceDriver.psm1`.
 | `Tests/HciTraceTests.cpp` | Decoder tests, including that addresses and keys stay out of the log |
 | `Source/AapInjector.*` | Pure I8 proxy: credit reservation, L2CAP channel, AAP handshake |
 | `Tests/AapInjectorTests.cpp` | Proxy tests: credits, fragments, filtering, the whole channel, failures |
+| `Source/ScoPacer.*` | Pure SCO OUT pacer: IN-clocked credit, held queue, stale and overflow rules |
+| `Tests/ScoPacerTests.cpp` | Pacer tests, including the measured HFP rates |
 
 Protocol facts come from the Linux kernel USB/IP protocol document and the uapi header; no
 Linux code is used. The special control requests (clear halt, set interface, set

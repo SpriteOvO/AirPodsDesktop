@@ -21,10 +21,13 @@
 # -AapMask sets the four subscription bytes after opcode 0x0F (default FFFFFFFF; AirPods 5 sends no battery with FFFFFEFF).
 # -KickAttach: when the bridge is ready, it asks usbip-win2 once to attach instead of waiting
 # for the client's own retry (experimental; see 8.17).
+# -PaceSco: hold SCO OUT back to the rate SCO IN arrives at, against the Data_Buffer_Overflow
+# events during HFP (experimental; see 8.24).
 # -BackupDir (or APD_BLUETOOTH_BACKUP) is the backup folder of this PC, for the transcript.
 # -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
 param([string]$BackupDir, [string]$InstanceId, [switch]$InjectAap, [int]$AapHoldSeconds = 0,
-    [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach)
+    [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach,
+    [switch]$PaceSco)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
 $backup = Resolve-BackupDir $BackupDir
@@ -98,6 +101,10 @@ try {
     if ($KickAttach) {
         $arguments += " --attach-with `"$usbip`""
         'Attach kick on'
+    }
+    if ($PaceSco) {
+        $arguments += ' --pace-sco'
+        'SCO pacing on'
     }
     $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -AtStartup

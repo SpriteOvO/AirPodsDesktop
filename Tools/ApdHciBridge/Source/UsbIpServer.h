@@ -15,6 +15,7 @@
 #include "AapPipeProtocol.h"
 #include "AapPipeServer.h"
 #include "HciTrace.h"
+#include "ScoPacer.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
 
@@ -22,6 +23,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -43,6 +45,8 @@ public:
         bool verbose{false};
         // Log HCI command and event metadata (names, status, modes; see HciTrace.h).
         bool hciTrace{false};
+        // Hold SCO OUT transfers back to the rate SCO IN arrives at (ScoPacer.h, 8.24).
+        bool paceSco{false};
         // I8: open an AAP channel to this peer through the proxy (AapInjector.h).
         std::optional<Hci::AapInjector::Options> injectAap;
         // Test only: report this idProduct instead of the device's, in DEVLIST/IMPORT and in the
@@ -114,6 +118,17 @@ private:
     void CompleteIsoLocked(PendingUrb &urb, int32_t status);
     // Caller holds _mutex. Logs the isochronous summary at most every 5 s.
     void LogIsoStatsLocked();
+    // Caller holds _mutex. Issues an isochronous OUT transfer whose buffer is registered;
+    // an immediate failure is answered like a failed completion.
+    void IssueIsoOutLocked(std::unique_ptr<PendingUrb> urb);
+    // Caller holds _mutex. Issues the `count` oldest held SCO OUT transfers.
+    void ReleaseHeldScoLocked(size_t count);
+    // Caller holds _mutex. Answers the `count` oldest held SCO OUT transfers as sent without
+    // sending them (the pacer's surplus).
+    void DropOldestHeldScoLocked(size_t count);
+    // Caller holds _mutex. Drops every held SCO OUT transfer, answering each as cancelled when
+    // `answer`, and resets the pacer.
+    void DropHeldScoLocked(bool answer);
 
     using PendingMap = std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>>;
 
@@ -171,6 +186,10 @@ private:
     bool _resetSucceeded{false}; // an HCI_Reset succeeded in this session (design D3)
     PendingMap _pending;
     IsoStats _isoStats;
+    // --pace-sco: OUT transfers waiting for IN credit, oldest first, in the pacer's order. Not in
+    // _pending: nothing is issued for them yet. Under _mutex.
+    Sco::OutPacer _scoPacer;
+    std::deque<std::unique_ptr<PendingUrb>> _scoHeld;
 
     // I8. All under _mutex, so the host's ACL writes and the proxy's keep their order.
     std::optional<Hci::AapInjector> _injector;
