@@ -674,6 +674,22 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
                                  setup.request == kReqGetDescriptor &&
                                  (setup.value >> 8) == kDescDevice;
 
+    constexpr uint8_t kMediaTekUhwWrite = 0x02;
+    if (_options.mediatekSkipWrites && setup.request == kMediaTekUhwWrite &&
+        UsbIp::VendorRecipientRewrite(setup.requestType, setup.index, _endpointAddresses))
+    {
+        if (++_recipientRewrites <= 20) {
+            Log("seq {}: MediaTek register write {:04x}{:04x} answered without sending",
+                cmd.base.seqnum, setup.value, setup.index);
+        }
+        std::lock_guard lock(_mutex);
+        UsbIp::RetSubmit ret{
+            cmd.base.seqnum,     0, static_cast<uint32_t>(urb->buffer.size()), cmd.startFrame,
+            cmd.numberOfPackets, 0};
+        SendLocked(UsbIp::EncodeRetSubmit(ret, {}));
+        return;
+    }
+
     WINUSB_SETUP_PACKET packet{};
     packet.RequestType = setup.requestType;
     // MediaTek's register accesses name a reserved recipient or an endpoint that is not one;

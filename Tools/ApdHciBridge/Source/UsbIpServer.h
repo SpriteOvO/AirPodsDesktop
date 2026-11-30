@@ -51,6 +51,11 @@ public:
         bool traceControl{false};
         // MediaTek register reads through WinUSB (UsbIp::IsMediaTekUhwRead, 8.27).
         bool mediatek{false};
+        // Experiment (8.27): answer MediaTek's register writes that WinUSB cannot send (vendor
+        // OUT, bRequest 2, a reserved recipient or an endpoint wIndex does not name) as done,
+        // without sending them. They are the driver's subsystem reset, which the chip only
+        // takes with the endpoint recipient.
+        bool mediatekSkipWrites{false};
         // Hold SCO OUT transfers back to the rate SCO IN arrives at (ScoPacer.h, 8.24).
         bool paceSco{false};
         // I8: open an AAP channel to this peer through the proxy (AapInjector.h).

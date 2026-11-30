@@ -327,6 +327,9 @@ int wmain(int argc, wchar_t **argv)
         else if (arg == L"--mediatek") {
             options.mediatek = true;
         }
+        else if (arg == L"--mediatek-skip-writes") {
+            options.mediatekSkipWrites = true;
+        }
         else if (arg == L"--attach-with" && hasValue) {
             g_attachWith = argv[++i];
         }
