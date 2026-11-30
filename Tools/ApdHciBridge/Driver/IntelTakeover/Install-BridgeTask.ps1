@@ -14,7 +14,8 @@
 # subscribes, holds it for -AapHoldSeconds and closes it, once per connection (AapInjector.h).
 # The AirPods address is read from the paired device here, passed to the task only, and never
 # printed. Run again without -InjectAap to turn injection off.
-param([switch]$InjectAap, [int]$AapHoldSeconds = 20)
+# -AapMask sets the four subscription bytes after opcode 0x0F (default FFFFFFFF; AirPods 5 sends no battery with FFFFFEFF).
+param([switch]$InjectAap, [int]$AapHoldSeconds = 20, [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF')
 $ErrorActionPreference = 'Stop'
 $backup = 'C:\Users\User\Desktop\Project\ApdBluetoothBackup\2026-11-30'
 $instance = 'USB\VID_8087&PID_0033\5&2AF8BBA2&0&14'
@@ -63,8 +64,8 @@ try {
         if ($hexes.Count -ne 1) { throw "Expected one paired AirPods address, found $($hexes.Count)." }
         $hex = $hexes[0]
         $peer = (0..5 | ForEach-Object { $hex.Substring($_ * 2, 2) }) -join ':'
-        $arguments += " --inject-aap $peer --aap-hold $AapHoldSeconds"
-        "AAP injection on for the paired AirPods (address not shown), hold $AapHoldSeconds s"
+        $arguments += " --inject-aap $peer --aap-hold $AapHoldSeconds --aap-mask $AapMask"
+        "AAP injection on for the paired AirPods (address not shown), hold $AapHoldSeconds s, mask $AapMask"
     }
     else {
         'AAP injection off'

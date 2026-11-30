@@ -6,7 +6,7 @@
 //   ApdHciBridge --list
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
 //                [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]
-//                [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]]
+//                [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]
 //
 // --inject-aap (step I8): reserve an ACL buffer from the host and, once the link to that
 // address is encrypted, open an AAP channel, handshake, subscribe, hold it, close it
@@ -113,7 +113,7 @@ int Usage()
         "usage: ApdHciBridge --list\n"
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
         "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n"
-        "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]]\n",
+        "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]\n",
         stderr);
     return 2;
 }
@@ -232,6 +232,23 @@ int wmain(int argc, wchar_t **argv)
                 options.injectAap.emplace();
             }
             options.injectAap->holdMs = static_cast<int64_t>(std::stoul(argv[++i])) * 1000;
+        }
+        else if (arg == L"--aap-mask" && hasValue) {
+            // Eight hex digits, wire order: FFFFFFFF (default) or FFFFFEFF.
+            const std::wstring text = argv[++i];
+            if (text.size() != 8 ||
+                text.find_first_not_of(L"0123456789abcdefABCDEF") != std::wstring::npos)
+            {
+                std::fputs("--aap-mask needs eight hex digits, e.g. FFFFFFFF\n", stderr);
+                return 2;
+            }
+            if (!options.injectAap) {
+                options.injectAap.emplace();
+            }
+            for (size_t k = 0; k < 4; ++k) {
+                options.injectAap->subscribeMask[k] =
+                    static_cast<uint8_t>(std::stoul(text.substr(k * 2, 2), nullptr, 16));
+            }
         }
         else if (arg == L"--log" && hasValue) {
             // Append the log to a file: a scheduled task has no console to redirect. Opened

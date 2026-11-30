@@ -40,6 +40,9 @@ public:
         int64_t settleMs{5000};        // after encryption, before opening
         int64_t holdMs{20000};         // after subscribing, before closing
         int64_t stepTimeoutMs{10000};  // each wait (connect, configure, handshake)
+        // The four bytes after the 0x0F opcode, in wire order (3.1: FF FF FE FF or FF FF FF FF).
+        // FF FF FF FF: AirPods 5 sends battery (0x04) only with the last bit of byte 3 set (8.21).
+        std::array<uint8_t, 4> subscribeMask{0xFF, 0xFF, 0xFF, 0xFF};
     };
 
     // Parses "AA:BB:CC:DD:EE:FF" (most significant first) into HCI byte order.

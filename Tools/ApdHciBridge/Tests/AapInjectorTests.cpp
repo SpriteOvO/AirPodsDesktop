@@ -301,6 +301,7 @@ void RunsTheWholeChannel()
     CHECK(ready.size() == 1);
     auto sub = Parse(ready[0]);
     CHECK(sub.cid == 0x0A05 && sub.data.size() == 10 && sub.data[4] == 0x0F);
+    CHECK(sub.data[6] == 0xFF && sub.data[7] == 0xFF && sub.data[8] == 0xFF && sub.data[9] == 0xFF);
     inj.OnEvent(e = Nocp(kPeer, 1), 7210);
 
     // A battery notification is consumed; a data frame on Windows' CID is not.

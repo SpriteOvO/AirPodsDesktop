@@ -84,7 +84,7 @@ LOC 欄全部是粗估（推論）。
 |---|---|---|---|---|
 | 1 Handshake | host → pods | `00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`（16 bytes） | 不送的話 AirPods 不回任何封包。欄位意義無文件 | [P1] [P19] |
 | 2 等待回應 | pods → host | 開頭 `01 00 04 00`；Pro 3 為 18 bytes：`01 00 04 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00` | **必須等到回應才送下一個封包。** 回應前送出的東西會被丟掉，之後也不補答。剛連上的 Pro 3 在 1.04–1.23 s 回應；固定延遲 500 ms 的作法失敗 | [P9] |
-| 3 訂閱通知 | host → pods | `04 00 04 00 0F 00 FF FF FE FF`（`FF FF FF FF` 也可） | 收 ear detection、noise control、battery 等通知的必要條件 | [P1] [P3] |
+| 3 訂閱通知 | host → pods | `04 00 04 00 0F 00 FF FF FE FF`（`FF FF FF FF` 也可） | 收 ear detection、noise control、battery 等通知的必要條件。**AirPods 5 實測：`FF FF FE FF` 下不送 battery 0x04，`FF FF FF FF` 才送（8.21）；建議一律用 `FF FF FF FF`** | [P1] [P3]；8.21 實測 |
 | 4 Host capabilities | host → pods | `04 00 04 00 4D 00 FF 00 00 00 00 00 00 00`（14 bytes） | 啟用 Adaptive 模式與播放中的 Conversational Awareness；沒有回應 | [P1] [P9] |
 | 5 取 key（選用） | host → pods | `04 00 04 00 30 00 05 00` | 見下方 proximity keys | [P5] [P15] |
 
@@ -1159,12 +1159,37 @@ A4 判準：
 |---|---|
 | (1) 開通道成功並記下 MTU | **通過。** 對端 MTU 2582（proxy 這端預設 672）；basic mode（沒有 RFC option） |
 | (2) 約 2 s 內收到 `01 00 04 00` 開頭的回應 | **通過。** 24 ms（3.1 節的 Pro 3 是 1.04–1.23 s；這裡 ACL 早已建立並加密了 8 s） |
-| (3) 0x0F 後 1 s 內收到 battery（`04 00 04 00 04 00`） | **未觀察到 0x0004。** 0x0F 後約 160–180 ms 內收到 0x0008、0x000C、0x000E、0x002E、0x0006，與 3.1 節「0x0F 之後送 battery 0x04、0x08、0x0C、0x0E、0x2E、ear 0x06」的順序一致，只少了 0x04；所以 0x0F 確實送達並生效（推論）。battery 為什麼沒來未知：這副 AirPods 的型號不同、電量沒變化時不送，或要在別的條件下才送，都未驗證 |
+| (3) 0x0F 後 1 s 內收到 battery（`04 00 04 00 04 00`） | **未觀察到 0x0004。** 0x0F 後約 160–180 ms 內收到 0x0008、0x000C、0x000E、0x002E、0x0006，與 3.1 節「0x0F 之後送 battery 0x04、0x08、0x0C、0x0E、0x2E、ear 0x06」的順序一致，只少了 0x04；所以 0x0F 確實送達並生效（推論）。battery 為什麼沒來未知：這副 AirPods 的型號不同、電量沒變化時不送，或要在別的條件下才送，都未驗證。**後續查明：AirPods 5 要用 `FF FF FF FF` 訂閱才送 0x0004，改用後 109 ms 收到，通過（見下方追查）** |
 | (4) 全程音訊不中斷 | trace 上 A2DP 的 Number_Of_Completed_Packets 從注入前到關閉後一直維持每 5 s 234–235（約 47／s），沒有空檔；**使用者確認全程沒有中斷。通過** |
 | (5) 關閉後 AirPods 仍保持連線 | **通過。** 關閉後 AirPods 的 ACL 沒有斷，三個音訊端點都在，A2DP 繼續 |
 | Windows 與其他裝置不受影響 | trace 中 host 沒有送出任何 `Command_Reject`，也沒有非 ok 的 status（每個 session 都有的兩次 `Switch_Role status=0x21` 除外，與注入無關）；iPhone 的 ACL 與 LE 連線照常 |
 
 **意義：** 方案 C 的核心假設成立：在不改 Windows 藍牙 stack、不需要 test signing 的情況下，從 USB/IP bridge 注入一條 L2CAP 通道到 AirPods，AAP handshake 與通知訂閱都成功，Windows 的音訊與其他連線不受影響。0x0004 battery 的缺席要在下一輪查清楚。
+
+**追查 0x0004（16:41–16:44）。** 這副耳機的 model id 是 0x2030（`BTHENUM` 節點的 PID），在 `AppleCP::AirPods::GetModel` 中對應 **AirPods 5**，不在 3.1 節驗證過的機型裡。bridge 改為解出 0x0004 的元件、電量與狀態（電量不是機密），保持時間延長為 180 s，期間使用者拿下一耳放進盒子、戴回、兩耳放回盒子蓋上、再打開戴上：
+
+| 時間 | 經過 |
+|---|---|
+| 16:42:22.062–.120 | 第一次注入：連線、設定、**handshake 回應 12 ms**、0x0F；收到與第一輪相同的開場序列（0x2B、0x02、0x1D、0x09…、0x63、0x4E、0x55、0x08、兩筆 0x0C、0x0E、0x2E、0x06、兩筆 0x17） |
+| 16:42:37–16:43:37 | 拿下、戴回、放進盒子：**0x0006（ear）每次狀態變化都有**，共 13 筆；16:43:37 另有 0x0008（主耳）、0x0055、0x0017 |
+| 16:43:41.692 | 蓋上盒子，AirPods 斷開 ACL（reason 0x13），proxy 隨之結束 |
+| 16:43:56–16:44:01.774 | 重新連線，**第二次注入同樣成功**（handshake 18 ms），開場序列相同 |
+
+整段約 3.5 分鐘、兩次連線，**完全沒有 0x0004**，也沒有任何失敗或 `Command_Reject`。ear 狀態（0x0006）在每次變化時都會送，所以訂閱有效，只是這個機型在這些條件下不送 battery 封包。尚未試過的可能：訂閱遮罩改用 `FF FF FF FF`（3.1 節說兩者都可用，但只在 Pro 機型上驗證過）、送 0x4D host capabilities，或 AirPods 5 只透過 BLE 廣播提供電量（本 app 原本就從廣播讀電量）。另一個結果：**同一次 bridge session 中，ACL 斷線再連線後會自動再注入一次**，第二次也成功。
+
+**改用 `FF FF FF FF` 訂閱（16:46–16:49）：找到原因。** bridge 加上 `--aap-mask`（`Install-BridgeTask.ps1 -AapMask`），以 `FF FF FF FF` 重做同樣的操作：
+
+| 時間 | 經過 |
+|---|---|
+| 16:47:42.171–.237 | 注入，handshake 回應 25 ms，以 `FF FF FF FF` 訂閱 |
+| 16:47:42.347 | **0x0004 battery，0x0F 後 109 ms**，22 bytes：右 53% 放電中、左 53% 放電中、盒 status 04（未連線，level 為佔位值 0） |
+| 16:47:44–16:48:16 | 每次拿下、戴回、放進盒子都有 0x0004，共 11 筆；pod 進盒時 status 變 01（充電中），盒子出現時為 76%／放電中，盒子離線時 level 為佔位值 255（`FF`）／status 04 |
+| 16:48:19.633 | 蓋上盒子，ACL 斷開；16:48:47 重新連上後第三次注入同樣成功（handshake 38 ms） |
+
+**結論：** 這副 AirPods 5 只有在訂閱遮罩第 3 個 byte 的最低位元也是 1（`FF FF FF FF`）時才送 0x0004；`FF FF FE FF` 下其他通知都有、唯獨沒有 battery。封包格式、元件代碼（02 右、04 左、08 盒）、status 值，以及 status 04 時 level 為 `00` 或 `FF` 佔位值，都與 3.1 節一致。**A4 判準 (3) 以 `FF FF FF FF` 通過**（109 ms）。之後一律使用 `FF FF FF FF`（推論：Pro 機型兩者皆可，所以 `FF FF FF FF` 是較安全的預設）。
+
+同一段時間還有一次與注入無關的斷線：16:46:40.2 AirPods 的 ACL 建立並加密後 200 ms，對端以 **reason 0x14**（Remote Device Terminated Connection due to Low Resources）斷開，當時 proxy 還在 settling、沒有送出任何封包；同一秒另一條 ACL 也以 0x13 斷開。約 57 s 後 AirPods 自行重連，之後一切正常。推論是 bridge 重啟時 AirPods 正在切換連線對象，原因未查明。
+
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack

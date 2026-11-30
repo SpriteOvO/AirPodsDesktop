@@ -43,12 +43,14 @@ every 5 s instead of logged one by one. It also logs the L2CAP signaling command
 (command, identifier, PSM, CIDs, result), only on connection handles the session saw open; every
 other ACL frame, SMP included, is only counted.
 
-`--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS]` (step I8) reserves one ACL buffer from the
-host and, once the link to that address is encrypted, opens PSM 0x1001 on local CID 0xFFFF,
-sends the AAP handshake and the notification subscription, holds the channel and closes it; the
-host never sees the proxy's signaling or data. `Install-BridgeTask.ps1 -InjectAap` reads the
-address from the paired AirPods. The address is never logged; the log has states, CIDs, results
-and AAP opcodes and lengths only. See `Source/AapInjector.h` for the rules.
+`--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]` (step I8) reserves
+one ACL buffer from the host and, once the link to that address is encrypted, opens PSM 0x1001
+on local CID 0xFFFF, sends the AAP handshake and the notification subscription (mask `FFFFFFFF`
+by default: AirPods 5 sends no battery report with `FFFFFEFF`), holds the channel and closes it;
+the host never sees the proxy's signaling or data. `Install-BridgeTask.ps1 -InjectAap` reads the
+address from the paired AirPods. The address is never logged; the log has states, CIDs, results,
+AAP opcodes and lengths, and decoded battery levels only. See `Source/AapInjector.h` for the
+rules.
 
 ## Layout
 

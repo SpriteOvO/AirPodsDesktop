@@ -27,7 +27,7 @@ void Write16(std::span<uint8_t> b, size_t at, uint16_t v)
 // AAP bytes from section 3.1 ([P1] [P3]): the handshake and the notification subscription.
 constexpr uint8_t kHandshake[] = {0x00, 0x00, 0x04, 0x00, 0x01, 0x00, 0x02, 0x00,
                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-constexpr uint8_t kSubscribe[] = {0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFE, 0xFF};
+constexpr uint8_t kSubscribeHeader[] = {0x04, 0x00, 0x04, 0x00, 0x0F, 0x00};
 
 constexpr uint8_t kCmdReject = 0x01;
 constexpr uint8_t kConnReq = 0x02;
@@ -460,7 +460,12 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
     {
         Log(std::format(
             "handshake response after {} ms ({} bytes)", nowMs - _handshakeSentMs, sdu.size()));
-        QueueData(kSubscribe);
+        std::vector<uint8_t> subscribe(std::begin(kSubscribeHeader), std::end(kSubscribeHeader));
+        subscribe.insert(subscribe.end(), _o.subscribeMask.begin(), _o.subscribeMask.end());
+        QueueData(subscribe);
+        Log(std::format(
+            "subscribing with mask {:02X} {:02X} {:02X} {:02X}", _o.subscribeMask[0],
+            _o.subscribeMask[1], _o.subscribeMask[2], _o.subscribeMask[3]));
         _subscribedMs = nowMs;
         Enter(State::Subscribed, nowMs, _o.holdMs);
         return;
@@ -472,6 +477,16 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
         if (opcode == 0x0004 && !_sawBattery && _state == State::Subscribed) {
             _sawBattery = true;
             note = std::format(" (first battery, {} ms after 0x0F)", nowMs - _subscribedMs);
+        }
+        if (opcode == 0x0004) {
+            // Battery levels are not sensitive: count, then (component, 01, level, status, 01)
+            // per component (3.1: component 02 right, 04 left, 08 case; status 01 charging,
+            // 02 discharging, 04 not connected).
+            const size_t count = sdu.size() > 6 ? sdu[6] : 0;
+            for (size_t i = 0; i < count && 7 + 5 * i + 5 <= sdu.size(); ++i) {
+                const auto *c = &sdu[7 + 5 * i];
+                note += std::format(" [{:02X}:{}%/{:02X}]", c[0], c[2], c[3]);
+            }
         }
         Log(std::format("rx opcode 0x{:04X}, {} bytes{}", opcode, sdu.size(), note));
         return;
