@@ -460,7 +460,7 @@ Driver/ApdAap (WDK, 獨立建置)  ··· 只透過 Driver/Public/ApdAapPublic.h
 
 ### 5.3 救援：藍牙完全失效時
 
-以下順序由筆記引用的 `pnputil` 語法與 libwdi FAQ 組成，**整體未在實機測試**。
+以下順序由筆記引用的 `pnputil` 語法與 libwdi FAQ 組成，**整體未在實機測試**。方案 C 在內建 Intel radio 上的還原已於 I9 以腳本實測（8.22）：`Uninstall-BridgeTask.ps1` → `Restore-IntelDriver.ps1` → 重開機。
 
 1. **停掉我們的元件。** Track C：`usbip.exe detach -all` [U1]，停止 proxy service。Track A：關閉 app。
 2. **Device Manager 路徑** [U18]：找到該裝置（Track C 在「Universal Serial Bus devices」下；Track A 在「Bluetooth」下）→「解除安裝裝置」→ 勾選「刪除此裝置的驅動程式軟體」→「掃描硬體變更」或重新插拔。
@@ -1189,6 +1189,30 @@ A4 判準：
 **結論：** 這副 AirPods 5 只有在訂閱遮罩第 3 個 byte 的最低位元也是 1（`FF FF FF FF`）時才送 0x0004；`FF FF FE FF` 下其他通知都有、唯獨沒有 battery。封包格式、元件代碼（02 右、04 左、08 盒）、status 值，以及 status 04 時 level 為 `00` 或 `FF` 佔位值，都與 3.1 節一致。**A4 判準 (3) 以 `FF FF FF FF` 通過**（109 ms）。之後一律使用 `FF FF FF FF`（推論：Pro 機型兩者皆可，所以 `FF FF FF FF` 是較安全的預設）。
 
 同一段時間還有一次與注入無關的斷線：16:46:40.2 AirPods 的 ACL 建立並加密後 200 ms，對端以 **reason 0x14**（Remote Device Terminated Connection due to Low Resources）斷開，當時 proxy 還在 settling、沒有送出任何封包；同一秒另一條 ACL 也以 0x13 斷開。約 57 s 後 AirPods 自行重連，之後一切正常。推論是 bridge 重啟時 AirPods 正在切換連線對象，原因未查明。
+
+### 8.22 I9 結果（2026-11-30 16:54–16:57）：救援演練
+
+不經由 bridge，以系統管理員依序執行三個腳本，再重開機一次：
+
+| 步驟 | 結果 |
+|---|---|
+| 還原前快照 | driver store 有 `oem155.inf`（`apdhcibridge.inf`）與 I3 的 `oem154.inf`（`apdwinusbtest.inf`）；兩張原型憑證在 LocalMachine Root 與 TrustedPublisher；排程工作 `ApdHciBridge` 執行中；usbip 有一筆 persistent attach；實體 radio 在 WINUSB、虛擬 radio 在 BTHUSB；AirPods 與 iPhone（傳統＋LE）配對都在 |
+| `Uninstall-BridgeTask.ps1`（16:54:25） | 移除工作與 `%ProgramFiles%\ApdHciBridge`，停止 client 的自動 attach，detach，清空 stash |
+| `Restore-IntelDriver.ps1`（16:54:30） | 以 `DiInstallDevice` 把實體 radio 指定回 `oem117.inf`，刪除 `oem155.inf`，移除憑證，刪除 state 檔；回報 `BTHUSB`／`oem117.inf`／OK。但 Kernel-PnP 事件 **403「要求系統重新開機以完成設定」**（Intel 的 `ibtusb.inf` 套件要求），實際執行中的 stack 仍是 WINUSB、`DN_NEED_RESTART` 為真，所以此時沒有藍牙。這與 I4 換成 WinUSB 時相同：換掉這顆 radio 的 driver 一律需要重開機 |
+| `Uninstall-TestDriver.ps1`（16:54:41，選做） | MSI 測試裝置回到 `HidUsb`，`oem154.inf` 與它的憑證刪除 |
+| 重開機（16:56:20 開機） | 實體 radio 的執行中 stack 為 **BTHUSB ＞ ibtusb ＞ ACPI ＞ USBHUB3**、`oem117.inf`、`DN_NEED_RESTART` 清除；`BTH\MS_BTHBRB`、`MS_RFCOMM`、`MS_BTHPAN`、`MS_BTHLE` 都在，bthserv 執行中 |
+
+I9 判準：
+
+| 判準 | 結果 |
+|---|---|
+| 藍牙完全恢復 | **通過。** 原生 Intel stack 載入，四個 Bluetooth enumerator 都在 |
+| 配對仍在 | **通過。** AirPods 與 iPhone（BTHENUM 與 BTHLE）的節點都在、OK；AirPods 已自動連上，三個音訊端點都在 |
+| `pnputil /enum-drivers` 中沒有殘留的接管 INF | **通過。** `apdhcibridge.inf` 與 `apdwinusbtest.inf` 都不在；原型憑證 0 張；沒有排程工作、bridge 行程、usbip 的 imported 或 stashed 裝置；state 檔已刪除 |
+
+唯一留下的是虛擬 radio 的 devnode（`USB\VID_8087&PID_0033\2&…`），目前 present=False，不影響任何東西；若要清除可用 `pnputil /remove-device`。usbip-win2 本身（I2 安裝）仍在，不屬於 I9 的範圍。還原流程中唯一需要注意的是重開機：`Restore-IntelDriver.ps1` 的「DONE」只代表 driver 已指定，實際載入要等重開機（RESCUE.txt 應補上這一點）。
+
+**第 0 階段（I0–I9）結論：** 在內建 Intel AX211 上，方案 C 的每一步都已實測通過：WinUSB 接管、Intel 原生驅動在虛擬 radio 上載入並經由 bridge 下載韌體、A2DP 與 HFP（isochronous 轉送）、其他裝置、停用／睡眠／休眠／重開機／停止 bridge 的自行恢復、HCI 觀察、AAP 注入（A4 五項判準全部通過），以及完整還原。已知的未解項目：重開機後恢復需 67 s（usbip-win2 的 attach 等待）、HFP 期間的 `Data_Buffer_Overflow`（無可聽見影響）、休眠修正（Reset 失敗即重建 session）尚未被觸發驗證，以及 16:46 那次與注入無關的 reason 0x14 斷線。
 
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
