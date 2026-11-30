@@ -1306,10 +1306,24 @@ I9 判準：
 
 | 問題 | 決定 | 理由與後續 |
 |---|---|---|
-| Q23／R15：Windows Update 換掉接管 driver | **偵測後通知，一鍵修復** | 不改群組原則（會擋掉整台電腦的 driver 更新），bridge 也不自行改 driver。bridge 偵測到 radio 不在 WinUSB 上時讓 app 顯示通知，使用者按「修復」後以 UAC 重新接管。待實作：pipe 的 Status 帶出「radio 被換走」的狀態，app 端通知與提升權限的修復動作 |
+| Q23／R15：Windows Update 換掉接管 driver | **偵測後通知，一鍵修復** | 不改群組原則（會擋掉整台電腦的 driver 更新），bridge 也不自行改 driver。bridge 偵測到 radio 不在 WinUSB 上時讓 app 顯示通知，使用者按「修復」後以 UAC 重新接管。實作見 8.25 |
 | 接管 INF 的簽章 | **每台機器自簽**（現行原型作法） | 安裝時產生只有 code signing EKU 的憑證，簽完 catalog 即刪除私鑰，公開憑證放進 LocalMachine Root 與 TrustedPublisher；driver 本身是 Microsoft 簽章的 `winusb.sys`，不需要 Test Mode。Attestation 簽章等要給一般使用者時再評估 |
 | 發佈方式 | **先只給開發者** | 維持腳本與文件，主安裝程式不變；累積更多機型（例如 RZ616）的實測後再決定是否做獨立的 AAP 外掛安裝程式 |
 
+
+### 8.25 一鍵修復（2026-12-01）：R15 的實作
+
+依 8.24 的決定實作「偵測後通知、一鍵修復」：
+
+| 元件 | 內容 |
+|---|---|
+| pipe 的生命週期 | `--inject-aap` 時 pipe 改由 `Main` 建立，整個行程期間存在；以前跟著 `UsbIpServer` 建立，radio 不在時 app 連不上，也就無從知道原因。`PipeRouter` 在 server 執行時把 pipe 的呼叫轉給它，其餘時間只回 Status |
+| Status 的 radio byte | Status 在原本兩個 byte 後面加一個 `RadioState`：0 服務中、1 不在、2 被別的 driver 綁走（`WinUsbDevice::BoundToOtherDriver`：裝置存在但 function driver 不是 WinUSB）。舊版 app 只讀第一個 byte；新版 app 讀到兩個 byte 時視為服務中（`Core::Aap::Pipe::ParseStatus`，`AirPodsDomainTests::ParsesAapPipeStatus`） |
+| app | `Manager` 在 radio 狀態變成「被接走」時發出 `AapRadioTakenChanged`；托盤顯示通知與「Repair noise control and exact battery...」項目。按下後 `Core::Aap::RunRepair` 以 `runas`（UAC）執行 `%ProgramFiles%\ApdHciBridge\Repair-Takeover.ps1` 並等它結束，依結束碼回報：完成、需要重開機、沒有需要修的、使用者取消、沒有安裝、失敗 |
+| 修復腳本 | `Repair-Takeover.ps1` 讀同目錄的 `takeover.json`（radio instance 與接管套件的 `oemNN.inf`，由 `Install-BridgeTask.ps1` 從 `Install-Takeover.ps1` 的 state 檔寫入），停止 bthserv、以 `DiInstallDevice` 把接管套件指定回 radio、再啟動 bthserv。不建立憑證、不新增套件；log 在 `logs\repair.log`。腳本、模組與設定都在只有系統管理員能寫的資料夾，所以提升權限執行的內容就是安裝時放進去的內容 |
+| 憑證效期 | 原型的自簽憑證只有 30 天，而 catalog 沒有 timestamp，過期後同一個套件可能無法再被選用（推論，未驗證），修復就會失效。改為 20 年；私鑰在簽完 catalog 後立即刪除，效期長短不增加任何可再簽署的能力。**第一台的憑證在 2026-12-30 到期**，之後若要修復，需要重跑 `Install-Takeover.ps1`（新的套件與憑證） |
+
+**驗證（第二台，不改機器）：** 以 bridge 指向這台綁在 BTHUSB 上的 RZ616 `MI_00`、加假的注入位址，bridge 回報「綁在 BTHUSB、不是 WinUSB」並持續等待，不開啟裝置；以 pipe client 連上後收到的 Status 為 `00 00 02`（radio 被別的 driver 綁走）。app 端的通知與 UAC 修復需要以 SYSTEM 或系統管理員擁有的 pipe 才會被 app 信任，尚未端對端執行；在有接管的機器上驗證：讓 Windows Update（或手動在裝置管理員）換回廠商 driver，確認通知出現、修復後 bridge 自行恢復。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
