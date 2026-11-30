@@ -160,6 +160,49 @@ function Resolve-UsbInstance([string]$InstanceId, [string]$HardwareId, [switch]$
     $found[0].InstanceId
 }
 
+# The radios route C knows how to take over (Docs/Research/AapAccess.md 8.5 Intel, 8.26
+# MediaTek). HardwareId: the radio's devnode (for a composite device, its Bluetooth function).
+# Provider: the vendor package's provider, which the restore goes back to. Inf: the takeover INF
+# in Driver/Takeover. State: the state file in the backup folder (the Intel name predates the
+# profiles and stays, so older state files keep working). UsbIp: the VID:PID usbip prints.
+$RadioProfiles = [ordered]@{
+    Intel    = @{ Name = 'Intel'; HardwareId = 'USB\VID_8087&PID_0033'; Provider = '^Intel'
+                  Inf = 'ApdHciBridge.inf'; State = 'intel-takeover.state.json'; UsbIp = '8087:0033' }
+    MediaTek = @{ Name = 'MediaTek'; HardwareId = 'USB\VID_0E8D&PID_0616&MI_00'; Provider = '^Mediatek'
+                  Inf = 'ApdHciBridgeMediaTek.inf'; State = 'mediatek-takeover.state.json'; UsbIp = '0e8d:0616' }
+}
+
+# The profile for -Radio, or else the one known radio present on this PC as a physical device.
+function Get-RadioProfile([string]$Radio) {
+    if ($Radio) {
+        if (-not $RadioProfiles.Contains($Radio)) {
+            throw "Unknown radio '$Radio'; known: $($RadioProfiles.Keys -join ', ')."
+        }
+        return $RadioProfiles[$Radio]
+    }
+    $present = @($RadioProfiles.Values | Where-Object {
+            $prefix = '^' + [regex]::Escape($_.HardwareId) + '\\'
+            @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match $prefix } |
+                Where-Object { Test-PhysicalUsbDevice $_.InstanceId }).Count -gt 0
+        })
+    if ($present.Count -ne 1) {
+        throw "Found $($present.Count) known radio(s) on this PC; pass -Radio ($($RadioProfiles.Keys -join ' or '))."
+    }
+    $present[0]
+}
+
+# -HardwareId when given, else the one of $Known that a present physical device has.
+function Resolve-KnownHardwareId([string]$HardwareId, [string[]]$Known) {
+    if ($HardwareId) { return $HardwareId }
+    $present = @($Known | Where-Object {
+            $prefix = '^' + [regex]::Escape($_) + '\\'
+            @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match $prefix } |
+                Where-Object { Test-PhysicalUsbDevice $_.InstanceId }).Count -gt 0
+        })
+    if ($present.Count -ne 1) { throw "Found $($present.Count) of $($Known -join ', '); pass -HardwareId." }
+    $present[0]
+}
+
 # The newest Windows SDK copy of a tool such as makecat.exe or signtool.exe.
 function Find-WindowsSdkTool([string]$Name) {
     $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\$Name" -ErrorAction SilentlyContinue |
@@ -170,4 +213,5 @@ function Find-WindowsSdkTool([string]$Name) {
 }
 
 Export-ModuleMember -Function Get-DeviceDriverCandidates, Install-DeviceDriver, Get-DeviceDriverInf,
-    Resolve-BackupDir, Test-PhysicalUsbDevice, Resolve-UsbInstance, Find-WindowsSdkTool
+    Resolve-BackupDir, Test-PhysicalUsbDevice, Resolve-UsbInstance, Find-WindowsSdkTool, Get-RadioProfile,
+    Resolve-KnownHardwareId

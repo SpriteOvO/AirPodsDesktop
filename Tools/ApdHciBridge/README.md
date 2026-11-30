@@ -31,7 +31,7 @@ transfer payloads.
 `--persist` keeps the bridge running when the device goes away (disable, sleep, re-enumeration):
 it drops the session, waits for the device and serves it again. The usbip-win2 client retries
 the attach by itself, so the virtual radio comes back without anyone running `attach`. `--log
-FILE` appends the log to a file. `Driver/IntelTakeover/Install-BridgeTask.ps1` runs the bridge
+FILE` appends the log to a file. `Driver/Takeover/Install-BridgeTask.ps1` runs the bridge
 this way at startup as SYSTEM and makes the attach persistent (`usbip port --stash`);
 `Uninstall-BridgeTask.ps1` removes it.
 
@@ -66,15 +66,29 @@ adds a `sco pacing` line. See `Source/ScoPacer.h` for the rules.
 
 ## Driver scripts
 
-`Driver/IntelTakeover` and `Driver/MsiTest` hold no machine-specific values. Each script takes
-`-BackupDir`, the folder made in the backup step that holds `RESCUE.txt`, the scripts' state
-files and transcripts; setting `APD_BLUETOOTH_BACKUP` once per machine does the same. The device
-is the one present physical device with the expected hardware ID (`8087:0033`, or `1462:7D99`
-for the MSI test), told apart from the usbip-win2 copy by its PCI host controller; `-InstanceId`
-overrides that. `Install-Takeover.ps1` records which Intel package (`oemNN.inf`) the radio was on,
-and `Restore-IntelDriver.ps1` goes back to it (`-IntelInf` overrides; an older state file falls
-back to the one Intel Bluetooth package in the Driver Store that fits the radio). The Windows SDK
-tools are the newest installed. Helpers are in `Driver/DeviceDriver.psm1`.
+`Driver/Takeover` and `Driver/MsiTest` hold no machine-specific values. A radio profile in
+`Driver/DeviceDriver.psm1` names what differs between radios: the devnode's hardware ID (for the
+MediaTek RZ616 the Bluetooth function `MI_00` of a composite device), the vendor package's
+provider, the takeover INF, the state file and the VID:PID usbip shows. The profiles are
+`Intel` (`8087:0033`, `ApdHciBridge.inf`) and `MediaTek` (`0E8D:0616`, `ApdHciBridgeMediaTek.inf`);
+each script takes `-Radio`, and without it uses the one known radio present on the PC.
+
+Each script takes `-BackupDir`, the folder that holds `RESCUE.txt`, the scripts' state files and
+transcripts; setting `APD_BLUETOOTH_BACKUP` once per machine does the same. `Backup-Radio.ps1`
+makes that folder before a takeover: driver and device lists, the vendor package exported with
+`pnputil /export-driver`, registry exports, a restore point and `RESCUE.txt`. The folder holds
+the PC's Bluetooth address, so it stays outside the repository. The device is the one present
+physical device with the profile's hardware ID (`1462:7D99` or `1462:7D76` for the MSI test),
+told apart from the usbip-win2 copy by its PCI host controller; `-InstanceId` overrides that.
+`Install-Takeover.ps1` records which vendor package (`oemNN.inf`) the radio was on, and
+`Restore-VendorDriver.ps1` (formerly `Restore-IntelDriver.ps1`) goes back to it (`-VendorInf`
+overrides; a state file without it falls back to the one package from the vendor in the Driver
+Store that fits the radio). The Windows SDK tools are the newest installed.
+
+A radio that is a composite function has no `GUID_DEVINTERFACE_USB_DEVICE` interface (usbhub
+registers that only for the device), so `ApdHciBridgeMediaTek.inf` makes WinUSB register the
+bridge's own interface GUID `{5A782440-F118-4820-96D4-3C257DF185F8}`, and the bridge looks a
+device up by either.
 
 `Install-BridgeTask.ps1` also puts `Repair-Takeover.ps1`, `DeviceDriver.psm1` and
 `takeover.json` (the radio and the takeover package recorded by `Install-Takeover.ps1`) in

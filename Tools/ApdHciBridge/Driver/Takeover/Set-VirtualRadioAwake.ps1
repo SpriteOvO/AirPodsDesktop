@@ -1,16 +1,17 @@
-# Keep the VIRTUAL Intel radio (the one usbip-win2 presents) out of selective suspend.
+# Keep the VIRTUAL radio (the one usbip-win2 presents) out of selective suspend.
 # USB/IP carries no remote wakeup, so while BTHUSB has the virtual radio suspended nothing reads
 # HCI events, and a connection the AirPods start would go unnoticed (design D3).
 # This is the "Allow the computer to turn off this device to save power" setting, per devnode,
 # through the WDM power-policy WMI class. Run in an elevated PowerShell while it is attached.
 # Undo: run again with -Allow.
 # -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the transcript.
-# -InstanceId picks the virtual radio; by default the one present virtual 8087:0033 is used.
-param([string]$BackupDir, [string]$InstanceId, [switch]$Allow)
+# -Radio Intel|MediaTek picks the profile (DeviceDriver.psm1); by default the one known radio on
+# this PC. -InstanceId picks the virtual devnode; by default the one present virtual radio.
+param([string]$BackupDir, [string]$InstanceId, [string]$Radio, [switch]$Allow)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
 $backup = Resolve-BackupDir $BackupDir
-$virtual = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033' -Virtual
+$virtual = Resolve-UsbInstance $InstanceId (Get-RadioProfile $Radio).HardwareId -Virtual
 
 Start-Transcript -Path (Join-Path $backup 'virtual-radio-power.log') -Force | Out-Null
 try {

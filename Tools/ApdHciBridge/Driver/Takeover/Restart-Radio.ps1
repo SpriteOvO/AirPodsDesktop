@@ -1,14 +1,15 @@
-# Restart the Intel radio devnode so a newly selected driver actually loads.
+# Restart the radio devnode so a newly selected driver actually loads.
 # The Bluetooth Support Service (bthserv) holds the running BTHUSB stack open and vetoes the
 # removal (Kernel-PnP event 225 on 2026-11-30), so stop it, restart the device, start it again.
 # Run in an elevated PowerShell. Bluetooth drops for the duration.
 # -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the transcript.
-# -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
-param([string]$BackupDir, [string]$InstanceId)
+# -Radio Intel|MediaTek picks the profile (DeviceDriver.psm1); by default the one known radio on
+# this PC. -InstanceId picks the devnode; by default the one present physical radio.
+param([string]$BackupDir, [string]$InstanceId, [string]$Radio)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
 $backup = Resolve-BackupDir $BackupDir
-$instance = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033'
+$instance = Resolve-UsbInstance $InstanceId (Get-RadioProfile $Radio).HardwareId
 
 function Get-RunningStack {
     # Keep this file ASCII: Windows PowerShell 5.1 reads a BOM-less script in the ANSI code
@@ -22,7 +23,7 @@ function Get-RunningStack {
     $stack
 }
 
-Start-Transcript -Path (Join-Path $backup 'intel-radio-restart.log') -Force | Out-Null
+Start-Transcript -Path (Join-Path $backup 'radio-restart.log') -Force | Out-Null
 try {
     if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Run this from an elevated PowerShell.'

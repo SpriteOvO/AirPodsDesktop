@@ -1,4 +1,4 @@
-# I3: bind the MSI Mystic Light controller (USB\VID_1462&PID_7D99) to WinUSB.
+# I3: bind an MSI Mystic Light controller (1462:7D99 or 1462:7D76) to WinUSB.
 # Run in an elevated PowerShell. Undo with Uninstall-TestDriver.ps1 in this folder.
 #
 # What it changes:
@@ -9,15 +9,16 @@
 #   4. Adds the package to the Driver Store and forces it onto the MSI device only.
 #
 # -BackupDir (or APD_BLUETOOTH_BACKUP): this PC's backup folder, for the state file and log.
-# -InstanceId picks the device; by default the one present physical 1462:7D99 is used.
-param([string]$BackupDir, [string]$InstanceId)
+# -HardwareId picks the controller; by default the one of 1462:7D99 and 1462:7D76 present.
+# -InstanceId picks the device; by default the one present physical device with that ID.
+param([string]$BackupDir, [string]$InstanceId, [string]$HardwareId)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 Import-Module (Join-Path $here '..\DeviceDriver.psm1') -Force
 $stage = [IO.Path]::GetFullPath((Join-Path $here '..\..\Build\MsiTestPackage'))
 $backup = Resolve-BackupDir $BackupDir
 $stateFile = Join-Path $backup 'msi-test-driver.state.json'
-$hwid = 'USB\VID_1462&PID_7D99'
+$hwid = Resolve-KnownHardwareId $HardwareId @('USB\VID_1462&PID_7D99', 'USB\VID_1462&PID_7D76')
 $instance = Resolve-UsbInstance $InstanceId $hwid
 $makecat = Find-WindowsSdkTool 'makecat.exe'
 $signtool = Find-WindowsSdkTool 'signtool.exe'

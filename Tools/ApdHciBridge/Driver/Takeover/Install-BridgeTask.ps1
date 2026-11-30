@@ -27,14 +27,16 @@
 # -PaceSco: hold SCO OUT back to the rate SCO IN arrives at, against the Data_Buffer_Overflow
 # events during HFP (experimental; see 8.24).
 # -BackupDir (or APD_BLUETOOTH_BACKUP) is the backup folder of this PC, for the transcript.
-# -InstanceId picks the physical radio; by default the one present physical 8087:0033 is used.
-param([string]$BackupDir, [string]$InstanceId, [switch]$InjectAap, [int]$AapHoldSeconds = 0,
+# -Radio Intel|MediaTek picks the profile (DeviceDriver.psm1); by default the one known radio on
+# this PC. -InstanceId picks the devnode; by default the one present physical radio.
+param([string]$BackupDir, [string]$InstanceId, [string]$Radio, [switch]$InjectAap, [int]$AapHoldSeconds = 0,
     [ValidatePattern('^[0-9A-Fa-f]{8}$')][string]$AapMask = 'FFFFFFFF', [switch]$KickAttach,
     [switch]$PaceSco)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') -Force
 $backup = Resolve-BackupDir $BackupDir
-$instance = Resolve-UsbInstance $InstanceId 'USB\VID_8087&PID_0033'
+$radioProfile = Get-RadioProfile $Radio
+$instance = Resolve-UsbInstance $InstanceId $radioProfile.HardwareId
 # Release, so the RelWithDebInfo copy can keep running (and stay locked) during development.
 $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Build\Release\ApdHciBridge.exe'))
 $binDir = Join-Path $env:ProgramFiles 'ApdHciBridge'
@@ -87,7 +89,7 @@ try {
     # The app's one-click repair (8.25): it runs the script from here, elevated. Only
     # administrators can write this folder, so what runs elevated is what this script put here.
     Copy-Item (Join-Path $PSScriptRoot 'Repair-Takeover.ps1'), (Join-Path $PSScriptRoot '..\DeviceDriver.psm1') $binDir -Force
-    $takeoverState = Join-Path $backup 'intel-takeover.state.json'
+    $takeoverState = Join-Path $backup $radioProfile.State
     $takeoverInf = if (Test-Path $takeoverState) { (Get-Content $takeoverState -Raw | ConvertFrom-Json).oemInf } else { $null }
     if ($takeoverInf) {
         @{ instance = $instance; takeoverInf = $takeoverInf } | ConvertTo-Json | Set-Content (Join-Path $binDir 'takeover.json')
@@ -130,17 +132,17 @@ try {
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
         -MultipleInstances IgnoreNew -StartWhenAvailable
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'AirPodsDesktop route C prototype: USB/IP bridge for the Intel radio' -Force | Out-Null
+        -Settings $settings -Description "AirPodsDesktop route C prototype: USB/IP bridge for the $($radioProfile.Name) radio" -Force | Out-Null
     Start-ScheduledTask -TaskName $taskName
     "Task registered and started: $((Get-ScheduledTask -TaskName $taskName).State)"
 
     # "port --stash" stashes what is imported right now, so wait until the radio is attached
     # (it may be in the middle of moving from another bridge to the task's).
     $deadline = (Get-Date).AddSeconds(90)
-    while (-not ((& $usbip port) -match '8087:0033') -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+    while (-not ((& $usbip port) -match $radioProfile.UsbIp) -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
     "Imported devices now:"
     & $usbip port
-    if (-not ((& $usbip port) -match '8087:0033')) { throw 'The radio is not attached; nothing to stash. Run usbip attach -r 127.0.0.1 -b 1-1, then this script again.' }
+    if (-not ((& $usbip port) -match $radioProfile.UsbIp)) { throw 'The radio is not attached; nothing to stash. Run usbip attach -r 127.0.0.1 -b 1-1, then this script again.' }
     & $usbip port --stash
     "Persistent (stashed) devices:"
     & $usbip list --stashed

@@ -1,4 +1,5 @@
-; WinUSB binding for the I3 test device only: the MSI Mystic Light controller (1462:7D99).
+; WinUSB binding for the I3 test device only: an MSI Mystic Light controller (1462:7D99 on the
+; first PC, 1462:7D76 on the second).
 ; Development use on one machine; see Docs/Research/AapAccess.md section 8.12.
 ; Uses the inbox winusb.inf sections, so the package carries no binaries of its own.
 
@@ -16,6 +17,7 @@ PnpLockdown = 1
 
 [Standard.NTamd64]
 %DeviceName% = USB_Install, USB\VID_1462&PID_7D99
+%DeviceName% = USB_Install, USB\VID_1462&PID_7D76
 
 [USB_Install]
 Include = winusb.inf

@@ -54,12 +54,21 @@ std::wstring DevNodeService(const std::wstring &instanceId)
     return buf;
 }
 
-std::wstring UsbDeviceInterfacePath(const std::wstring &instanceId)
+// The interface WinUSB registers for a radio that is a function of a composite device (the
+// MediaTek RZ616's MI_00): usbhub registers GUID_DEVINTERFACE_USB_DEVICE only for the device, so
+// the takeover INF names this one in DeviceInterfaceGUIDs (ApdHciBridgeMediaTek.inf, 8.26).
+// {5A782440-F118-4820-96D4-3C257DF185F8}
+constexpr GUID kApdBridgeInterface = {
+    0x5a782440, 0xf118, 0x4820, {0x96, 0xd4, 0x3c, 0x25, 0x7d, 0xf1, 0x85, 0xf8}};
+
+// A whole device by GUID_DEVINTERFACE_USB_DEVICE, a composite function by the bridge's GUID.
+constexpr const GUID *kDeviceInterfaces[] = {&GUID_DEVINTERFACE_USB_DEVICE, &kApdBridgeInterface};
+
+std::wstring InterfacePath(const std::wstring &instanceId, const GUID &guid)
 {
     ULONG len = 0;
     if (CM_Get_Device_Interface_List_SizeW(
-            &len, const_cast<LPGUID>(&GUID_DEVINTERFACE_USB_DEVICE),
-            const_cast<DEVINSTID_W>(instanceId.c_str()),
+            &len, const_cast<LPGUID>(&guid), const_cast<DEVINSTID_W>(instanceId.c_str()),
             CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS ||
         len <= 1)
     {
@@ -67,13 +76,22 @@ std::wstring UsbDeviceInterfacePath(const std::wstring &instanceId)
     }
     std::wstring list(len, L'\0');
     if (CM_Get_Device_Interface_ListW(
-            const_cast<LPGUID>(&GUID_DEVINTERFACE_USB_DEVICE),
-            const_cast<DEVINSTID_W>(instanceId.c_str()), list.data(), len,
-            CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS)
+            const_cast<LPGUID>(&guid), const_cast<DEVINSTID_W>(instanceId.c_str()), list.data(),
+            len, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS)
     {
         return {};
     }
     return std::wstring(list.c_str()); // first entry of the multi-sz
+}
+
+std::wstring UsbDeviceInterfacePath(const std::wstring &instanceId)
+{
+    for (const auto *guid : kDeviceInterfaces) {
+        if (auto path = InterfacePath(instanceId, *guid); !path.empty()) {
+            return path;
+        }
+    }
+    return {};
 }
 
 bool ReadDescriptor(WINUSB_INTERFACE_HANDLE h, UCHAR type, std::vector<uint8_t> &out, ULONG size)
@@ -116,22 +134,26 @@ UsbIp::Speed InferSpeed(
 std::vector<std::wstring> WinUsbDevice::ListWinUsbDevices()
 {
     std::vector<std::wstring> result;
-    HDEVINFO set = SetupDiGetClassDevsW(
-        &GUID_DEVINTERFACE_USB_DEVICE, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-    if (set == INVALID_HANDLE_VALUE) {
-        return result;
-    }
-    SP_DEVINFO_DATA info{sizeof(info)};
-    for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &info); ++i) {
-        wchar_t id[MAX_DEVICE_ID_LEN]{};
-        if (CM_Get_Device_IDW(info.DevInst, id, MAX_DEVICE_ID_LEN, 0) != CR_SUCCESS) {
+    for (const auto *guid : kDeviceInterfaces) {
+        HDEVINFO set =
+            SetupDiGetClassDevsW(guid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+        if (set == INVALID_HANDLE_VALUE) {
             continue;
         }
-        if (EqualsIgnoreCase(DevNodeService(id), L"WinUSB")) {
-            result.emplace_back(id);
+        SP_DEVINFO_DATA info{sizeof(info)};
+        for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &info); ++i) {
+            wchar_t id[MAX_DEVICE_ID_LEN]{};
+            if (CM_Get_Device_IDW(info.DevInst, id, MAX_DEVICE_ID_LEN, 0) != CR_SUCCESS) {
+                continue;
+            }
+            if (EqualsIgnoreCase(DevNodeService(id), L"WinUSB") &&
+                std::find(result.begin(), result.end(), id) == result.end())
+            {
+                result.emplace_back(id);
+            }
         }
+        SetupDiDestroyDeviceInfoList(set);
     }
-    SetupDiDestroyDeviceInfoList(set);
     return result;
 }
 
@@ -160,7 +182,7 @@ std::unique_ptr<WinUsbDevice> WinUsbDevice::Open(const std::wstring &instanceId,
     }
     const auto path = UsbDeviceInterfacePath(instanceId);
     if (path.empty()) {
-        error = "no GUID_DEVINTERFACE_USB_DEVICE interface for the device";
+        error = "no GUID_DEVINTERFACE_USB_DEVICE or bridge interface for the device";
         return nullptr;
     }
 

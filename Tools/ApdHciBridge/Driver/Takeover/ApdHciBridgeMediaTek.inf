@@ -1,0 +1,46 @@
+; Route C takeover INF for a MediaTek Bluetooth radio (Docs/Research/AapAccess.md 8.24, 8.26).
+; Binds the radio's Bluetooth function to the inbox winusb.sys so ApdHciBridge can own it.
+;
+; Same rules as ApdHciBridge.inf (Intel): it matches only a COMPATIBLE ID, never the hardware ID,
+; so MediaTek's own package (hardware-ID match, WHQL) keeps winning on the virtual radio that
+; usbip-win2 presents, and Install-Takeover.ps1 selects this package for one devnode only.
+;
+; The RZ616 (0E8D:0616) is a composite device: the radio is the function MI_00 that usbccgp
+; creates, not the device. usbhub registers GUID_DEVINTERFACE_USB_DEVICE only for the device, so
+; WinUSB registers the bridge's own interface GUID here, and ApdHciBridge opens the function by it.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider    = %ProviderName%
+CatalogFile = ApdHciBridgeMediaTek.cat
+DriverVer   = 12/01/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\COMPAT_VID_0e8d&Class_e0&SubClass_01&Prot_01
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+; Keep the radio awake: USB/IP carries no suspend/resume (design D3).
+HKR,,DeviceIdleEnabled,0x00010001,0
+; ApdHciBridge's interface GUID (WinUsbDevice.cpp, kApdBridgeInterface).
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{5A782440-F118-4820-96D4-3C257DF185F8}"
+
+[Strings]
+ProviderName = "AirPodsDesktop prototype"
+DeviceName   = "APD HCI bridge radio (MediaTek, WinUSB)"
