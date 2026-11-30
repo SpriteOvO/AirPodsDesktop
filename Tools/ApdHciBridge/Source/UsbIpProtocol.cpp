@@ -271,15 +271,24 @@ SetupPacket ParseSetup(const std::array<uint8_t, 8> &raw)
     return s;
 }
 
-std::optional<uint8_t> DeviceRecipientForReserved(uint8_t requestType)
+std::optional<uint8_t>
+VendorRecipientRewrite(uint8_t requestType, uint16_t index, std::span<const uint8_t> endpoints)
 {
     constexpr uint8_t kTypeMask = 0x60;
     constexpr uint8_t kTypeVendor = 0x40;
     constexpr uint8_t kRecipientMask = 0x1F;
+    constexpr uint8_t kRecipientEndpoint = 0x02;
     constexpr uint8_t kLastDefinedRecipient = 0x03; // other
-    if ((requestType & kTypeMask) != kTypeVendor ||
-        (requestType & kRecipientMask) <= kLastDefinedRecipient)
-    {
+    if ((requestType & kTypeMask) != kTypeVendor) {
+        return std::nullopt;
+    }
+    const uint8_t recipient = requestType & kRecipientMask;
+    const auto endpoint = static_cast<uint8_t>(index & 0xFF);
+    const bool reserved = recipient > kLastDefinedRecipient;
+    const bool notAnEndpoint =
+        recipient == kRecipientEndpoint &&
+        std::find(endpoints.begin(), endpoints.end(), endpoint) == endpoints.end();
+    if (!reserved && !notAnEndpoint) {
         return std::nullopt;
     }
     return static_cast<uint8_t>(requestType & ~kRecipientMask);

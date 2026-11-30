@@ -62,6 +62,13 @@ UsbIpServer::UsbIpServer(WinUsbDevice &device, Options options)
     if (_options.injectAap) {
         _injector.emplace(*_options.injectAap);
     }
+    for (const auto &iface : _device.Configuration().interfaces) {
+        for (const auto &alt : iface.altSettings) {
+            for (const auto &ep : alt.endpoints) {
+                _endpointAddresses.push_back(ep.address);
+            }
+        }
+    }
 }
 
 UsbIpServer::~UsbIpServer()
@@ -254,6 +261,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _sessionBroken = false;
         _resetSucceeded = false;
         _recipientRewrites = 0;
+        _controlTraceLines = 0;
         _scoPacer.Reset();
         if (_injector) {
             _injector->Reset();
@@ -668,12 +676,16 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
 
     WINUSB_SETUP_PACKET packet{};
     packet.RequestType = setup.requestType;
-    // WinUSB refuses a reserved recipient; MediaTek's register accesses use one (8.27).
-    if (const auto rewritten = UsbIp::DeviceRecipientForReserved(setup.requestType)) {
+    // MediaTek's register accesses name a reserved recipient or an endpoint that is not one;
+    // WinUSB refuses or loses them, so they go to the device (8.27).
+    if (const auto rewritten =
+            UsbIp::VendorRecipientRewrite(setup.requestType, setup.index, _endpointAddresses))
+    {
         packet.RequestType = *rewritten;
         if (++_recipientRewrites <= 3) {
-            Log("seq {}: vendor request type {:02x} has a reserved recipient; sent as {:02x}",
-                cmd.base.seqnum, setup.requestType, *rewritten);
+            Log("seq {}: vendor request type {:02x} index {:04x} is not for an endpoint; sent "
+                "as {:02x}",
+                cmd.base.seqnum, setup.requestType, setup.index, *rewritten);
         }
     }
     packet.Request = setup.request;
@@ -704,6 +716,15 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
     if (_options.verbose && length != setup.length) {
         Log("seq {}: wLength {} but transfer_buffer_length {}", cmd.base.seqnum, setup.length,
             length);
+    }
+    // HCI commands are the class requests 0x20/0x00 and are traced by HciTrace instead.
+    const bool hciCommand = setup.requestType == 0x20 && setup.request == 0x00;
+    if (_options.traceControl && !hciCommand && _controlTraceLines < kControlTraceLines) {
+        ++_controlTraceLines;
+        raw->traced = true;
+        Log("seq {}: control type {:02x} req {:02x} value {:04x} index {:04x} len {}",
+            cmd.base.seqnum, packet.RequestType, setup.request, setup.value, setup.index,
+            setup.length);
     }
     IssueOrFail(std::move(urb), "ControlTransfer", [=](OVERLAPPED *ov) {
         return WinUsb_ControlTransfer(
@@ -856,6 +877,9 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
         urb.buffer[11] = static_cast<uint8_t>(*_options.testProductId >> 8);
     }
 
+    if (urb.traced && status == 0) {
+        Log("seq {}: control done actual {}", seqnum, bytes);
+    }
     if (_options.verbose || (status != 0 && !urb.unlinked && !urb.iso)) {
         Log("seq {}: done ep {:02x} {} status {} (win32 {}) actual {}", seqnum, urb.ep,
             DirName(urb.direction), status, error, bytes);

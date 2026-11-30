@@ -210,17 +210,27 @@ void ClassifiesSpecialRequests()
     // CLEAR_FEATURE with a non-halt feature is not special.
     CHECK(classify({0x02, 0x01, 0x01, 0x00, 0x81, 0x00, 0x00, 0x00}) == SpecialRequest::None);
 
-    // MediaTek's register write and read (reserved recipient 0x1E) go out with recipient device;
-    // defined recipients, and standard or class requests, are left alone.
-    CHECK(UsbIp::DeviceRecipientForReserved(0x5E) == std::optional<uint8_t>{uint8_t{0x40}});
-    CHECK(UsbIp::DeviceRecipientForReserved(0xDE) == std::optional<uint8_t>{uint8_t{0xC0}});
-    CHECK(UsbIp::DeviceRecipientForReserved(0x44) == std::optional<uint8_t>{uint8_t{0x40}});
-    CHECK(!UsbIp::DeviceRecipientForReserved(0xC0));
-    CHECK(!UsbIp::DeviceRecipientForReserved(0x41));
-    CHECK(!UsbIp::DeviceRecipientForReserved(0x43));
-    CHECK(!UsbIp::DeviceRecipientForReserved(0x3E)); // class, reserved recipient
-    CHECK(!UsbIp::DeviceRecipientForReserved(0x1E)); // standard, reserved recipient
-    CHECK(!UsbIp::DeviceRecipientForReserved(0x20)); // HCI command
+    // MediaTek's register accesses go out with recipient device: Linux's (reserved recipient
+    // 0x1E) and the Windows driver's (endpoint recipient, register address in wIndex, as
+    // traced on the RZ616). Real endpoint requests, other recipients, and standard or class
+    // requests are left alone.
+    const std::vector<uint8_t> eps{0x81, 0x82, 0x02, 0x83, 0x03, 0x8A, 0x0A}; // RZ616
+    auto rewrite = [&eps](uint8_t type, uint16_t index) {
+        return UsbIp::VendorRecipientRewrite(type, index, eps);
+    };
+    CHECK(rewrite(0x5E, 0x0018) == std::optional<uint8_t>{uint8_t{0x40}});
+    CHECK(rewrite(0xDE, 0x0018) == std::optional<uint8_t>{uint8_t{0xC0}});
+    CHECK(rewrite(0x42, 0x03BC) == std::optional<uint8_t>{uint8_t{0x40}});
+    CHECK(rewrite(0xC2, 0x2610) == std::optional<uint8_t>{uint8_t{0xC0}});
+    CHECK(!rewrite(0x42, 0x0082)); // a real endpoint
+    CHECK(!rewrite(0xC2, 0x000A));
+    CHECK(!rewrite(0xC0, 0x0008));
+    CHECK(!rewrite(0x41, 0x03BC));
+    CHECK(!rewrite(0x43, 0x0000));
+    CHECK(!rewrite(0x22, 0x03BC)); // class, endpoint
+    CHECK(!rewrite(0x3E, 0x0000)); // class, reserved recipient
+    CHECK(!rewrite(0x1E, 0x0000)); // standard, reserved recipient
+    CHECK(!rewrite(0x20, 0x0000)); // HCI command
 
     const auto s = UsbIp::ParseSetup({0xA1, 0x01, 0x34, 0x12, 0x02, 0x00, 0x40, 0x00});
     CHECK(s.IsDeviceToHost());

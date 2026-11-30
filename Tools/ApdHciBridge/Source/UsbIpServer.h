@@ -45,6 +45,10 @@ public:
         bool verbose{false};
         // Log HCI command and event metadata (names, status, modes; see HciTrace.h).
         bool hciTrace{false};
+        // Log the setup fields and result of every control transfer that is not an HCI
+        // command (vendor and standard requests), never their data; at most kControlTraceLines
+        // per session (8.27).
+        bool traceControl{false};
         // Hold SCO OUT transfers back to the rate SCO IN arrives at (ScoPacer.h, 8.24).
         bool paceSco{false};
         // I8: open an AAP channel to this peer through the proxy (AapInjector.h).
@@ -93,6 +97,7 @@ private:
         bool unlinked{false};
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
+        bool traced{false};                // a control transfer logged under --trace-control
         bool hciEvent{false}; // interrupt IN read: an HCI event (traced under --hci-trace)
         bool aclIn{false};    // bulk IN read: ACL data
         bool proxy{false};    // the proxy's own ACL write: no USB/IP reply
@@ -192,8 +197,11 @@ private:
     std::condition_variable _drained;
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
-    bool _resetSucceeded{false};    // an HCI_Reset succeeded in this session (design D3)
-    uint64_t _recipientRewrites{0}; // reserved-recipient vendor requests this session (8.27)
+    bool _resetSucceeded{false};             // an HCI_Reset succeeded in this session (design D3)
+    uint64_t _recipientRewrites{0};          // vendor requests sent to the device instead (8.27)
+    std::vector<uint8_t> _endpointAddresses; // every endpoint of every alternate setting
+    uint32_t _controlTraceLines{0};          // --trace-control lines this session
+    static constexpr uint32_t kControlTraceLines = 400;
     PendingMap _pending;
     IsoStats _isoStats;
     // --pace-sco: OUT transfers waiting for IN credit, oldest first, in the pacer's order. Not in
