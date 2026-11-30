@@ -2,8 +2,8 @@
 
 Route C prototype from `Docs/Research/AapAccess.md` section 8. Exports one USB device that is
 bound to WinUSB over USB/IP (protocol 1.1.1) on `127.0.0.1`, so the usbip-win2 client can attach
-it as a virtual device. This stage forwards traffic transparently: it has no HCI parsing and no
-injection yet, and isochronous transfers are not implemented.
+it as a virtual device. This stage forwards traffic transparently: it can trace HCI metadata but
+changes nothing, has no injection yet, and does not implement isochronous transfers.
 
 Not part of the AirPodsDesktop build. Build it on its own:
 
@@ -27,6 +27,12 @@ The bridge refuses to open a device whose function driver is not WinUSB, and it 
 the loopback interface. It logs metadata (sequence numbers, endpoints, lengths, status), never
 transfer payloads.
 
+`--hci-trace` adds one line per HCI command and event: its name, plus only the fields that
+`Source/HciTrace.cpp` names explicitly (status, connection handle, link type, disconnect
+reason, scan and sniff modes). Addresses, keys, names, class of device and advertising data are
+never decoded. Completed-packet counts and advertising reports are counted and summarized
+every 5 s instead of logged one by one.
+
 ## Layout
 
 | File | Role |
@@ -35,7 +41,9 @@ transfer payloads.
 | `Source/UsbDescriptors.*` | Pure descriptor parser; routes endpoints to interfaces |
 | `Source/WinUsbDevice.*` | WinUSB device: open by instance ID, interfaces, alternate settings |
 | `Source/UsbIpServer.*` | TCP server, URB dispatch, unlink, I/O completion port |
+| `Source/HciTrace.*` | Pure HCI metadata decoder (allowlist) and the noisy-packet summarizer |
 | `Tests/UsbIpProtocolTests.cpp` | Codec and parser tests (kernel doc captures, measured descriptors) |
+| `Tests/HciTraceTests.cpp` | Decoder tests, including that addresses and keys stay out of the log |
 
 Protocol facts come from the Linux kernel USB/IP protocol document and the uapi header; no
 Linux code is used. The special control requests (clear halt, set interface, set

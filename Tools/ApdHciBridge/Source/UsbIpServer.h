@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "HciTrace.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
 
@@ -36,6 +37,8 @@ public:
         uint16_t port{UsbIp::kDefaultPort};
         std::string busId{"1-1"};
         bool verbose{false};
+        // Log HCI command and event metadata (names, status, modes; see HciTrace.h).
+        bool hciTrace{false};
         // Test only: report this idProduct instead of the device's, in DEVLIST/IMPORT and in the
         // device descriptor, so the virtual copy does not match the INF that claims the
         // physical device. Main refuses it for Bluetooth radios.
@@ -69,7 +72,11 @@ private:
         bool unlinked{false};
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
+        bool hciEvent{false};              // interrupt IN read, traced under --hci-trace
     };
+
+    // Feeds one described HCI packet to the tracer and logs what it returns.
+    void TraceHci(const Hci::Described &d);
 
     void HandleConnection(SOCKET s);
     void RunUrbSession(SOCKET s);
@@ -101,6 +108,9 @@ private:
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
     std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>> _pending;
+
+    std::mutex _traceMutex; // commands are traced on the session thread, events on completion
+    Hci::Tracer _tracer;
 };
 
 } // namespace Bridge

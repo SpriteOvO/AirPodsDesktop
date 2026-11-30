@@ -1,10 +1,11 @@
 //
-// ApdHciBridge prototype, step I3 of Docs/Research/AapAccess.md section 8.5: export one
-// WinUSB-bound USB device over USB/IP on 127.0.0.1, transparently, with no HCI parsing yet.
+// ApdHciBridge prototype, steps I3-I5 of Docs/Research/AapAccess.md section 8.5: export one
+// WinUSB-bound USB device over USB/IP on 127.0.0.1, transparently. --hci-trace logs HCI
+// command and event metadata (allowlisted fields only, see HciTrace.h); nothing is changed.
 //
 //   ApdHciBridge --list
 //   ApdHciBridge --instance "USB\VID_xxxx&PID_yyyy\..." [--port 3240] [--busid 1-1] [--verbose]
-//                [--test-product-id HHHH]
+//                [--hci-trace] [--test-product-id HHHH]
 //
 // Then, in another console: usbip.exe attach -r 127.0.0.1 -b 1-1
 //
@@ -92,7 +93,7 @@ int Usage()
     std::fputs(
         "usage: ApdHciBridge --list\n"
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
-        "[--verbose] [--test-product-id HHHH]\n",
+        "[--verbose] [--hci-trace] [--test-product-id HHHH]\n",
         stderr);
     return 2;
 }
@@ -122,6 +123,9 @@ int wmain(int argc, wchar_t **argv)
         }
         else if (arg == L"--verbose") {
             options.verbose = true;
+        }
+        else if (arg == L"--hci-trace") {
+            options.hciTrace = true;
         }
         else if (arg == L"--test-product-id" && hasValue) {
             options.testProductId = static_cast<uint16_t>(std::stoul(argv[++i], nullptr, 16));

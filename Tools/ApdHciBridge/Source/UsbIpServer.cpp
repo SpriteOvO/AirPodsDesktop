@@ -300,6 +300,10 @@ void UsbIpServer::HandleSubmit(const UsbIp::CmdSubmit &cmd, std::vector<uint8_t>
         return;
     }
 
+    // HCI events arrive on the interrupt IN endpoint (Bluetooth Core, Vol 4, Part B).
+    urb->hciEvent = _options.hciTrace && cmd.base.direction == UsbIp::kDirIn &&
+                    pipe->endpoint.type == UsbDesc::TransferType::Interrupt;
+
     auto *raw = urb.get();
     const auto handle = pipe->handle;
     const auto length = static_cast<ULONG>(raw->buffer.size());
@@ -386,6 +390,12 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
     packet.Value = setup.value;
     packet.Index = setup.index;
     packet.Length = setup.length;
+
+    // HCI commands are the class request bmRequestType 0x20 / bRequest 0x00 (Bluetooth Core,
+    // Vol 4, Part B). Traced when issued: the data stage is already here.
+    if (_options.hciTrace && setup.requestType == 0x20 && setup.request == 0x00) {
+        TraceHci(Hci::DescribeCommand(urb->buffer));
+    }
 
     auto *raw = urb.get();
     const auto length = static_cast<ULONG>(raw->buffer.size());
@@ -514,6 +524,11 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
             DirName(urb.direction), status, error, bytes);
     }
 
+    if (urb.hciEvent && status == 0 && !urb.unlinked) {
+        const auto n = std::min<size_t>(bytes, urb.buffer.size());
+        TraceHci(Hci::DescribeEvent(std::span<const uint8_t>(urb.buffer.data(), n)));
+    }
+
     if (urb.unlinked) {
         SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, status}));
     }
@@ -528,6 +543,17 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
     }
     if (_pending.empty()) {
         _drained.notify_all();
+    }
+}
+
+void UsbIpServer::TraceHci(const Hci::Described &d)
+{
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    std::lock_guard lock(_traceMutex);
+    for (const auto &line : _tracer.Feed(d, nowMs)) {
+        Log("{}", line);
     }
 }
 

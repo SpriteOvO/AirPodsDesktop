@@ -1,0 +1,43 @@
+; Route C takeover INF (Docs/Research/AapAccess.md 8.3 D2, 8.5 I4).
+; Binds an Intel Bluetooth radio to the inbox winusb.sys so ApdHciBridge can own it.
+;
+; It deliberately matches only a COMPATIBLE ID, never the hardware ID. The virtual radio that
+; usbip-win2 presents carries the same hardware ID, and I3 showed that a package matching the
+; hardware ID also lands on the virtual copy. With a compatible-ID match, Intel's own package
+; (hardware-ID match, WHQL) should keep winning there. This package is never chosen by ranking
+; on purpose: Install-Takeover.ps1 selects it for one devnode with DiInstallDevice.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider    = %ProviderName%
+CatalogFile = ApdHciBridge.cat
+DriverVer   = 11/30/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\COMPAT_VID_8087&Class_E0&SubClass_01&Prot_01
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+; Keep the radio awake: USB/IP carries no suspend/resume, so an idle-suspended physical radio
+; would stop delivering HCI events to the virtual one (design D3). 0 is WinUSB's default too.
+HKR,,DeviceIdleEnabled,0x00010001,0
+
+[Strings]
+ProviderName = "AirPodsDesktop prototype"
+DeviceName   = "APD HCI bridge radio (Intel, WinUSB)"

@@ -843,7 +843,7 @@ AirPodsDesktop app ── named pipe（3.6 節的 allow-list 協定）── Apd
 
 **I2 通過。** 對方案 C 的意義：使用者端依賴的兩個第三方 kernel driver 是 WHQL 簽章，不需要 test mode，符合專案擁有者的規則；R1 的 attestation 政策模糊對這一版不適用。剩下的 usbip-win2 風險是作者自承的回歸（0.9.8.1 的大量 AI 輔助修改）與 issue #93 是否在這顆 radio 上重現 [U4]，兩者都在 I3、I5 驗證。
 
-### 8.12 I3 進度（2026-11-30）：原型 server 已完成，等待綁定測試裝置
+### 8.12 I3 結果（2026-11-30）：原型 server 通過
 
 **程式（分支 `proto/hci-bridge`，`Tools/ApdHciBridge/`，未 commit）**
 
@@ -912,7 +912,94 @@ AirPodsDesktop app ── named pipe（3.6 節的 allow-list 協定）── Apd
 
 **PnP 移除測試（11:28）：** attach 中由專案擁有者以提升權限執行 `pnputil /restart-device "USB\VID_1462&PID_7D99\7D9924101807"`。bridge 收到 `CM_NOTIFY_ACTION_DEVICEQUERYREMOVE`（action 2），1 ms 內停止服務、結束 session、關閉所有 handle，以 exit code 3 結束；`pnputil` 沒有被開著的 handle 擋下，實體裝置重新啟動後仍是 WINUSB、狀態 OK；虛擬裝置隨 session 消失。**通過。**
 
-**I3 結論：通過。** 控制傳輸（標準、class、interface 對象、短資料階段）、interrupt IN、UNLINK、SET_CONFIGURATION 的處理、loopback attach/detach、PnP 移除時主動釋放裝置，全部在真實的 usbip-win2 client 下運作。I5 還缺的是 isochronous（SCO）與 bulk（ACL）；bulk 與 interrupt 在 WinUSB 上走同一組 ReadPipe／WritePipe，風險較低（推論）。
+**I3 結論：通過。**（I4 的準備見 8.13 節。） 控制傳輸（標準、class、interface 對象、短資料階段）、interrupt IN、UNLINK、SET_CONFIGURATION 的處理、loopback attach/detach、PnP 移除時主動釋放裝置，全部在真實的 usbip-win2 client 下運作。I5 還缺的是 isochronous（SCO）與 bulk（ACL）；bulk 與 interrupt 在 WinUSB 上走同一組 ReadPipe／WritePipe，風險較低（推論）。
+
+### 8.13 I4 準備（2026-11-30）：接管 Intel radio
+
+**檔案（`Tools/ApdHciBridge/Driver/`）**
+
+| 檔案 | 內容 |
+|---|---|
+| `IntelTakeover/ApdHciBridge.inf` | `Include=winusb.inf`／`Needs=WINUSB.NT`；**只比對 compatible ID** `USB\COMPAT_VID_8087&Class_E0&SubClass_01&Prot_01`（限 Intel 的 Bluetooth class 裝置，不會套到其他廠牌的 dongle）；`DeviceIdleEnabled = 0`（D3：USB/IP 沒有 suspend，實體 radio 必須一直醒著） |
+| `DeviceDriver.psm1` | D2 的「單一 devnode 指定 driver」：以 `DI_ENUMSINGLEINF` 只從指定的 INF 建 driver 清單，再以 `DiInstallDevice` 只裝到指定的 instance ID，不受排名影響、不碰其他裝置。另有不安裝的 `Get-DeviceDriverCandidates` |
+| `IntelTakeover/Install-Takeover.ps1` | 需系統管理員。前置檢查（radio 必須在 `oem117.inf` 上、bridge 與 usbip 都在、沒有藍牙鍵盤滑鼠、還原點存在）→ catalog → 新的自簽憑證（30 天、只有 Code Signing、簽完即刪私鑰）→ Root＋TrustedPublisher → `pnputil /add-driver`（**不加 `/install`**）→ `DiInstallDevice` 只裝到 `USB\VID_8087&PID_0033\5&2AF8BBA2&0&14` |
+| `IntelTakeover/Restore-IntelDriver.ps1` | 需系統管理員。`usbip detach --all` → 以 `DiInstallDevice` 指定回 `oem117.inf` → 刪除接管套件（若指定失敗，刪除本身也會讓 Windows 重新排名而裝回 `oem117`）→ 移除憑證。RESCUE.txt 已加上這支腳本 |
+
+需要新的憑證，因為 I3 那張的私鑰已刪除；這是刻意的取捨：每個套件一張、用完即毀，而不是保留一把能持續簽章的私鑰。
+
+**已在本機驗證（不需權限、未改變系統）**
+
+- `Get-DeviceDriverCandidates` 對真實的 Intel devnode：`ApdHciBridge.inf` → 提供「APD HCI bridge radio (Intel, WinUSB)」，所以 compatible ID 比對成立；`oem117.inf` → 提供「Intel(R) Wireless Bluetooth(R)」，所以還原路徑成立；`oem154.inf`、`input.inf` → 不提供任何 driver。radio 前後都仍是 `oem117.inf`。
+- 三支腳本語法正確；`makecat` 試跑成功；INF 以 SetupAPI 開啟無誤；前置檢查中的藍牙輸入裝置數為 0。
+- **第一次執行失敗，未改變任何東西：** 試跑是在 PowerShell 7（.NET）做的，專案擁有者以 Windows PowerShell 5.1（.NET Framework）執行，而後者同時有 `System.Runtime.InteropServices.FILETIME` 與 `...ComTypes.FILETIME`，`Add-Type` 因名稱模稜兩可而在載入模組時失敗；腳本在建立憑證之前就結束（已確認：沒有憑證、沒有套件、沒有狀態檔、radio 仍在 `oem117.inf`）。修正為以兩個 `uint` 表示 FILETIME，並改在 `powershell.exe` 5.1 下重做所有試跑：模組載入成功，`SP_DEVINFO_DATA`／`SP_DEVINSTALL_PARAMS`／`SP_DRVINFO_DATA` 的封送大小為 32／584／1568，與原生 x64 一致，兩個 INF 對 Intel devnode 的比對結果與先前相同。**教訓：會以 5.1 執行的腳本，試跑必須用 5.1。**
+
+### 8.14 I4 結果（2026-11-30 11:48）
+
+- `Install-Takeover.ps1` 第二次執行成功：新憑證 thumbprint `05593229…2537`（2026-12-30 到期），私鑰已刪除；套件發布為 `oem155.inf`；`add-driver` 之後 radio 仍是 `oem117.inf`（證實不加 `/install` 時 Windows 不會自行套用）；`DiInstallDevice` 只裝到實體 radio，回報 **reboot required**。
+- 裝置屬性顯示 `oem155.inf`、service WINUSB、沒有 lower filter，但 **`DevNodeStatus` 帶 `DN_NEED_RESTART`，`pnputil /stack` 顯示實際執行中的仍是 BTHUSB＋ibtusb**，`BTH\MS_*` 子節點也都還在：新 driver 只是設定好、還沒載入，藍牙其實仍由 Intel 的 driver 運作。bridge 的 `WinUsb_Initialize` 因此回 `ERROR_NOT_SUPPORTED`（50）。推論：BTHUSB／ibtusb 的 stack 拒絕當場停止（藍牙服務或 profile driver 持有它），所以只能重新啟動裝置或重開機。
+- **D2 的排名實證：** 同一份輸出列出 Windows 對這個裝置的排名：`oem117.inf`（Intel、hardware ID）`00FF0000`「Best Ranked」，`oem155.inf`（我們、compatible ID）`00FF2000`「Outranked」。所以全新的虛擬 radio 依排名應該會拿到 Intel 的套件，正是 F-1 所需（I5 實測確認）。
+- **誰擋住了停止：** System 記錄的 Kernel-PnP 事件 225 指出 **`bthserv`**（Bluetooth Support Service，`svchost -k LocalService -s bthserv`）在 11:48:21 停止了這個裝置的移除。專案擁有者之後以 `pnputil /restart-device` 重啟，同樣沒有生效（stack 仍是 BTHUSB > ibtusb > ACPI > USBHUB3）。
+- 修正：`Restart-Radio.ps1` 先停 `bthserv`（`-Force` 會一併停掉依賴它的 `BluetoothUserService_*`）、重啟裝置、再啟動 `bthserv` 與原本在跑的依賴服務；同樣的步驟也併入 `Install-Takeover.ps1`，日後的接管不會再停在 `DN_NEED_RESTART`。對 D3 的意義：在實體 radio 仍由原生 stack 驅動時，任何換 driver 的動作都要先讓 `bthserv` 放手；接管之後，實體 radio 上只有 WinUSB 與 bridge，`bthserv` 只會開虛擬 radio（推論）。
+- `Restart-Radio.ps1`（11:53）照設計執行：停 `bthserv` → `pnputil /restart-device` 被拒，訊息為「裝置正在等待系統重新開機以完成先前的操作」→ 啟動 `bthserv` 與 1 個依賴服務 → 正確回報 NOT LOADED。**一旦 devnode 帶著待重開機旗標，`pnputil` 就不再允許重啟它**，停掉 `bthserv` 也無濟於事；必須重開機。併入 `Install-Takeover.ps1` 的 `bthserv` 處理是在 `DiInstallDevice` 之前就讓它放手，所以能避免進入這個狀態（推論，下次接管時驗證）。
+- 又一個 5.1 的陷阱：5.1 以 ANSI code page 讀沒有 BOM 的 `.ps1`，腳本中的中文字串（用來比對 `pnputil` 的在地化標籤「堆疊」）會變成 `??` 而讓 regex 失效。改為以字碼組出標籤；`Driver/` 下所有腳本與 INF 現在都是純 ASCII（已逐檔檢查）。
+- **重開機後（11:54:52）I4 通過：** 實際執行中的 stack 為 WINUSB > ACPI > USBHUB3，待重開機旗標已清除，`BTH\MS_*` 子節點全部消失（藍牙關閉），6 個鍵盤滑鼠介面正常，bridge `--list` 看得到 radio。
+
+### 8.15 I5 第一輪結果（2026-11-30 12:01）：透明轉送
+
+bridge 以 `--verbose` 開啟實體 radio（只記 metadata），`usbip list` 顯示「Intel Corp. : AX211 Bluetooth (8087:0033)」、兩個 E0/01/01 interface；`usbip attach` 成功、Full Speed。
+
+| 判準（8.5 I5） | 結果 |
+|---|---|
+| (1) 虛擬 devnode 綁到 `oem117.inf`，ibtusb 載入 | **通過。** `USB\VID_8087&PID_0033\2&3B7C36A2&0&1`「Intel(R) Wireless Bluetooth(R)」，`oem117.inf`、BTHUSB＋lower filter `ibtusb`，狀態 OK。實體 radio 仍是 `oem155.inf`／WINUSB。8.14 的排名預測成立，D2 的設計（接管 INF 只比對 compatible ID）證實可行 |
+| (2) 韌體載入、藍牙 radio 出現 | **通過。** 冷開機後實體控制器在 WinUSB 下沒有任何 driver 碰過，所以韌體一定是虛擬 radio 上的 ibtusb 經由 bridge 下載的：約 2.9 s 內 2,909 筆 bulk OUT（`0x02`）、77 筆 control OUT；之後出現第二次 SET_CONFIGURATION（推論：控制器切換到 operational firmware 後 host 重新設定）。ibtusb 在虛擬 instance 記錄的 `FWVersion` TLV 與接管前在實體 instance 記錄的**逐位元組相同**，其中 `1C 01 03` 為 image type 3（operational，依 [U20] 的定義）。`BTH\MS_BTHBRB`、`MS_BTHLE`、`MS_RFCOMM`、`MS_BTHPAN` 重新出現；BTHUSB 事件 18 與接管前的基準相同。**F-1 成立；R13（沒有 ACPI companion 時 ibtusb 無法啟動）在這顆 radio 上沒有發生；Q20 的前半回答為「可以啟動」，`_PRR` 是否會被呼叫仍未知** |
+| (3) 配對清單還在（Q16） | **通過。** AirPods 與 iPhone 的配對節點都在、狀態 OK。推論：配對以本機 radio 的藍牙位址為鍵，虛擬 radio 的位址與實體相同 |
+| (4) 連線與 A2DP | **通過。** 使用者確認播放聽起來正常、沒有察覺斷音。 13:40:11 在「設定 → 藍牙」按「連線」（省電仍開著，虛擬 radio 原本在 D2）：BTHUSB 立即把虛擬 radio 喚回 D0，先有一串 HCI command／event，13:40:14 起出現 ACL（bulk `0x02`）流量；AirPods 的 A2DP 與 Hands-Free 音訊端點都出現、狀態 OK。13:40:38 起 ACL OUT 穩定在每秒約 47 筆、約 32 KB/s（約 256 kbit/s；以位元率推論是 AAC，未驗證），每筆送出約 1 ms 內完成；7 byte 的 event 佔多數（推論：Number Of Completed Packets）。13:40:48–49 有一次約 0.7 s 的空檔，原因不明（使用者沒有聽到斷音，推論是暫停或切歌）。沒有任何錯誤 |
+| (5)–(6) HFP、其他裝置 | 待測 |
+| 錯誤 | 所有傳輸都成功；唯一的非零狀態是 host 主動取消的讀取（-104）。沒有收到 isochronous 請求、沒有 port reset 請求 |
+
+**新發現：虛擬 radio 會進 selective suspend。** 12:01:50 之後 BTHUSB 取消所有掛著的讀取、不再重新掛上，虛擬 radio 的最近電源狀態為 **D2**（實體 radio 依接管 INF 保持 D0）。USB/IP 沒有 remote wakeup，所以虛擬 radio 睡著時沒有人讀 HCI event；AirPods 主動發起的連線很可能不會被看到（推論，待測）。虛擬 radio 有 `MSPower_DeviceEnable`（`Enable = True`），也就是 Device Manager「允許電腦關閉這個裝置以節省電源」，可以逐 devnode 關掉：`Set-VirtualRadioAwake.ps1`（需系統管理員；`-Allow` 復原）。D3 據此補充：**實體與虛擬 radio 都必須保持清醒。**
+
+省電開著時的觀察（12:01–13:40）：虛擬 radio 每 10 分鐘被 BTHUSB 喚醒約 3 s 做例行工作，打開「設定 → 藍牙」頁面也會喚醒它（以命令長度推論為寫入本機名稱與 scan enable），之後再睡回去。**由主機發起的連線不受影響**：按「連線」時主機自己喚醒 radio（判準 4）。仍待測的是**由 AirPods 發起**的連線（打開充電盒、戴上），這一項才需要遠端喚醒，也才是 `Set-VirtualRadioAwake.ps1` 要比較的對象。
+
+**AirPods 發起的重連，第一次成功（省電仍開著）。** 13:42:12 AirPods 收進盒子：ACL 停止，Windows 移除三個音訊端點（Kernel-PnP 1010），13:42:14 BTHUSB 取消所有讀取、虛擬 radio 睡著。之後 88 s 完全沒有 USB/IP 流量。13:43:42.891 主機自己恢復讀取，第一個讀到的 event 為 12 byte，約 0.57 s 後出現 13 byte 的 event，13:43:50 起 A2DP 恢復到約 47 筆／s；使用者確認自動連回。以長度推論（log 不記內容）：12 byte 符合 Connection Request、13 byte 符合 Connection Complete、喚醒後的 10 byte command 符合 Accept Connection Request，而且整段沒有 16 byte 的 Create Connection，所以看起來是**遠端發起、主機接受**。
+
+**未解：是誰把主機叫醒的。** USB/IP 沒有喚醒訊息，bridge 在睡眠期間也沒有任何掛著的 URB，所以喚醒不是從 bridge 那一側來的。13:43:42 前後 Bluetooth、Kernel-PnP、Kernel-Power、USB 與 System 的事件記錄都沒有對應的項目。時間點也不是 10 分鐘的例行喚醒。可能的解釋（都未驗證）：usbip-win2 的 vhci 對 wait-wake 有自己的處理；或 Windows 有別的理由剛好在這時喚醒。在弄清楚之前，這一次成功不能當成「省電開著也可靠」的證據；需要多重複幾次，包括睡超過 10 分鐘之後。
+
+**接著兩次沒有自動連回（13:47–13:50，省電仍開著）。** 使用者回報兩次都沒有自動連線；兩次之後都在主機端發起了連線並成功（推論為手動按「連線」）。以長度比對三次（log 不記內容）：
+
+| 時間 | 主機喚醒後的情形 | 連線 |
+|---|---|---|
+| 13:43:42（成功） | 喚醒後第一個 event 就是 12 byte（符合 Connection Request），接著 10 byte command（符合 Accept Connection Request） | 遠端發起 |
+| 13:47:21 睡著 → 13:48:20 喚醒 | 一般的喚醒命令序列（長度 4 8 9 5 11 9），之後 16 s 都是 28–59 byte 的 event（推論：LE 廣播報告），**沒有 12 byte 的 event**；13:48:38 再睡 | 無；13:48:45 出現 16 byte command（符合 Create Connection），13 byte event 後 A2DP 恢復 → 主機發起 |
+| 13:49:03 斷線 → 13:49:56 睡著 | 斷線後主機醒著約 50 s，同樣只有 LE 廣播報告，**沒有 12 byte 的 event** | 無；13:50:07 出現 16 byte command → 主機發起 |
+
+所以第二次失敗時主機是醒著的，Connection Request 仍沒有出現。**光是「虛擬 radio 睡著」解釋不了這次失敗。** 其他候選（都未驗證）：AirPods 選擇連到同一個 iCloud 帳號下附近的 iPhone；或喚醒後 page scan 沒有開。還缺兩個基準：接管前原生驅動下 AirPods 自動連回 Windows 的可靠度；以及關掉虛擬 radio 省電（`Set-VirtualRadioAwake.ps1`）之後的結果。
+
+**關掉虛擬 radio 省電、iPhone 藍牙關閉之後（13:54 起）。** `Set-VirtualRadioAwake.ps1` 於 13:54:01 執行（`Enable` True → False）。之後 BTHUSB 不再取消讀取，也就是虛擬 radio 不再睡著。前兩次重連都是**遠端發起**、自動成功：13:54:21 斷線 → 13:54:46 出現 12 byte event，同一 ms 送出 10 byte command，13:54:47 出現 13 byte event，13:54:5x 起 A2DP 恢復（約 25 s）；13:55:14 斷線 → 13:57:07 同樣的 12 → 10 → 13 序列，A2DP 恢復。兩次都沒有 16 byte 的 Create Connection。這兩次同時改了兩個變因（省電與 iPhone），所以還分不出是哪一個造成差異。
+
+第三次**失敗**，條件相同：13:58:34.95 斷線之後，虛擬 radio 一直醒著，event 與 ACL 的讀取都掛在 bridge 上，但 **59 s 內控制器完全沒有送出任何 event**。13:59:34 與 13:59:41 各有一段約 2 s 的 LE 掃描（一般的命令序列＋LE 廣播報告），也沒有 12 byte 的 event。所以這次失敗時，主機醒著、讀取掛著、bridge 也在轉送，**Connection Request 根本沒有從控制器出來**。
+
+**結論（到這一輪為止）：** 自動重連 5 次成功 2 次（省電開 1/3，省電關 2/3 中的前 2 次成功、第 3 次失敗；後 3 次 iPhone 藍牙關閉）。**失敗與虛擬 radio 是否睡著無關**：省電關閉後仍然失敗，而且失敗時 bridge 一側沒有任何被吃掉的流量。剩下兩種解釋，現有的 log 分不出來：(a) AirPods 沒有呼叫這台電腦（連去同帳號的其他裝置，或 AirPods 自己的來源選擇）；(b) 控制器的 page scan 在那段時間沒有開。要分辨，需要原生驅動下的基準，或是讓 bridge 記錄 HCI opcode／event code 這類不含秘密的 metadata。
+
+**接著做的：bridge 的 `--hci-trace`（2026-11-30）。** 新增純函式的 `Source/HciTrace.*`：HCI command 取自 class control request（bmRequestType 0x20、bRequest 0x00）的 data stage，event 取自 interrupt IN endpoint。採**白名單**：一律記名稱；只解出程式碼裡明列、而且屬於狀態、模式、原因或 connection handle 的欄位，例如 `Write_Scan_Enable`／`Read_Scan_Enable` 的 scan 模式（回答上面的 (b)）、`Connection_Request` 的 link type、`Connection_Complete` 的 status 與 handle、`Disconnection_Complete` 的 reason。位址、金鑰（`Link_Key_*`、LTK、IRK）、名稱、class of device、廣播資料一律不解。Number_Of_Completed_Packets 與廣播報告每 5 s 彙總成一行。`Tests/HciTraceTests.cpp` 驗證這些規則，包括金鑰與位址不會出現在輸出。opcode 與 event code 的值取自 Bluetooth Core Specification Vol 4 Part E §7。
+
+14:09 以 `--hci-trace` 重啟 bridge 並重新 attach：虛擬 radio 仍是同一個 instance、`oem117.inf`、D0，`MSPower_DeviceEnable` 維持 False（關閉省電的設定跨 detach／attach 保留）。這次沒有韌體下載（控制器已是 operational，只有 Intel vendor 命令與 Reset），這是暖啟動與 8.15 冷開機的差異。初始化時 Windows 設 `Write_Scan_Enable scan=page`（只開 page scan，不開 inquiry scan）、`Write_Page_Scan_Activity interval=1024 window=18`，隨即以 `Create_Connection` 主動連上 AirPods（`Connection_Complete status=ok`），A2DP 恢復。
+
+**HCI trace 下的盒子測試（14:10–14:17，省電關、iPhone 藍牙關）：**
+
+| 斷線 | 重連 | 經過 |
+|---|---|---|
+| 14:11:56 `Disconnection_Complete reason=0x13` | 14:13:19（83 s 後） | `Connection_Request link=ACL` → `Accept_Connection_Request role=central` → `Role_Change` → `Connection_Complete status=ok`；14:13:31 主機 `Authentication_Requested`、`Link_Key_Request`／`Reply`、`Encryption_Change enabled=2` |
+| 14:13:45 reason=0x13 | 14:14:38（53 s 後） | 同上；這次是 AirPods 先要求認證（`Link_Key_Request` 在連線後 0.3 s，主機沒有送 `Authentication_Requested`） |
+| 14:15:01 reason=0x13 | 14:16:24（83 s 後） | 同 14:13:19 |
+
+三次都是**遠端發起**、主機立即接受，沒有任何 `Create_Connection`、沒有失敗的 status。三次斷線的 reason 都是 0x13（Remote User Terminated Connection，也就是 AirPods 收進盒子時自己斷線）。每次斷線時 Kernel-PnP 1010 都移除了三個音訊端點，代表每次重連都有建立音訊端點。**初始化之後再也沒有 `Write_Scan_Enable`，也沒有 `Reset`**，所以整段時間 page scan 一直開著：在這一輪，(b)「page scan 沒開」可以排除。使用者確認三次都自動連上。
+
+**重新判讀先前的「失敗」。** 這一輪從斷線到 AirPods 呼叫，間隔是 53–83 s（含收在盒子裡的約 30 s）。先前判為失敗的三次，使用者放棄等待、改按「連線」的時間點，分別在斷線後約 84 s（13:47:21 → 13:48:45）、64 s（13:49:03 → 13:50:07），以及約 81 s 時回報（13:58:34 → 13:59:55）。這些都落在這一輪成功所需的間隔裡，所以它們很可能**不是失敗，而是還沒等到 AirPods 呼叫**（推論）。成功的那幾次，間隔從 25 s 到 113 s 不等。
+
+**判準（4）的結論：** 透過 bridge，AirPods 發起的自動重連可以運作；這一輪的 trace 裡沒有任何由 bridge、虛擬 radio 或 page scan 造成的漏接。重連前的等待由 AirPods 決定，原生驅動下是否一樣慢還沒量。省電要不要關仍沒有定論：省電開著時唯一的一次 AirPods 發起重連也成功了（13:43:42，喚醒來源不明），但虛擬 radio 睡著時 USB/IP 沒有遠端喚醒的路徑，所以維持 D3 的建議，讓虛擬 radio 保持清醒。
+
+**接管後到 I5 之間沒有藍牙。** 所以 I4 完成後立刻進行 I5：bridge（不需權限）開啟實體 radio → `usbip attach` → 觀察虛擬 radio 是否綁到 `oem117.inf`＋ibtusb、韌體是否載入。已知的限制：isochronous 還沒實作，所以 I5 第一輪預期 A2DP 可測、HFP 通話音訊會失敗；port reset 只回報成功而沒有真的重設（R13、Q20 相關）。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
