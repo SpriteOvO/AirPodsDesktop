@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -31,6 +32,8 @@
 
 #include "Bluetooth.h"
 #include "AppleCP.h"
+#include "Aap.h"
+#include "AapClient.h"
 #include "../Helper.h"
 
 namespace Core::AirPods {
@@ -77,6 +80,9 @@ struct State {
     PodsState pods;
     CaseState caseBox;
     QString displayName;
+    // Known only while the route C bridge has an AAP channel to the AirPods and they reported
+    // it; empty otherwise (the advertisement does not carry it).
+    std::optional<Aap::ListeningMode> listeningMode;
 
     bool operator==(const State &rhs) const = default;
 };
@@ -241,7 +247,17 @@ public:
     void OnAutomaticEarDetectionChanged(bool enable);
     void OnBoundDeviceAddressChanged(uint64_t address);
 
+    // Through the route C bridge's AAP channel; ignored when there is none.
+    void SetListeningMode(Aap::ListeningMode mode);
+
 private:
+    // What the AAP channel adds to the advertised state (route C, Docs/Research/AapAccess.md).
+    struct AapView {
+        bool channelUp{false};
+        std::optional<Aap::BatteryReport> battery;
+        std::optional<Aap::ListeningMode> listeningMode;
+    };
+
     std::mutex _mutex;
     Details::StateManager _stateMgr;
     Details::LidTracker _lidTracker;
@@ -254,6 +270,13 @@ private:
     bool _automaticEarDetection{false};
     uint64_t _requestedDeviceAddress{0};
     std::jthread _deviceLookupThread;
+    // The last advertised state as emitted, before the AAP overlay, so an AAP update can be
+    // re-emitted on top of it. Empty while the device is lost or disconnected.
+    std::optional<State> _lastAdvertisedState;
+    AapView _aap;
+
+    // Destroyed before the members above: its thread's callbacks reach them and `_mutex`.
+    std::unique_ptr<Aap::Client> _aapClient;
 
     // Declared last so that it is destroyed first: its destructor stops the watcher and waits
     // for in-flight callbacks, which reach `_stateMgr` and `_mutex` above.
@@ -267,6 +290,11 @@ private:
     bool OnAdvertisementReceived(const Bluetooth::AdvertisementWatcher::ReceivedData &data);
     void OnAdvWatcherStateChanged(
         Bluetooth::AdvertisementWatcher::State state, const std::optional<std::string> &optError);
+    void OnAapStatus(bool channelUp);
+    void OnAapPacket(std::vector<uint8_t> sdu);
+    // Caller holds `_mutex`.
+    State WithAap(State state) const;
+    void ReemitWithAapLocked();
 
 Q_SIGNALS:
     void StateUpdated(const Core::AirPods::State &newState);

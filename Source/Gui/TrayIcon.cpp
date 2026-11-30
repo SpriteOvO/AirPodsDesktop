@@ -54,8 +54,22 @@ TrayIcon::TrayIcon(
     _actionNewVersion->setVisible(false);
     _actionLowAudioLatency->setCheckable(true);
 
+    Theme::ConfigurePopupSurface(_menuListeningMode);
+    _listeningModeGroup->setExclusive(true);
+    for (size_t i = 0; i < _actionListeningMode.size(); ++i) {
+        const auto mode = static_cast<Core::Aap::ListeningMode>(i + 1);
+        auto *action = new QAction{this};
+        action->setCheckable(true);
+        _listeningModeGroup->addAction(action);
+        _menuListeningMode->addAction(action);
+        connect(
+            action, &QAction::triggered, this, [this, mode] { emit ListeningModeRequested(mode); });
+        _actionListeningMode[i] = action;
+    }
+
     _menu->addAction(_actionNewVersion);
     _menu->addSeparator();
+    _menu->addMenu(_menuListeningMode);
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
     _menu->addSeparator();
@@ -65,6 +79,26 @@ TrayIcon::TrayIcon(
     _tray->setContextMenu(_menu);
     _tray->setIcon(qApp->windowIcon());
     _tray->show();
+    UpdateListeningModeMenu();
+}
+
+void TrayIcon::UpdateListeningModeMenu()
+{
+    // Texts are set here, not at construction, so a language change reaches them too.
+    _menuListeningMode->setTitle(tr("Noise control"));
+    _actionListeningMode[0]->setText(tr("Off"));
+    _actionListeningMode[1]->setText(tr("Noise cancellation"));
+    _actionListeningMode[2]->setText(tr("Transparency"));
+    _actionListeningMode[3]->setText(tr("Adaptive"));
+
+    const auto mode = _airPodsState.has_value() ? _airPodsState->listeningMode : std::nullopt;
+    _menuListeningMode->menuAction()->setVisible(mode.has_value());
+    if (mode.has_value()) {
+        const auto index = static_cast<size_t>(*mode) - 1;
+        if (index < _actionListeningMode.size()) {
+            _actionListeningMode[index]->setChecked(true);
+        }
+    }
 }
 
 void TrayIcon::UpdateState(const Core::AirPods::State &state)
@@ -120,6 +154,8 @@ void TrayIcon::ShowContextMenu(const QPoint &position)
 
 void TrayIcon::Repaint()
 {
+    UpdateListeningModeMenu();
+
     QString toolTipContent;
     Core::AirPods::Battery minBattery;
 

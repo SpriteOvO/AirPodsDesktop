@@ -223,6 +223,10 @@ class AirPodsDomainTests : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void ParsesAapBatteryReport();
+    void ParsesAapListeningMode();
+    void EncodesAapListeningMode();
+    void ReadsAapPipeFrames();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
     void ResolvesAirPods5DisplayName();
@@ -1944,6 +1948,93 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     QVERIFY(!Utils::Process::SingleInstance(deniedName));
 
     CloseHandle(owner);
+}
+
+// AAP byte layouts: Docs/Research/AapAccess.md 3.1 and the AirPods 5 capture in 8.21.
+void AirPodsDomainTests::ParsesAapBatteryReport()
+{
+    using namespace Core::Aap;
+    // Right 53% discharging, left 53% charging, case not connected (placeholder level 0xFF).
+    const std::vector<uint8_t> sdu{0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x03, 0x02,
+                                   0x01, 0x35, 0x02, 0x01, 0x04, 0x01, 0x35, 0x01,
+                                   0x01, 0x08, 0x01, 0xFF, 0x04, 0x01};
+    const auto packet = Parse(sdu);
+    QVERIFY(packet.has_value());
+    const auto *battery = std::get_if<BatteryReport>(&*packet);
+    QVERIFY(battery != nullptr);
+    QCOMPARE(battery->right, (std::optional<ComponentBattery>{ComponentBattery{53, false}}));
+    QCOMPARE(battery->left, (std::optional<ComponentBattery>{ComponentBattery{53, true}}));
+    QVERIFY(!battery->caseBox.has_value());
+
+    // A count larger than the packet is malformed.
+    QVERIFY(!Parse(std::vector<uint8_t>{
+                       0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x02, 0x02, 0x01, 0x35, 0x02, 0x01})
+                 .has_value());
+    // Not an AAP data packet.
+    QVERIFY(!Parse(std::vector<uint8_t>{0x01, 0x00, 0x04, 0x00, 0x00, 0x00}).has_value());
+}
+
+void AirPodsDomainTests::ParsesAapListeningMode()
+{
+    using namespace Core::Aap;
+    const auto packet = Parse(
+        std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x03, 0x00, 0x00, 0x00});
+    QVERIFY(packet.has_value());
+    const auto *setting = std::get_if<ControlSetting>(&*packet);
+    QVERIFY(setting != nullptr);
+    QCOMPARE(ListeningModeOf(*setting), std::optional{ListeningMode::Transparency});
+    // Another setting, and an out-of-range mode, are not listening modes.
+    QVERIFY(!ListeningModeOf(ControlSetting{0x0A, {0x01, 0, 0, 0}}).has_value());
+    QVERIFY(!ListeningModeOf(ControlSetting{0x0D, {0x05, 0, 0, 0}}).has_value());
+    // 0x09 is always 11 bytes.
+    QVERIFY(
+        !Parse(std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x03}).has_value());
+}
+
+void AirPodsDomainTests::EncodesAapListeningMode()
+{
+    using namespace Core::Aap;
+    const auto anc = EncodeSetListeningMode(ListeningMode::NoiseCancellation);
+    QCOMPARE(anc.size(), size_t{1});
+    QCOMPARE(
+        anc[0],
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x02, 0x00, 0x00, 0x00}));
+    // Off goes after "allow off" (setting 0x34), which Pro 3 and Pro 2 USB-C require.
+    const auto off = EncodeSetListeningMode(ListeningMode::Off);
+    QCOMPARE(off.size(), size_t{2});
+    QCOMPARE(off[0][6], uint8_t{0x34});
+    QCOMPARE(off[0][7], uint8_t{0x01});
+    QCOMPARE(off[1][6], uint8_t{0x0D});
+    QCOMPARE(off[1][7], uint8_t{0x01});
+}
+
+void AirPodsDomainTests::ReadsAapPipeFrames()
+{
+    using namespace Core::Aap;
+    const std::vector<uint8_t> sdu{0x04, 0x00, 0x04, 0x00, 0x06, 0x00, 0x00, 0x01};
+    auto bytes = Pipe::Encode(Pipe::Type::AapPacket, sdu);
+    const auto status = Pipe::Encode(Pipe::Type::Status, std::vector<uint8_t>{1, 1});
+    bytes.insert(bytes.end(), status.begin(), status.end());
+
+    // Split anywhere, the frames come out whole and in order.
+    Pipe::FrameReader reader;
+    auto first = reader.Push(std::span{bytes}.first(5));
+    QVERIFY(first.empty());
+    auto rest = reader.Push(std::span{bytes}.subspan(5));
+    QCOMPARE(rest.size(), size_t{2});
+    QCOMPARE(rest[0].type, Pipe::Type::AapPacket);
+    QCOMPARE(rest[0].payload, sdu);
+    QCOMPARE(rest[1].type, Pipe::Type::Status);
+    QVERIFY(!reader.Broken());
+
+    // Another version breaks the reader for good.
+    Pipe::FrameReader bad;
+    QVERIFY(bad.Push(std::vector<uint8_t>{0x02, 0x00, 0x01, 0x00, 0, 0, 0, 0}).empty());
+    QVERIFY(bad.Broken());
+    // The app never accepts a frame type meant for the bridge.
+    Pipe::FrameReader wrongWay;
+    wrongWay.Push(Pipe::Encode(Pipe::Type::SendAap, sdu));
+    QVERIFY(wrongWay.Broken());
 }
 
 QTEST_GUILESS_MAIN(AirPodsDomainTests)

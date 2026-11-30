@@ -320,6 +320,7 @@ set(
     "Source/Core/AirPodsAdvertisement.cpp"
     "Source/Core/AirPodsStateManager.cpp"
     "Source/Core/AppleCP.cpp"
+    "Source/Core/Aap.cpp"
 )
 
 set(
@@ -371,6 +372,7 @@ set(ADD_EXECUTABLE_ARG)
 
 if (WIN32)
     list(APPEND APD_CORE_CODE_FILES
+        "Source/Core/AapClient_win.cpp"
         "Source/Core/AutoStart_win.cpp"
         "Source/Core/Bluetooth_win.cpp"
         "Source/Core/GlobalMedia_win.cpp"

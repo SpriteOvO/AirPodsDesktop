@@ -55,7 +55,16 @@ Manager::Manager(QObject *parent) : QObject{parent}
 {
     _stateMgr.SetOnDiscardState([this] {
         _lidTracker.OnLost(Details::LidTracker::Clock::now());
-        QMetaObject::invokeMethod(this, [this] { emit Disconnected(); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                {
+                    std::lock_guard<std::mutex> lock{_mutex};
+                    _lastAdvertisedState.reset();
+                }
+                emit Disconnected();
+            },
+            Qt::QueuedConnection);
     });
 
     _adWatcher.CbReceived() += [this](auto &&...args) {
@@ -67,6 +76,10 @@ Manager::Manager(QObject *parent) : QObject{parent}
         std::lock_guard<std::mutex> lock{_mutex};
         OnAdvWatcherStateChanged(std::forward<decltype(args)>(args)...);
     };
+
+    _aapClient = std::make_unique<Aap::Client>(
+        [this](bool channelUp) { OnAapStatus(channelUp); },
+        [this](std::vector<uint8_t> sdu) { OnAapPacket(std::move(sdu)); });
 }
 
 Manager::~Manager()
@@ -146,6 +159,7 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
     _boundDevice.reset();
     _boundModel = Model::Unknown;
     _deviceConnected = false;
+    _lastAdvertisedState.reset();
     _stateMgr.Disconnect();
     _lidTracker.Reset();
     _earDetection.Reset();
@@ -227,6 +241,7 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
         Qt::QueuedConnection);
 
     if (doDisconnect) {
+        _lastAdvertisedState.reset();
         _stateMgr.Disconnect();
         // The AirPods drop the Bluetooth connection when the lid closes, and the scanner stops
         // before the closed lid is advertised. Forget the last lid state so that the next
@@ -246,7 +261,8 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
 
     newState.displayName = Details::ResolveDisplayName(_deviceName, newState.model);
 
-    emit StateUpdated(newState);
+    _lastAdvertisedState = newState;
+    emit StateUpdated(WithAap(newState));
 
     using Lid = Details::LidTracker::Lid;
     const auto lidOf = [](const State &state) {
@@ -269,6 +285,77 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
     // when the device is lost, and the next update would otherwise start over without a baseline.
     if (auto changed = _earDetection.Update(newState)) {
         OnBothInEar(*changed);
+    }
+}
+
+void Manager::SetListeningMode(Aap::ListeningMode mode)
+{
+    LOG(Info, "AAP: set listening mode {}.", static_cast<int>(mode));
+    for (const auto &sdu : Aap::EncodeSetListeningMode(mode)) {
+        _aapClient->Send(sdu);
+    }
+}
+
+void Manager::OnAapStatus(bool channelUp)
+{
+    std::lock_guard<std::mutex> lock{_mutex};
+    if (channelUp == _aap.channelUp) {
+        return;
+    }
+    LOG(Info, "AAP: channel {}.", channelUp ? "up" : "down");
+    _aap = AapView{.channelUp = channelUp};
+    ReemitWithAapLocked();
+}
+
+void Manager::OnAapPacket(std::vector<uint8_t> sdu)
+{
+    const auto packet = Aap::Parse(sdu);
+    if (!packet.has_value()) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock{_mutex};
+    if (!_aap.channelUp) {
+        return;
+    }
+    if (const auto *battery = std::get_if<Aap::BatteryReport>(&*packet)) {
+        _aap.battery = *battery;
+    }
+    else if (const auto *setting = std::get_if<Aap::ControlSetting>(&*packet)) {
+        const auto mode = Aap::ListeningModeOf(*setting);
+        if (!mode.has_value()) {
+            return;
+        }
+        _aap.listeningMode = mode;
+    }
+    ReemitWithAapLocked();
+}
+
+State Manager::WithAap(State state) const
+{
+    if (!_aap.channelUp) {
+        return state;
+    }
+    // AAP reports exact percentages; the advertisement rounds to tens.
+    const auto apply = [](Details::BasicState &target,
+                          const std::optional<Aap::ComponentBattery> &c) {
+        if (c.has_value()) {
+            target.battery = c->level;
+            target.isCharging = c->charging;
+        }
+    };
+    if (_aap.battery.has_value() && !HasSingleBattery(state.model)) {
+        apply(state.pods.left, _aap.battery->left);
+        apply(state.pods.right, _aap.battery->right);
+        apply(state.caseBox, _aap.battery->caseBox);
+    }
+    state.listeningMode = _aap.listeningMode;
+    return state;
+}
+
+void Manager::ReemitWithAapLocked()
+{
+    if (_lastAdvertisedState.has_value()) {
+        emit StateUpdated(WithAap(*_lastAdvertisedState));
     }
 }
 

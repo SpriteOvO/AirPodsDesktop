@@ -18,11 +18,13 @@
 
 #pragma once
 
+#include <array>
 #include <functional>
 
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <QAction>
+#include <QActionGroup>
 
 #include "../Core/AirPods.h"
 #include "../Core/QuickConnect.h"
@@ -59,6 +61,7 @@ Q_SIGNALS:
     void ShowMainWindowRequested();
     void UserUpdateRequested(const Core::Update::ReleaseInfo &releaseInfo);
     void ToolTipChanged(const QString &text);
+    void ListeningModeRequested(Core::Aap::ListeningMode mode);
 
 private:
     struct IconRenderState {
@@ -75,6 +78,10 @@ private:
     QAction *_actionSettings = new QAction{tr("Settings"), this};
     QAction *_actionAbout = new QAction{tr("About"), this};
     QAction *_actionQuit = new QAction{tr("Quit"), this};
+    // Shown only while the AirPods report a listening mode over AAP (route C bridge).
+    QMenu *_menuListeningMode = new QMenu{this};
+    QActionGroup *_listeningModeGroup = new QActionGroup{this};
+    std::array<QAction *, 4> _actionListeningMode{}; // in Core::Aap::ListeningMode order
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
@@ -87,6 +94,7 @@ private:
 
     void ShowMainWindow();
     void Repaint();
+    void UpdateListeningModeMenu();
     void ExecuteTrayActivation(TrayActivationAction action);
 
     static std::optional<QImage>
