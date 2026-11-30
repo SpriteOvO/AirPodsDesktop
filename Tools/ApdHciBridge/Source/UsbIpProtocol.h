@@ -247,4 +247,12 @@ std::vector<uint8_t> EncodeRetUnlink(const RetUnlink &ret);
 SetupPacket ParseSetup(const std::array<uint8_t, 8> &raw);
 SpecialRequest ClassifySetup(const SetupPacket &setup);
 
+// The bmRequestType to send for a vendor request whose recipient field holds a reserved value
+// (4-31): the same direction and type with recipient device. WinUSB refuses reserved
+// recipients with ERROR_INVALID_PARAMETER, and the MediaTek driver writes and reads chip
+// registers with 0x5E / 0xDE (Docs/Research/AapAccess.md 8.26, 8.27). Device, not interface:
+// WinUSB rewrites the low byte of wIndex for interface requests, and MediaTek carries the
+// register address there. nullopt for every other request, which goes out unchanged.
+std::optional<uint8_t> DeviceRecipientForReserved(uint8_t requestType);
+
 } // namespace UsbIp

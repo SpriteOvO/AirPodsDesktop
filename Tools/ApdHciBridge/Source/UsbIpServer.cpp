@@ -253,6 +253,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _client = s;
         _sessionBroken = false;
         _resetSucceeded = false;
+        _recipientRewrites = 0;
         _scoPacer.Reset();
         if (_injector) {
             _injector->Reset();
@@ -667,6 +668,14 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
 
     WINUSB_SETUP_PACKET packet{};
     packet.RequestType = setup.requestType;
+    // WinUSB refuses a reserved recipient; MediaTek's register accesses use one (8.27).
+    if (const auto rewritten = UsbIp::DeviceRecipientForReserved(setup.requestType)) {
+        packet.RequestType = *rewritten;
+        if (++_recipientRewrites <= 3) {
+            Log("seq {}: vendor request type {:02x} has a reserved recipient; sent as {:02x}",
+                cmd.base.seqnum, setup.requestType, *rewritten);
+        }
+    }
     packet.Request = setup.request;
     packet.Value = setup.value;
     packet.Index = setup.index;

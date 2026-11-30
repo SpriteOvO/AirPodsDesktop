@@ -210,6 +210,18 @@ void ClassifiesSpecialRequests()
     // CLEAR_FEATURE with a non-halt feature is not special.
     CHECK(classify({0x02, 0x01, 0x01, 0x00, 0x81, 0x00, 0x00, 0x00}) == SpecialRequest::None);
 
+    // MediaTek's register write and read (reserved recipient 0x1E) go out with recipient device;
+    // defined recipients, and standard or class requests, are left alone.
+    CHECK(UsbIp::DeviceRecipientForReserved(0x5E) == std::optional<uint8_t>{uint8_t{0x40}});
+    CHECK(UsbIp::DeviceRecipientForReserved(0xDE) == std::optional<uint8_t>{uint8_t{0xC0}});
+    CHECK(UsbIp::DeviceRecipientForReserved(0x44) == std::optional<uint8_t>{uint8_t{0x40}});
+    CHECK(!UsbIp::DeviceRecipientForReserved(0xC0));
+    CHECK(!UsbIp::DeviceRecipientForReserved(0x41));
+    CHECK(!UsbIp::DeviceRecipientForReserved(0x43));
+    CHECK(!UsbIp::DeviceRecipientForReserved(0x3E)); // class, reserved recipient
+    CHECK(!UsbIp::DeviceRecipientForReserved(0x1E)); // standard, reserved recipient
+    CHECK(!UsbIp::DeviceRecipientForReserved(0x20)); // HCI command
+
     const auto s = UsbIp::ParseSetup({0xA1, 0x01, 0x34, 0x12, 0x02, 0x00, 0x40, 0x00});
     CHECK(s.IsDeviceToHost());
     CHECK(s.Recipient() == 1);

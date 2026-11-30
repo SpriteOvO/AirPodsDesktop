@@ -192,7 +192,8 @@ private:
     std::condition_variable _drained;
     SOCKET _client{INVALID_SOCKET};
     bool _sessionBroken{false};
-    bool _resetSucceeded{false}; // an HCI_Reset succeeded in this session (design D3)
+    bool _resetSucceeded{false};    // an HCI_Reset succeeded in this session (design D3)
+    uint64_t _recipientRewrites{0}; // reserved-recipient vendor requests this session (8.27)
     PendingMap _pending;
     IsoStats _isoStats;
     // --pace-sco: OUT transfers waiting for IN credit, oldest first, in the pacer's order. Not in
