@@ -1093,6 +1093,33 @@ I6 的判準是每一項操作後藍牙在 60 s 內**自行**恢復，不留下�
 
 **縮短重開機恢復時間的方向（未實作）：** bridge 就緒時由它自己觸發一次 `usbip attach`（不加 `--once`），不必等 client 的重試。要先確認 client 在已經有重試排程時，再收到一次 attach 會不會重複掛上，或在 session 存在時排隊等待（bridge 一次只服務一條連線）。
 
+### 8.18 I7 準備（2026-11-30）：觀察模式
+
+`--hci-trace` 擴充成 I7 的觀察模式，仍只記 metadata，規則照 3.4 節（方向、opcode／event code、長度、狀態，加上明列的非機密欄位）：
+
+| 要回答的問題 | 記錄的欄位 |
+|---|---|
+| `HCI_Read_Buffer_Size` 的值 | `Read_Buffer_Size` 回傳的 ACL／SCO 封包長度與數量；`LE_Read_Buffer_Size`（v1、v2）的 LE ACL 長度與數量；host 的 `Host_Buffer_Size` 參數 |
+| controller-to-host flow control | `Set_Controller_To_Host_Flow_Control` 的 enable 值；`Host_Number_Of_Completed_Packets` 的次數（每 5 s 彙總） |
+| `HCI_Flush` | `Flush`、`Enhanced_Flush` 的 handle，`Flush_Occurred` event，`Write_Automatic_Flush_Timeout` 與 `Read_Automatic_Flush_Timeout` 的 handle 與 timeout |
+| local CID 配置模式 | ACL 裡 L2CAP signaling channel（CID 0x0001、0x0005）的每個 command：方向（tx = host 送出、rx = 對端送來）、handle、command 名稱、identifier，以及 PSM、CID、result、flags、credits。**不解** configuration options、echo、information 的資料，也不解任何其他 channel 的內容；SMP（0x0006／0x0007）、ATT、動態 channel 與 continuation fragment 只計數（每 5 s 彙總） |
+
+ACL 只在**這個 session 看到開啟的 connection handle** 上解析（`Connection_Complete`、`LE_(Enhanced_)Connection_Complete` 成功時加入，`Disconnection_Complete` 移除，host 送 `HCI_Reset` 或新 session 時清空）。原因是 Intel 韌體下載也走 bulk OUT，而休眠後會在**同一個 session 裡**重新下載（8.17），那些位元組不是 ACL，也是 Intel 的專有資料，不能被當成 L2CAP 讀出任何欄位。另外補上幾個 I5／I6 log 裡沒有名字的 opcode（例如 0x0C28 `Write_Automatic_Flush_Timeout`、0x0807 `QoS_Setup`、0x041F `Read_Clock_Offset`）。解碼器的規則由 `Tests/HciTraceTests.cpp` 驗證，包括 configuration option 不會被解出。
+
+### 8.19 I7 結果（2026-11-30 16:13–16:16）
+
+以 `Install-BridgeTask.ps1` 換上觀察模式的 bridge（16:13:03 開始 listen，所以整個初始化都在 trace 裡），之後播 A2DP 約 2 分鐘、HFP 錄音約 10 s。
+
+| 問題 | 答案 |
+|---|---|
+| `HCI_Read_Buffer_Size` | BR/EDR：**ACL 1021 bytes × 4 個 buffer**，SCO 96 bytes × 6。LE（`LE_Read_Buffer_Size_v2`）：251 bytes × 6。host 的 `Host_Buffer_Size`：ACL 4092 bytes × 65535、SCO 255 × 65535。對 3.4 節 credit 保留的含意：controller 全域只有 4 個 ACL buffer，保留 1 個就是 25%（推論：保留量要在 I8 實測對 A2DP 的影響） |
+| controller-to-host flow control | **沒有啟用。** 整段沒有 `Set_Controller_To_Host_Flow_Control`，也沒有任何 `Host_Number_Of_Completed_Packets`。`Host_Buffer_Size` 雖然送了，但 flow control 維持預設關閉，所以 proxy 吞下 controller 送來的封包時不需要替 host 回報 completed packets |
+| local CID 配置 | **每條 ACL 連線各自從 0x0040 起遞增**：第一條連線用了 0x0040→0x0043，第二條 0x0040→0x0044。對端關閉的 CID（0x0041、0x0042）不會立刻重用，下一個仍往上配。**signaling identifier 是所有連線共用的一個計數器**，從 1 起遞增（1、2、3 → 4…13 → 14…16）。對端各自用自己的 identifier（例如 136 起、9 起）與 CID（例如 0x8911 起）。Windows 回應對端的 Connection_Request 時先送 pending（result 1）再送 success；拒絕過一次對端的第二條 AVDTP（result 4，No resources）。**沒有出現 PSM 0x1001**：Windows 不會自己開 AAP。結論：3.4 節「CID 從 0xFFFF 往下配、identifier 選在離 host 計數器遠的位置」與 Windows 的配置不會碰撞 |
+| `HCI_Flush` | **沒有使用。** A2DP 約 2 分鐘加一次 HFP，沒有 `Flush`、`Enhanced_Flush` 或 `Flush_Occurred`。Windows 改用 automatic flush timeout：連線建立時 `Write_Automatic_Flush_Timeout`，一條連線設 0（不自動丟棄），另一條先設 0、再設 153（約 96 ms） |
+| 音訊是否受影響 | A2DP 播放期間 trace 只有每 5 s 的彙總，沒有錯誤；HFP 雙向語音照常（每 5 s IN 42 KB、OUT 47–52 KB，0 封包錯誤） |
+
+**新發現：HFP 期間有大量 `Data_Buffer_Overflow`（event 0x1A）。** 16:15:31–16:15:40 約 10 s 內 329 次，約每 30 ms 一次；回頭查 I5 的 HFP log（當時這個 event 還沒有名字，記成 `Event_0x1A`），14:56 的兩次 HFP 有 592 次、14:48 有 331 次，所以**不是觀察模式造成的，而是 isochronous 轉送本身就有**。推論：host 送出的 SCO OUT（每 5 s 約 830 筆、52 KB，約 10.5 KB/s）比 mic 方向（約 8.4 KB/s）多約 25%，controller 的 SCO buffer 溢位而丟掉部分下行語音；可能原因是 bridge 每筆 OUT 都用 `ContinueStream = FALSE` 盡快送出，失去了原生 stack 的時序。這會影響通話時**對方聲音**的品質，錄音（上行）不受影響。之後的 bridge 會解出 link type（SCO 或 ACL）以確認；需要對照原生驅動下是否也有這個 event。使用者回報：錄音期間音樂音質變差、錄完恢復，這是 Windows 在麥克風使用中改走 HFP 的正常行為（單聲道、語音頻寬），本身不能說明是否有斷音；要判斷溢位的影響，需要在 HFP 期間聽是否有斷續或爆音，並對照原生驅動。使用者再確認：HFP 期間只是音質降低，**沒有斷續或爆音**。所以溢位目前沒有可聽見的影響（推論：被丟掉的是多送的那約 25%，或丟在靜音段）；仍列為待查，I8 之後再對照原生驅動，必要時改善 OUT 的排程。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview

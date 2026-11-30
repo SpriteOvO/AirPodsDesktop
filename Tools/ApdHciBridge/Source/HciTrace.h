@@ -42,6 +42,31 @@ Described DescribeEvent(std::span<const uint8_t> packet);
 // bootloader returns 0x01, Unknown HCI Command (seen on 2026-11-30).
 std::optional<uint8_t> ResetCompleteStatus(std::span<const uint8_t> event);
 
+// The status of a Command_Complete for `opcode`; nullopt for any other packet.
+std::optional<uint8_t> CommandCompleteStatus(std::span<const uint8_t> event, uint16_t opcode);
+
+// HCI ACL data packets as carried by one bulk transfer (possibly several back to back).
+// Decodes only the L2CAP signaling channels (CID 0x0001 BR/EDR, 0x0005 LE), and only command
+// codes, identifiers, PSMs, CIDs, results and credits: never configuration options, echo data or
+// any channel payload. Every other frame, SMP (0x0006, 0x0007) included, is only counted.
+// `fromHost` is true for host-to-controller data. Call it only once the controller is up
+// (after a successful HCI_Read_Buffer_Size): during the Intel firmware download the bulk
+// endpoint carries vendor data that is not ACL at all.
+std::vector<Described> DescribeAcl(std::span<const uint8_t> transfer, bool fromHost);
+
+// ACL connection handles opened (Connection_Complete, LE_(Enhanced_)Connection_Complete with
+// status 0) or closed (Disconnection_Complete) by an event. The bridge decodes ACL only for
+// handles it saw open, so vendor data on the bulk endpoint (the Intel firmware download, which
+// can also happen mid-session after hibernate) is never read as L2CAP.
+struct HandleChange {
+    bool open{};
+    uint16_t handle{};
+};
+std::optional<HandleChange> AclHandleChange(std::span<const uint8_t> event);
+
+// The connection handle of the first ACL packet in a transfer.
+std::optional<uint16_t> FirstAclHandle(std::span<const uint8_t> transfer);
+
 std::string CommandName(uint16_t opcode);
 std::string EventName(uint8_t code);
 

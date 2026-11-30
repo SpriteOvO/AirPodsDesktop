@@ -212,6 +212,10 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _sessionBroken = false;
         _resetSucceeded = false;
     }
+    {
+        std::lock_guard lock(_traceMutex);
+        _aclHandles.clear();
+    }
 
     uint8_t header[UsbIp::kUrbHeaderSize];
     while (!_stopping && RecvAll(s, header, sizeof(header))) {
@@ -313,6 +317,16 @@ void UsbIpServer::HandleSubmit(
     // HCI events arrive on the interrupt IN endpoint (Bluetooth Core, Vol 4, Part B).
     urb->hciEvent = cmd.base.direction == UsbIp::kDirIn &&
                     pipe->endpoint.type == UsbDesc::TransferType::Interrupt;
+    // ACL data is on the bulk endpoints: host-to-controller traced now, the other way on
+    // completion.
+    if (_options.hciTrace && pipe->endpoint.type == UsbDesc::TransferType::Bulk) {
+        if (cmd.base.direction == UsbIp::kDirIn) {
+            urb->aclIn = true;
+        }
+        else {
+            TraceAcl(urb->buffer, true);
+        }
+    }
 
     auto *raw = urb.get();
     const auto handle = pipe->handle;
@@ -521,6 +535,11 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
     // Vol 4, Part B). Traced when issued: the data stage is already here.
     if (_options.hciTrace && setup.requestType == 0x20 && setup.request == 0x00) {
         TraceHci(Hci::DescribeCommand(urb->buffer));
+        constexpr uint8_t kResetLo = 0x03, kResetHi = 0x0C;
+        if (urb->buffer.size() >= 2 && urb->buffer[0] == kResetLo && urb->buffer[1] == kResetHi) {
+            std::lock_guard lock(_traceMutex);
+            _aclHandles.clear(); // HCI_Reset drops every connection without Disconnection_Complete
+        }
     }
 
     auto *raw = urb.get();
@@ -685,6 +704,15 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
         const std::span<const uint8_t> event(urb.buffer.data(), n);
         if (_options.hciTrace) {
             TraceHci(Hci::DescribeEvent(event));
+            if (const auto change = Hci::AclHandleChange(event)) {
+                std::lock_guard traceLock(_traceMutex);
+                if (change->open) {
+                    _aclHandles.insert(change->handle);
+                }
+                else {
+                    _aclHandles.erase(change->handle);
+                }
+            }
         }
         // Design D3: across hibernate the controller loses power and falls back to its
         // bootloader, but the physical device is not re-enumerated and the session survives
@@ -707,6 +735,11 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
                 }
             }
         }
+    }
+
+    if (urb.aclIn && status == 0 && !urb.unlinked) {
+        const auto n = std::min<size_t>(bytes, urb.buffer.size());
+        TraceAcl(std::span<const uint8_t>(urb.buffer.data(), n), false);
     }
 
     if (urb.unlinked) {
@@ -770,6 +803,25 @@ void UsbIpServer::TraceHci(const Hci::Described &d)
     std::lock_guard lock(_traceMutex);
     for (const auto &line : _tracer.Feed(d, nowMs)) {
         Log("{}", line);
+    }
+}
+
+void UsbIpServer::TraceAcl(std::span<const uint8_t> transfer, bool fromHost)
+{
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    std::lock_guard lock(_traceMutex);
+    // Only for connections this session saw open: anything else on the bulk endpoints (the
+    // Intel firmware download) is not ACL and is never parsed.
+    const auto handle = Hci::FirstAclHandle(transfer);
+    if (!handle || !_aclHandles.contains(*handle)) {
+        return;
+    }
+    for (const auto &d : Hci::DescribeAcl(transfer, fromHost)) {
+        for (const auto &line : _tracer.Feed(d, nowMs)) {
+            Log("{}", line);
+        }
     }
 }
 

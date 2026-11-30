@@ -38,7 +38,9 @@ this way at startup as SYSTEM and makes the attach persistent (`usbip port --sta
 `Source/HciTrace.cpp` names explicitly (status, connection handle, link type, disconnect
 reason, scan and sniff modes). Addresses, keys, names, class of device and advertising data are
 never decoded. Completed-packet counts and advertising reports are counted and summarized
-every 5 s instead of logged one by one.
+every 5 s instead of logged one by one. It also logs the L2CAP signaling commands in ACL data
+(command, identifier, PSM, CIDs, result), only on connection handles the session saw open; every
+other ACL frame, SMP included, is only counted.
 
 ## Layout
 

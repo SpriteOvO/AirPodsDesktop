@@ -96,6 +96,21 @@ constexpr Named kCommands[] = {
     {0x2041, "LE_Set_Extended_Scan_Parameters"},
     {0x2042, "LE_Set_Extended_Scan_Enable"},
     {0x2043, "LE_Extended_Create_Connection"},
+    // Added for I7 (buffer sizes, flow control, flushing) and the unnamed opcodes seen in I5/I6.
+    {0x041F, "Read_Clock_Offset"},
+    {0x0807, "QoS_Setup"},
+    {0x0C08, "Flush"},
+    {0x0C27, "Read_Automatic_Flush_Timeout"},
+    {0x0C28, "Write_Automatic_Flush_Timeout"},
+    {0x0C2D, "Read_Transmit_Power_Level"},
+    {0x0C31, "Set_Controller_To_Host_Flow_Control"},
+    {0x0C36, "Read_Link_Supervision_Timeout"},
+    {0x0C37, "Write_Link_Supervision_Timeout"},
+    {0x0C5F, "Enhanced_Flush"},
+    {0x1403, "Read_Link_Quality"},
+    {0x2003, "LE_Read_Local_Supported_Features"},
+    {0x201C, "LE_Read_Supported_States"},
+    {0x2060, "LE_Read_Buffer_Size_v2"},
 };
 
 constexpr Named kEvents[] = {
@@ -131,6 +146,10 @@ constexpr Named kEvents[] = {
     {0x36, "Simple_Pairing_Complete"},
     {0x3E, "LE_Meta"},
     {0xFF, "Vendor"},
+    {0x0D, "QoS_Setup_Complete"},
+    {0x11, "Flush_Occurred"},
+    {0x1A, "Data_Buffer_Overflow"},
+    {0x1C, "Read_Clock_Offset_Complete"},
 };
 
 constexpr Named kLeSubevents[] = {
@@ -138,7 +157,7 @@ constexpr Named kLeSubevents[] = {
     {0x03, "LE_Connection_Update_Complete"},  {0x04, "LE_Read_Remote_Features_Complete"},
     {0x05, "LE_Long_Term_Key_Request"},       {0x0A, "LE_Enhanced_Connection_Complete"},
     {0x0C, "LE_PHY_Update_Complete"},         {0x0D, "LE_Extended_Advertising_Report"},
-    {0x14, "LE_Channel_Selection_Algorithm"},
+    {0x14, "LE_Channel_Selection_Algorithm"}, {0x07, "LE_Data_Length_Change"},
 };
 
 template <size_t N>
@@ -241,6 +260,29 @@ std::string CommandDetail(uint16_t opcode, std::span<const uint8_t> params)
             return std::format(" enable={}", params[0]);
         }
         break;
+    case 0x0C33: // Host_Buffer_Size: ACL length (2), SCO length (1), ACL count (2), SCO count (2)
+        if (params.size() >= 7) {
+            return std::format(
+                " acl_len={} sco_len={} acl_num={} sco_num={}", U16(params, 0), params[2],
+                U16(params, 3), U16(params, 5));
+        }
+        break;
+    case 0x0C31: // Set_Controller_To_Host_Flow_Control: 0 off, 1 ACL, 2 SCO, 3 both
+        if (params.size() >= 1) {
+            return std::format(" enable={}", params[0]);
+        }
+        break;
+    case 0x0C08: // Flush: handle
+    case 0x0C5F: // Enhanced_Flush: handle, packet type
+        if (params.size() >= 2) {
+            return std::format(" handle={}", Handle(params, 0));
+        }
+        break;
+    case 0x0C28: // Write_Automatic_Flush_Timeout: handle, timeout (0.625 ms; 0 = infinite)
+        if (params.size() >= 4) {
+            return std::format(" handle={} timeout={}", Handle(params, 0), U16(params, 2));
+        }
+        break;
     default:
         break;
     }
@@ -266,20 +308,259 @@ std::string CommandCompleteDetail(uint16_t opcode, std::span<const uint8_t> ret)
     else if (opcode == 0x0C1B && ret.size() >= 5) { // Read_Page_Scan_Activity
         out += std::format(" interval={} window={}", U16(ret, 1), U16(ret, 3));
     }
+    else if (opcode == 0x1005 && ret.size() >= 8) { // Read_Buffer_Size
+        out += std::format(
+            " acl_len={} sco_len={} acl_num={} sco_num={}", U16(ret, 1), ret[3], U16(ret, 4),
+            U16(ret, 6));
+    }
+    else if ((opcode == 0x2002 || opcode == 0x2060) && ret.size() >= 4) { // LE_Read_Buffer_Size
+        out += std::format(" le_acl_len={} le_acl_num={}", U16(ret, 1), ret[3]);
+    }
+    else if (opcode == 0x0C27 && ret.size() >= 5) { // Read_Automatic_Flush_Timeout
+        out += std::format(" handle={} timeout={}", Handle(ret, 1), U16(ret, 3));
+    }
     return out;
 }
 
 } // namespace
 
-std::optional<uint8_t> ResetCompleteStatus(std::span<const uint8_t> event)
+std::optional<uint8_t> CommandCompleteStatus(std::span<const uint8_t> event, uint16_t opcode)
 {
-    // Command_Complete: code 0x0E, plen, Num_HCI_Command_Packets, opcode 0x0C03 (LE), status.
-    if (event.size() >= 6 && event[0] == 0x0E && event[1] >= 4 && event[3] == 0x03 &&
-        event[4] == 0x0C)
-    {
+    // Command_Complete: code 0x0E, plen, Num_HCI_Command_Packets, opcode (LE), status.
+    if (event.size() >= 6 && event[0] == 0x0E && event[1] >= 4 && U16(event, 3) == opcode) {
         return event[5];
     }
     return std::nullopt;
+}
+
+std::optional<uint8_t> ResetCompleteStatus(std::span<const uint8_t> event)
+{
+    return CommandCompleteStatus(event, 0x0C03);
+}
+
+namespace {
+
+constexpr Named kSignaling[] = {
+    {0x01, "Command_Reject"},
+    {0x02, "Connection_Request"},
+    {0x03, "Connection_Response"},
+    {0x04, "Configuration_Request"},
+    {0x05, "Configuration_Response"},
+    {0x06, "Disconnection_Request"},
+    {0x07, "Disconnection_Response"},
+    {0x08, "Echo_Request"},
+    {0x09, "Echo_Response"},
+    {0x0A, "Information_Request"},
+    {0x0B, "Information_Response"},
+    {0x12, "Connection_Parameter_Update_Request"},
+    {0x13, "Connection_Parameter_Update_Response"},
+    {0x14, "LE_Credit_Based_Connection_Request"},
+    {0x15, "LE_Credit_Based_Connection_Response"},
+    {0x16, "Flow_Control_Credit_Ind"},
+    {0x17, "Credit_Based_Connection_Request"},
+    {0x18, "Credit_Based_Connection_Response"},
+};
+
+// The allowlisted fields of one signaling command (Core Vol 3, Part A, section 4).
+std::string SignalingDetail(uint8_t code, std::span<const uint8_t> d)
+{
+    const auto cid = [&](size_t at) { return std::format("0x{:04X}", U16(d, at)); };
+    switch (code) {
+    case 0x01: // Command_Reject: reason
+        if (d.size() >= 2) {
+            return std::format(" reason={}", U16(d, 0));
+        }
+        break;
+    case 0x02: // Connection_Request: PSM, SCID
+        if (d.size() >= 4) {
+            return std::format(" psm=0x{:04X} scid={}", U16(d, 0), cid(2));
+        }
+        break;
+    case 0x03: // Connection_Response: DCID, SCID, result, status
+        if (d.size() >= 8) {
+            return std::format(
+                " dcid={} scid={} result={} status={}", cid(0), cid(2), U16(d, 4), U16(d, 6));
+        }
+        break;
+    case 0x04: // Configuration_Request: DCID, flags, options (not decoded)
+        if (d.size() >= 4) {
+            return std::format(" dcid={} flags={}", cid(0), U16(d, 2));
+        }
+        break;
+    case 0x05: // Configuration_Response: SCID, flags, result, options (not decoded)
+        if (d.size() >= 6) {
+            return std::format(" scid={} flags={} result={}", cid(0), U16(d, 2), U16(d, 4));
+        }
+        break;
+    case 0x06: // Disconnection_Request: DCID, SCID
+    case 0x07: // Disconnection_Response: DCID, SCID
+        if (d.size() >= 4) {
+            return std::format(" dcid={} scid={}", cid(0), cid(2));
+        }
+        break;
+    case 0x0A: // Information_Request: info type
+        if (d.size() >= 2) {
+            return std::format(" type={}", U16(d, 0));
+        }
+        break;
+    case 0x0B: // Information_Response: info type, result, data (not decoded)
+        if (d.size() >= 4) {
+            return std::format(" type={} result={}", U16(d, 0), U16(d, 2));
+        }
+        break;
+    case 0x13: // Connection_Parameter_Update_Response: result
+        if (d.size() >= 2) {
+            return std::format(" result={}", U16(d, 0));
+        }
+        break;
+    case 0x14: // LE_Credit_Based_Connection_Request: LE_PSM, SCID, MTU, MPS, credits
+        if (d.size() >= 10) {
+            return std::format(
+                " psm=0x{:04X} scid={} mtu={} mps={} credits={}", U16(d, 0), cid(2), U16(d, 4),
+                U16(d, 6), U16(d, 8));
+        }
+        break;
+    case 0x15: // LE_Credit_Based_Connection_Response: DCID, MTU, MPS, credits, result
+        if (d.size() >= 10) {
+            return std::format(
+                " dcid={} mtu={} mps={} credits={} result={}", cid(0), U16(d, 2), U16(d, 4),
+                U16(d, 6), U16(d, 8));
+        }
+        break;
+    case 0x16: // Flow_Control_Credit_Ind: CID, credits
+        if (d.size() >= 4) {
+            return std::format(" cid={} credits={}", cid(0), U16(d, 2));
+        }
+        break;
+    case 0x17: // Credit_Based_Connection_Request: SPSM, MTU, MPS, credits, SCIDs (count only)
+        if (d.size() >= 8) {
+            return std::format(" psm=0x{:04X} channels={}", U16(d, 0), (d.size() - 8) / 2);
+        }
+        break;
+    case 0x18: // Credit_Based_Connection_Response: MTU, MPS, credits, result, DCIDs
+        if (d.size() >= 8) {
+            return std::format(" result={}", U16(d, 6));
+        }
+        break;
+    default:
+        break;
+    }
+    return {};
+}
+
+std::string FixedChannelName(uint16_t cid)
+{
+    switch (cid) {
+    case 0x0002:
+        return "connectionless";
+    case 0x0004:
+        return "ATT";
+    case 0x0006:
+    case 0x0007:
+        return "SMP";
+    default:
+        return cid >= 0x0040 ? "dynamic" : std::format("fixed 0x{:04X}", cid);
+    }
+}
+
+} // namespace
+
+std::optional<HandleChange> AclHandleChange(std::span<const uint8_t> event)
+{
+    if (event.size() < 2 || static_cast<size_t>(event[1]) != event.size() - 2) {
+        return std::nullopt;
+    }
+    const auto p = event.subspan(2);
+    switch (event[0]) {
+    case 0x03: // Connection_Complete: status, handle, BD_ADDR, link type, ...
+        if (p.size() >= 10 && p[0] == 0 && p[9] == 0x01) {
+            return HandleChange{true, Handle(p, 1)};
+        }
+        break;
+    case 0x05: // Disconnection_Complete: status, handle, reason
+        if (p.size() >= 3 && p[0] == 0) {
+            return HandleChange{false, Handle(p, 1)};
+        }
+        break;
+    case 0x3E: // LE_(Enhanced_)Connection_Complete: subevent, status, handle, ...
+        if (p.size() >= 4 && (p[0] == 0x01 || p[0] == 0x0A) && p[1] == 0) {
+            return HandleChange{true, Handle(p, 2)};
+        }
+        break;
+    default:
+        break;
+    }
+    return std::nullopt;
+}
+
+std::optional<uint16_t> FirstAclHandle(std::span<const uint8_t> transfer)
+{
+    if (transfer.size() < 4) {
+        return std::nullopt;
+    }
+    return Handle(transfer, 0);
+}
+
+std::vector<Described> DescribeAcl(std::span<const uint8_t> transfer, bool fromHost)
+{
+    const char *dir = fromHost ? "tx" : "rx";
+    std::vector<Described> out;
+    size_t at = 0;
+    while (at + 4 <= transfer.size()) {
+        const uint16_t head = U16(transfer, at);
+        const uint16_t handle = head & 0x0FFF;
+        const uint8_t pb = (head >> 12) & 0x03;
+        const size_t length = U16(transfer, at + 2);
+        if (at + 4 + length > transfer.size()) {
+            out.push_back({std::format("ACL {} (truncated packet)", dir), {}});
+            break;
+        }
+        const auto data = transfer.subspan(at + 4, length);
+        at += 4 + length;
+
+        // PB 0b01 is a continuation fragment: its bytes belong to the PDU before it.
+        if (pb == 0x01 || data.size() < 4) {
+            out.push_back({{}, std::format("ACL {} continuation", dir)});
+            continue;
+        }
+        const size_t l2len = U16(data, 0);
+        const uint16_t cid = U16(data, 2);
+        if (cid != 0x0001 && cid != 0x0005) {
+            out.push_back({{}, std::format("ACL {} {}", dir, FixedChannelName(cid))});
+            continue;
+        }
+        if (l2len > data.size() - 4) {
+            out.push_back(
+                {std::format(
+                     "L2CAP {} h={} signaling split over fragments (not decoded)", dir, handle),
+                 {}});
+            continue;
+        }
+        // BR/EDR may pack several commands into one signaling frame; LE carries one.
+        auto cmds = data.subspan(4, l2len);
+        while (cmds.size() >= 4) {
+            const uint8_t code = cmds[0];
+            const uint8_t id = cmds[1];
+            const size_t clen = U16(cmds, 2);
+            if (clen > cmds.size() - 4) {
+                out.push_back({std::format("L2CAP {} h={} malformed command", dir, handle), {}});
+                break;
+            }
+            const auto body = cmds.subspan(4, clen);
+            const char *name = Find(kSignaling, code);
+            out.push_back(
+                {std::format(
+                     "L2CAP {} h={} {} id={}{}", dir, handle,
+                     name ? std::string(name) : std::format("Signal_0x{:02X}", code), id,
+                     SignalingDetail(code, body)),
+                 {}});
+            cmds = cmds.subspan(4 + clen);
+            if (cid == 0x0005) {
+                break;
+            }
+        }
+    }
+    return out;
 }
 
 std::string CommandName(uint16_t opcode)
@@ -410,6 +691,16 @@ Described DescribeEvent(std::span<const uint8_t> packet)
     case 0x10: // Hardware_Error: code
         if (p.size() >= 1) {
             detail = std::format(" code=0x{:02X}", p[0]);
+        }
+        break;
+    case 0x11: // Flush_Occurred: handle
+        if (p.size() >= 2) {
+            detail = std::format(" handle={}", Handle(p, 0));
+        }
+        break;
+    case 0x1A: // Data_Buffer_Overflow: link type (0x00 SCO, 0x01 ACL)
+        if (p.size() >= 1) {
+            detail = std::format(" link={}", p[0] == 0x00 ? "SCO" : p[0] == 0x01 ? "ACL" : "?");
         }
         break;
     case 0x13:

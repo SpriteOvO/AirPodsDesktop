@@ -151,6 +151,116 @@ void DescribesEvents()
     CHECK_EQ(Hci::DescribeEvent(Bytes{0x77, 0x00}).text, "HCI evt Event_0x77");
 }
 
+void DescribesBufferSizesAndFlushing()
+{
+    // Read_Buffer_Size: status, ACL len 1021, SCO len 96, ACL num 4, SCO num 6.
+    CHECK_EQ(
+        Hci::DescribeEvent(
+            Bytes{0x0E, 0x0B, 0x01, 0x05, 0x10, 0x00, 0xFD, 0x03, 0x60, 0x04, 0x00, 0x06, 0x00})
+            .text,
+        "HCI evt Command_Complete Read_Buffer_Size status=ok acl_len=1021 sco_len=96 "
+        "acl_num=4 sco_num=6");
+    CHECK_EQ(
+        Hci::DescribeEvent(Bytes{0x0E, 0x07, 0x01, 0x02, 0x20, 0x00, 0xFB, 0x00, 0x0F}).text,
+        "HCI evt Command_Complete LE_Read_Buffer_Size status=ok le_acl_len=251 le_acl_num=15");
+    CHECK_EQ(
+        Hci::DescribeCommand(Bytes{0x33, 0x0C, 0x07, 0xFD, 0x03, 0x40, 0x10, 0x00, 0x08, 0x00})
+            .text,
+        "HCI cmd Host_Buffer_Size acl_len=1021 sco_len=64 acl_num=16 sco_num=8");
+    CHECK_EQ(
+        Hci::DescribeCommand(Bytes{0x31, 0x0C, 0x01, 0x01}).text,
+        "HCI cmd Set_Controller_To_Host_Flow_Control enable=1");
+    CHECK_EQ(
+        Hci::DescribeCommand(Bytes{0x08, 0x0C, 0x02, 0x00, 0x01}).text, "HCI cmd Flush handle=256");
+    CHECK_EQ(
+        Hci::DescribeCommand(Bytes{0x28, 0x0C, 0x04, 0x00, 0x01, 0x20, 0x00}).text,
+        "HCI cmd Write_Automatic_Flush_Timeout handle=256 timeout=32");
+    CHECK_EQ(
+        Hci::DescribeEvent(Bytes{0x11, 0x02, 0x00, 0x01}).text,
+        "HCI evt Flush_Occurred handle=256");
+    CHECK_EQ(
+        Hci::DescribeEvent(Bytes{0x1A, 0x01, 0x00}).text, "HCI evt Data_Buffer_Overflow link=SCO");
+    CHECK(Hci::CommandCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x05, 0x10, 0x00}, 0x1005) == 0);
+}
+
+void DescribesL2capSignaling()
+{
+    // tx, handle 256 PB=start: L2CAP len 8, CID 1, Connection_Request id 3 PSM 0x1001 SCID 0x0041.
+    const auto conn = Hci::DescribeAcl(
+        Bytes{
+            0x00, 0x21, 0x0C, 0x00, 0x08, 0x00, 0x01, 0x00, 0x02, 0x03, 0x04, 0x00, 0x01, 0x10,
+            0x41, 0x00},
+        true);
+    CHECK(conn.size() == 1);
+    if (conn.size() == 1) {
+        CHECK_EQ(conn[0].text, "L2CAP tx h=256 Connection_Request id=3 psm=0x1001 scid=0x0041");
+    }
+
+    // rx: two commands in one frame: Connection_Response then Configuration_Request with an
+    // option (MTU) that must not be decoded.
+    const auto two = Hci::DescribeAcl(
+        Bytes{0x00, 0x21, 0x1C, 0x00, 0x18, 0x00, 0x01, 0x00, 0x03, 0x03, 0x08,
+              0x00, 0x50, 0x00, 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x07,
+              0x08, 0x00, 0x41, 0x00, 0x00, 0x00, 0x01, 0x02, 0x9A, 0x02},
+        false);
+    CHECK(two.size() == 2);
+    if (two.size() == 2) {
+        CHECK_EQ(
+            two[0].text,
+            "L2CAP rx h=256 Connection_Response id=3 dcid=0x0050 scid=0x0041 result=0 status=0");
+        CHECK_EQ(two[1].text, "L2CAP rx h=256 Configuration_Request id=7 dcid=0x0041 flags=0");
+    }
+
+    // A data frame on a dynamic channel and an SMP frame are only counted.
+    const auto data =
+        Hci::DescribeAcl(Bytes{0x00, 0x21, 0x06, 0x00, 0x02, 0x00, 0x50, 0x00, 0xAA, 0xBB}, false);
+    CHECK(data.size() == 1 && data[0].text.empty() && data[0].noisyKey == "ACL rx dynamic");
+    const auto smp =
+        Hci::DescribeAcl(Bytes{0x00, 0x21, 0x06, 0x00, 0x02, 0x00, 0x06, 0x00, 0x01, 0x02}, true);
+    CHECK(smp.size() == 1 && smp[0].text.empty() && smp[0].noisyKey == "ACL tx SMP");
+    // Continuation fragment (PB 0b01).
+    const auto cont = Hci::DescribeAcl(Bytes{0x00, 0x11, 0x02, 0x00, 0x01, 0x02}, false);
+    CHECK(cont.size() == 1 && cont[0].noisyKey == "ACL rx continuation");
+    // Signaling longer than the fragment, and a packet longer than the transfer.
+    CHECK_EQ(
+        Hci::DescribeAcl(Bytes{0x00, 0x21, 0x06, 0x00, 0x20, 0x00, 0x01, 0x00, 0x02, 0x03}, true)[0]
+            .text,
+        "L2CAP tx h=256 signaling split over fragments (not decoded)");
+    CHECK_EQ(
+        Hci::DescribeAcl(Bytes{0x00, 0x21, 0x40, 0x00, 0x01}, true)[0].text,
+        "ACL tx (truncated packet)");
+    // LE: credit-based connection request on CID 5.
+    const auto le = Hci::DescribeAcl(
+        Bytes{0x00, 0x28, 0x12, 0x00, 0x0E, 0x00, 0x05, 0x00, 0x14, 0x01, 0x0A,
+              0x00, 0x80, 0x00, 0x40, 0x00, 0x00, 0x02, 0xF7, 0x00, 0x05, 0x00},
+        true);
+    CHECK(le.size() == 1);
+    if (le.size() == 1) {
+        CHECK_EQ(
+            le[0].text, "L2CAP tx h=2048 LE_Credit_Based_Connection_Request id=1 psm=0x0080 "
+                        "scid=0x0040 mtu=512 mps=247 credits=5");
+    }
+}
+
+void TracksAclHandles()
+{
+    const auto open =
+        Hci::AclHandleChange(Bytes{0x03, 0x0B, 0x00, 0x00, 0x01, 1, 2, 3, 4, 5, 6, 0x01, 0x00});
+    CHECK(open && open->open && open->handle == 256);
+    const auto sco =
+        Hci::AclHandleChange(Bytes{0x03, 0x0B, 0x00, 0x01, 0x01, 1, 2, 3, 4, 5, 6, 0x00, 0x00});
+    CHECK(!sco); // SCO link type is not ACL
+    const auto failed =
+        Hci::AclHandleChange(Bytes{0x03, 0x0B, 0x04, 0x00, 0x00, 1, 2, 3, 4, 5, 6, 0x01, 0x00});
+    CHECK(!failed);
+    const auto closed = Hci::AclHandleChange(Bytes{0x05, 0x04, 0x00, 0x00, 0x01, 0x13});
+    CHECK(closed && !closed->open && closed->handle == 256);
+    const auto le = Hci::AclHandleChange(Bytes{0x3E, 0x05, 0x0A, 0x00, 0x00, 0x08, 0x00});
+    CHECK(le && le->open && le->handle == 2048);
+    CHECK(Hci::FirstAclHandle(Bytes{0x00, 0x21, 0x00, 0x00}) == 256);
+    CHECK(!Hci::FirstAclHandle(Bytes{0x00}));
+}
+
 void DetectsFailedReset()
 {
     CHECK(Hci::ResetCompleteStatus(Bytes{0x0E, 0x04, 0x01, 0x03, 0x0C, 0x01}) == 0x01);
@@ -199,6 +309,9 @@ int main()
     DescribesEvents();
     FoldsNoisyPackets();
     DetectsFailedReset();
+    DescribesBufferSizesAndFlushing();
+    DescribesL2capSignaling();
+    TracksAclHandles();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

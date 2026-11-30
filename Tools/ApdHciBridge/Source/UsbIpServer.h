@@ -23,6 +23,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -73,6 +74,7 @@ private:
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
         bool hciEvent{false}; // interrupt IN read: an HCI event (traced under --hci-trace)
+        bool aclIn{false};    // bulk IN read: ACL data, traced under --hci-trace
 
         // Isochronous transfers (SCO audio). The buffer is registered with WinUSB for this one
         // transfer and unregistered when it completes.
@@ -105,6 +107,8 @@ private:
 
     // Feeds one described HCI packet to the tracer and logs what it returns.
     void TraceHci(const Hci::Described &d);
+    // Feeds the L2CAP signaling metadata of one ACL bulk transfer to the tracer.
+    void TraceAcl(std::span<const uint8_t> transfer, bool fromHost);
 
     void HandleConnection(SOCKET s);
     void RunUrbSession(SOCKET s);
@@ -146,6 +150,7 @@ private:
 
     std::mutex _traceMutex; // commands are traced on the session thread, events on completion
     Hci::Tracer _tracer;
+    std::set<uint16_t> _aclHandles; // open ACL connections this session; under _traceMutex
 };
 
 } // namespace Bridge
