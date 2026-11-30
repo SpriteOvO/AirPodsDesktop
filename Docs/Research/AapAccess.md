@@ -1373,6 +1373,22 @@ I9 判準：
 
 **M3 結果（2026-12-01 01:08–01:10）：通過。** 經專案擁有者同意以 UAC 執行 `MsiTest/Install-TestDriver.ps1`：`1462:7D76` 由 HidUsb 換成 WINUSB，不需重開機，套件發布為 `oem106.inf`，私鑰已刪除。bridge（不需權限）以 `--test-product-id 7D7F` 匯出；`usbip list` 正確解出 1-1、`1462:7d7f`、一個 HID interface；`usbip attach --once` 成功（Full Speed、zero-copy），虛擬裝置 `USB\VID_1462&PID_7D7F\…` 自動綁上 HID、狀態 OK，實體裝置仍在 WINUSB。detach 後虛擬裝置消失、bridge 回到 listen；重新 attach 一樣成功；最後 detach 時 bridge 取消未完成的 interrupt IN（-104）並結束 session，沒有殘留。之後以 `Uninstall-TestDriver.ps1` 還原：裝置回到 HidUsb、套件與憑證刪除、state 檔刪除。整段期間沒有藍屏。這台的 usbip-win2 與 bridge 都能用；RZ616 本身是 high-speed，M5 才會驗到 high-speed 的路徑。
 
+**M4 結果（2026-12-01 01:26–01:31）：通過。** 專案擁有者決定不更新 BIOS、直接進行。`Install-Takeover.ps1`（自動選 MediaTek profile）：catalog 簽章、私鑰刪除、憑證 20 年，套件發布為 `oem106.inf`，`DiInstallDevice` 指定到 `MI_00`，回報 `[reboot required]`。實際執行中的仍是 BTHUSB ＞ MTKBTFilterx64 ＞ usbccgp；`Restart-Radio.ps1` 的 `pnputil /restart-device` 被拒（裝置在等待重開機），與第一台 I4 相同。重開機後 `MI_00` 執行 WINUSB ＞ usbccgp，`ApdHciBridge --list` 以 bridge 自己的 interface GUID 找到它，證實 composite function 的修正有效。
+
+**M5 結果（2026-12-01 01:35–01:38）：未通過，依中止條件還原。**
+
+| 時間 | 經過 |
+|---|---|
+| 01:35:54 | bridge 匯出 `MI_00`（`0e8d:0616`、high-speed、3 個 interface）；`usbip list` 正確顯示 IAD 與三個 E0/01/01 interface |
+| 01:36:01 | `usbip attach` 成功；虛擬 composite `USB\VID_0E8D&PID_0616\2&…&0&1`（位置衍生的 ID，因為 usbip 沒有轉送序號）由 usbccgp 列舉出 `MI_00`，**載入 Mediatek 的 `oem26.inf`＋BTHUSB**，狀態 OK。`usbip port` 顯示 Full Speed（bridge 報的是 high-speed，原因未查） |
+| 01:36:03 | MTKBTFilter 的 6 個 EP0 vendor OUT 請求被 WinUSB 以 `ERROR_INVALID_PARAMETER`（87）拒絕：就是 recipient 為保留值 0x1E 的暫存器寫入（`bmRequestType` 0x5E）[U27]。之後的 HCI 初始化仍然成功（vendor 0x07A、0x038、`Reset`、`Read_BD_ADDR`、`Read_Buffer_Size`：ACL 1021 × 6、SCO 240 × 8），bulk OUT 送出 1856 byte（`mtkbt_7922.dat` 的大小）與 2048 byte 的區塊（推論：韌體或設定的下載） |
+| 01:36:05 | 實體 RZ616 的藍牙 USB 裝置從匯流排消失（PnP remove），BTHUSB 事件 17（radio 無法使用）；MTKBTFilterx64 事件 16384／16386 |
+| 01:36:35–45 | 裝置回來（bridge 讀到的速度變成 full-speed），再次匯出與 attach；這次約 40 個 vendor OUT 被拒，MTKBTFilterx64 事件 16640／16642／16643，實體裝置再度消失，**之後不再出現** |
+
+**還原：** 停 bridge、`usbip detach --all`；以系統管理員執行 `Restore-VendorDriver.ps1 -Radio MediaTek -InstanceId <MI_00>`（裝置不在，所以指定 instance）：`oem26.inf` 指定成功、`oem106.inf` 刪除、憑證移除。重新開機後 root hub port 12 只剩「未知的 USB 裝置（要求裝置描述元失敗）」`VID_0000&PID_0002`，對它 `pnputil /restart-device` 後連未知裝置都消失。**關機並切斷電源後**才恢復：`MI_00` 回到 BTHUSB ＞ MTKBTFilterx64 ＞ usbccgp、`oem26.inf`，四個 Bluetooth enumerator 與三個配對節點都在，Wi-Fi（PCIe）全程正常，沒有藍屏。沒有殘留的接管或測試套件、原型憑證；state 檔改名封存。
+
+**結論：** 在 MT7922 上，方案 C 的拓樸（WinUSB 接管 composite function、usbip 掛回、廠商 driver 在虛擬 radio 上載入）本身可行，失敗點正是事前列出的最大未知：Mediatek driver 以保留 recipient 的 vendor request 寫晶片暫存器，WinUSB 一律拒絕；driver 的錯誤處理接著重置晶片，讓藍牙 USB function 卡住，必須斷電才能恢復。要再試，bridge 必須把這類請求改寫成 WinUSB 接受的形式（例如 recipient 改為 device 的 0x40／0xC0）再送出，但晶片是否接受改寫後的請求未知，失敗的代價是再一次斷電恢復。這需要專案擁有者決定。
+
 **第一台注意：** 它的工作目錄停在 4d5bbce，腳本仍是舊名，RESCUE.txt 也寫 `Restore-IntelDriver.ps1`。若更新到新版，改用 `Driver/Takeover/Restore-VendorDriver.ps1`（state 檔名不變）。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
