@@ -38,9 +38,9 @@ uint16_t Opcode(std::span<const uint8_t> sdu)
     return static_cast<uint16_t>(sdu[4] | (sdu[5] << 8));
 }
 
-std::vector<uint8_t> Control(uint8_t id, uint8_t value)
+std::vector<uint8_t> Control(uint8_t id, uint8_t value, uint8_t second = 0x00)
 {
-    return {0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, value, 0x00, 0x00, 0x00};
+    return {0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, value, second, 0x00, 0x00};
 }
 
 // 04 00 04 00 04 00 [count] ([component] 01 [level] [status] 01) x count.
@@ -165,6 +165,37 @@ bool Apply(Controls &controls, const ControlSetting &setting)
             return true;
         }
         return false;
+    case 0x1B:
+        if (const auto value = boolean()) {
+            controls.oneBudNoiseCancellation = value;
+            return true;
+        }
+        return false;
+    case 0x2E:
+        if (setting.data[0] <= 100) {
+            controls.adaptiveStrength = setting.data[0];
+            return true;
+        }
+        return false;
+    case 0x35:
+        if (const auto value = boolean()) {
+            controls.sleepDetection = value;
+            return true;
+        }
+        return false;
+    case 0x18:
+        if (setting.data[0] <= 2) {
+            controls.pressAndHoldDuration = setting.data[0];
+            return true;
+        }
+        return false;
+    case 0x1F:
+        // The level, then a second byte (0x50 on AirPods 5) whose meaning is unknown.
+        if (setting.data[0] <= 100) {
+            controls.toneVolume = setting.data[0];
+            return true;
+        }
+        return false;
     case 0x1A:
         if (setting.data[0] != 0 && (setting.data[0] & ~0x0F) == 0) {
             controls.pressAndHoldModes = setting.data[0];
@@ -184,6 +215,40 @@ std::vector<uint8_t> EncodeSetConversationAwareness(bool enabled)
 std::vector<uint8_t> EncodeSetPersonalizedVolume(bool enabled)
 {
     return Control(0x26, enabled ? 0x01 : 0x02);
+}
+
+std::vector<uint8_t> EncodeSetOneBudNoiseCancellation(bool enabled)
+{
+    return Control(0x1B, enabled ? 0x01 : 0x02);
+}
+
+std::optional<std::vector<uint8_t>> EncodeSetAdaptiveStrength(uint8_t level)
+{
+    if (level > 100) {
+        return std::nullopt;
+    }
+    return Control(0x2E, level);
+}
+
+std::vector<uint8_t> EncodeSetSleepDetection(bool enabled)
+{
+    return Control(0x35, enabled ? 0x01 : 0x02);
+}
+
+std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldDuration(uint8_t duration)
+{
+    if (duration > 2) {
+        return std::nullopt;
+    }
+    return Control(0x18, duration);
+}
+
+std::optional<std::vector<uint8_t>> EncodeSetToneVolume(uint8_t level)
+{
+    if (level > 100) {
+        return std::nullopt;
+    }
+    return Control(0x1F, level, 0x50);
 }
 
 std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits)

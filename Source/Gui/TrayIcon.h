@@ -33,6 +33,7 @@
 #include "TrayActivation.h"
 #include "SettingsWindow.h"
 #include "NotificationWindow.h"
+#include "LowBatteryAlert.h"
 
 namespace Gui {
 
@@ -69,6 +70,11 @@ Q_SIGNALS:
     void ConversationAwarenessRequested(bool enabled);
     void PersonalizedVolumeRequested(bool enabled);
     void PressAndHoldModesRequested(uint8_t modeBits); // Core::Aap::ModeBit() bits
+    void OneBudNoiseCancellationRequested(bool enabled);
+    void AdaptiveStrengthRequested(uint8_t level);
+    void SleepDetectionRequested(bool enabled);
+    void PressAndHoldDurationRequested(uint8_t duration);
+    void ToneVolumeRequested(uint8_t level);
 
 private:
     struct IconRenderState {
@@ -98,6 +104,25 @@ private:
     QMenu *_menuAudio = new QMenu{this};
     QAction *_actionPersonalizedVolume = new QAction{this};
     QAction *_actionConversationAwareness = new QAction{this};
+    QAction *_actionSleepDetection = new QAction{this};
+    // Accessibility, as on iOS: one-AirPod noise cancellation, tone volume, press-and-hold
+    // duration.
+    QMenu *_menuAccessibility = new QMenu{this};
+    QAction *_actionOneBudNoiseCancellation = new QAction{this};
+    QMenu *_menuToneVolume = new QMenu{this};
+    QActionGroup *_toneVolumeGroup = new QActionGroup{this};
+    static constexpr std::array<uint8_t, 5> kToneLevels{20, 40, 60, 80, 100};
+    std::array<QAction *, kToneLevels.size()> _actionToneVolume{};
+    QMenu *_menuHoldDuration = new QMenu{this};
+    QActionGroup *_holdDurationGroup = new QActionGroup{this};
+    std::array<QAction *, 3> _actionHoldDuration{}; // default, shorter, shortest (iOS names)
+    // Inside Noise control, for the Adaptive mode. Ordered like the iOS slider, from "less noise"
+    // to "more noise": 100 is the quietest on AirPods 5 (heard by the user, AapAccess.md 8.25).
+    QMenu *_menuAdaptiveStrength = new QMenu{this};
+    QActionGroup *_adaptiveStrengthGroup = new QActionGroup{this};
+    static constexpr std::array<uint8_t, 5> kAdaptiveLevels{100, 75, 50, 25, 0};
+    std::array<QAction *, kAdaptiveLevels.size()> _actionAdaptiveStrength{};
+    LowBatteryAlert _lowBatteryAlert;
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};

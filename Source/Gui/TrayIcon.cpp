@@ -72,6 +72,21 @@ TrayIcon::TrayIcon(
             action, &QAction::triggered, this, [this, mode] { emit ListeningModeRequested(mode); });
         _actionListeningMode[i] = action;
     }
+    Theme::ConfigurePopupSurface(_menuAdaptiveStrength);
+    _adaptiveStrengthGroup->setExclusive(true);
+    for (size_t i = 0; i < kAdaptiveLevels.size(); ++i) {
+        const auto level = kAdaptiveLevels[i];
+        auto *action = new QAction{this};
+        action->setCheckable(true);
+        _adaptiveStrengthGroup->addAction(action);
+        _menuAdaptiveStrength->addAction(action);
+        connect(action, &QAction::triggered, this, [this, level] {
+            emit AdaptiveStrengthRequested(level);
+        });
+        _actionAdaptiveStrength[i] = action;
+    }
+    _menuListeningMode->addSeparator();
+    _menuListeningMode->addMenu(_menuAdaptiveStrength);
 
     Theme::ConfigurePopupSurface(_menuPressAndHold);
     for (size_t i = 0; i < _actionPressAndHold.size(); ++i) {
@@ -90,6 +105,45 @@ TrayIcon::TrayIcon(
     _actionConversationAwareness->setCheckable(true);
     _menuAudio->addAction(_actionPersonalizedVolume);
     _menuAudio->addAction(_actionConversationAwareness);
+    _actionSleepDetection->setCheckable(true);
+    _menuAudio->addAction(_actionSleepDetection);
+    connect(_actionSleepDetection, &QAction::triggered, this, [this](bool checked) {
+        emit SleepDetectionRequested(checked);
+    });
+
+    Theme::ConfigurePopupSurface(_menuAccessibility);
+    _actionOneBudNoiseCancellation->setCheckable(true);
+    _menuAccessibility->addAction(_actionOneBudNoiseCancellation);
+    connect(_actionOneBudNoiseCancellation, &QAction::triggered, this, [this](bool checked) {
+        emit OneBudNoiseCancellationRequested(checked);
+    });
+    Theme::ConfigurePopupSurface(_menuToneVolume);
+    _toneVolumeGroup->setExclusive(true);
+    for (size_t i = 0; i < kToneLevels.size(); ++i) {
+        const auto level = kToneLevels[i];
+        auto *action = new QAction{QString::number(level), this};
+        action->setCheckable(true);
+        _toneVolumeGroup->addAction(action);
+        _menuToneVolume->addAction(action);
+        connect(
+            action, &QAction::triggered, this, [this, level] { emit ToneVolumeRequested(level); });
+        _actionToneVolume[i] = action;
+    }
+    _menuAccessibility->addMenu(_menuToneVolume);
+    Theme::ConfigurePopupSurface(_menuHoldDuration);
+    _holdDurationGroup->setExclusive(true);
+    for (size_t i = 0; i < _actionHoldDuration.size(); ++i) {
+        const auto duration = static_cast<uint8_t>(i);
+        auto *action = new QAction{this};
+        action->setCheckable(true);
+        _holdDurationGroup->addAction(action);
+        _menuHoldDuration->addAction(action);
+        connect(action, &QAction::triggered, this, [this, duration] {
+            emit PressAndHoldDurationRequested(duration);
+        });
+        _actionHoldDuration[i] = action;
+    }
+    _menuAccessibility->addMenu(_menuHoldDuration);
     connect(_actionPersonalizedVolume, &QAction::triggered, this, [this](bool checked) {
         emit PersonalizedVolumeRequested(checked);
     });
@@ -103,6 +157,7 @@ TrayIcon::TrayIcon(
     _menu->addMenu(_menuListeningMode);
     _menu->addMenu(_menuPressAndHold);
     _menu->addMenu(_menuAudio);
+    _menu->addMenu(_menuAccessibility);
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
     _menu->addSeparator();
@@ -129,6 +184,29 @@ void TrayIcon::UpdateAapMenus()
     }
     _actionPersonalizedVolume->setText(tr("Personalized volume"));
     _actionConversationAwareness->setText(tr("Conversation awareness"));
+    _actionSleepDetection->setText(tr("Pause media when falling asleep"));
+    _menuAccessibility->setTitle(tr("Accessibility"));
+    _actionOneBudNoiseCancellation->setText(tr("Noise cancellation with one AirPod"));
+    _menuToneVolume->setTitle(tr("Tone volume"));
+    _menuHoldDuration->setTitle(tr("Press and hold duration"));
+    // iOS names the choices Default, Shorter, Shortest; LibrePods says slower and slowest for
+    // the same values. The names here follow iOS (AapAccess.md 8.26).
+    const std::array durationNames{tr("Default"), tr("Shorter"), tr("Shortest")};
+    for (size_t i = 0; i < _actionHoldDuration.size(); ++i) {
+        _actionHoldDuration[i]->setText(durationNames[i]);
+    }
+    _menuAdaptiveStrength->setTitle(tr("Adaptive strength"));
+    for (size_t i = 0; i < kAdaptiveLevels.size(); ++i) {
+        const auto level = kAdaptiveLevels[i];
+        QString text = QString::number(level);
+        if (level == 100) {
+            text = tr("Less noise (%1)").arg(level);
+        }
+        else if (level == 0) {
+            text = tr("More noise (%1)").arg(level);
+        }
+        _actionAdaptiveStrength[i]->setText(text);
+    }
     _actionRepairAap->setText(tr("Repair noise control and exact battery..."));
 
     const Core::Aap::Controls controls =
@@ -163,8 +241,31 @@ void TrayIcon::UpdateAapMenus()
     };
     setToggle(_actionPersonalizedVolume, controls.personalizedVolume);
     setToggle(_actionConversationAwareness, controls.conversationAwareness);
+    setToggle(_actionSleepDetection, controls.sleepDetection);
     _menuAudio->menuAction()->setVisible(
-        controls.personalizedVolume.has_value() || controls.conversationAwareness.has_value());
+        controls.personalizedVolume.has_value() || controls.conversationAwareness.has_value() ||
+        controls.sleepDetection.has_value());
+
+    setToggle(_actionOneBudNoiseCancellation, controls.oneBudNoiseCancellation);
+    const auto tone = controls.toneVolume;
+    _menuToneVolume->menuAction()->setVisible(tone.has_value());
+    for (size_t i = 0; i < kToneLevels.size(); ++i) {
+        _actionToneVolume[i]->setChecked(tone == kToneLevels[i]);
+    }
+    const auto duration = controls.pressAndHoldDuration;
+    _menuHoldDuration->menuAction()->setVisible(duration.has_value());
+    for (size_t i = 0; i < _actionHoldDuration.size(); ++i) {
+        _actionHoldDuration[i]->setChecked(duration == i);
+    }
+    _menuAccessibility->menuAction()->setVisible(
+        controls.oneBudNoiseCancellation.has_value() || tone.has_value() || duration.has_value());
+
+    const auto strength = controls.adaptiveStrength;
+    _menuAdaptiveStrength->menuAction()->setVisible(strength.has_value());
+    for (size_t i = 0; i < kAdaptiveLevels.size(); ++i) {
+        // A level set elsewhere (the iPhone's slider) may match none of these.
+        _actionAdaptiveStrength[i]->setChecked(strength == kAdaptiveLevels[i]);
+    }
 }
 
 void TrayIcon::OnPressAndHoldToggled(Core::Aap::ListeningMode mode, bool checked)
@@ -191,6 +292,9 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
 {
     _status = Status::Updating;
     _airPodsState = state;
+    if (const auto level = _lowBatteryAlert.Update(state)) {
+        ShowMessage(tr("Low battery"), tr("Your AirPods are at %1%.").arg(*level));
+    }
     Repaint();
 }
 
@@ -211,6 +315,7 @@ void TrayIcon::Disconnect()
 
     _status = Status::Disconnected;
     _airPodsState.reset();
+    _lowBatteryAlert.Reset();
     Repaint();
 }
 
@@ -218,6 +323,7 @@ void TrayIcon::Unbind()
 {
     _status = Status::Unbind;
     _airPodsState.reset();
+    _lowBatteryAlert.Reset();
     Repaint();
 }
 

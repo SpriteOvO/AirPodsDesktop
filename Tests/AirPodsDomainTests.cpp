@@ -17,6 +17,7 @@
 #include "Source/Core/Settings.h"
 #include "Source/Core/SettingsRepository.h"
 #include "Source/Core/Update.h"
+#include "Source/Gui/LowBatteryAlert.h"
 #include "Source/Gui/MainWindowPresentation.h"
 #include "Source/Gui/TaskbarGeometry.h"
 #include "Source/Utils.h"
@@ -231,6 +232,7 @@ private Q_SLOTS:
     void MapsAapEarStateToSides();
     void AppliesAapControlSettings();
     void EncodesAapControlSettings();
+    void AlertsOnLowBattery();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
     void ResolvesAirPods5DisplayName();
@@ -2110,6 +2112,22 @@ void AirPodsDomainTests::AppliesAapControlSettings()
     QVERIFY(Apply(controls, ControlSetting{0x1A, {0x06, 0, 0, 0}}));
     QCOMPARE(controls.pressAndHoldModes, std::optional<uint8_t>{0x06});
     QVERIFY(!Apply(controls, ControlSetting{0x1A, {0x16, 0, 0, 0}}));
+    // Adaptive strength 0-100; noise cancellation with one AirPod is a boolean.
+    QVERIFY(Apply(controls, ControlSetting{0x2E, {0x64, 0, 0, 0}}));
+    QCOMPARE(controls.adaptiveStrength, std::optional<uint8_t>{100});
+    QVERIFY(!Apply(controls, ControlSetting{0x2E, {0x65, 0, 0, 0}}));
+    QVERIFY(Apply(controls, ControlSetting{0x1B, {0x02, 0, 0, 0}}));
+    QCOMPARE(controls.oneBudNoiseCancellation, std::optional{false});
+    // Sleep detection is a boolean; press-and-hold duration 0-2; tone volume is the first of
+    // two bytes, as AirPods 5 reports it (50 50).
+    QVERIFY(Apply(controls, ControlSetting{0x35, {0x01, 0, 0, 0}}));
+    QCOMPARE(controls.sleepDetection, std::optional{true});
+    QVERIFY(Apply(controls, ControlSetting{0x18, {0x02, 0, 0, 0}}));
+    QCOMPARE(controls.pressAndHoldDuration, std::optional<uint8_t>{2});
+    QVERIFY(!Apply(controls, ControlSetting{0x18, {0x03, 0, 0, 0}}));
+    QVERIFY(Apply(controls, ControlSetting{0x1F, {0x50, 0x50, 0, 0}}));
+    QCOMPARE(controls.toneVolume, std::optional<uint8_t>{80});
+    QVERIFY(!Apply(controls, ControlSetting{0x1F, {0x65, 0x50, 0, 0}}));
     // Settings the app does not offer change nothing.
     const Controls before = controls;
     QVERIFY(!Apply(controls, ControlSetting{0x0A, {0x01, 0, 0, 0}}));
@@ -2139,6 +2157,73 @@ void AirPodsDomainTests::EncodesAapControlSettings()
     QVERIFY(!EncodeSetPressAndHoldModes(0x02).has_value());
     QVERIFY(!EncodeSetPressAndHoldModes(0x00).has_value());
     QVERIFY(!EncodeSetPressAndHoldModes(0x13).has_value());
+
+    QCOMPARE(
+        EncodeSetOneBudNoiseCancellation(true),
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1B, 0x01, 0x00, 0x00, 0x00}));
+    const auto strength = EncodeSetAdaptiveStrength(25);
+    QVERIFY(strength.has_value());
+    QCOMPARE(
+        *strength,
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x2E, 0x19, 0x00, 0x00, 0x00}));
+    QVERIFY(!EncodeSetAdaptiveStrength(101).has_value());
+
+    QCOMPARE(
+        EncodeSetSleepDetection(false),
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x35, 0x02, 0x00, 0x00, 0x00}));
+    const auto duration = EncodeSetPressAndHoldDuration(1);
+    QVERIFY(duration.has_value());
+    QCOMPARE(
+        *duration,
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x18, 0x01, 0x00, 0x00, 0x00}));
+    QVERIFY(!EncodeSetPressAndHoldDuration(3).has_value());
+    const auto tone = EncodeSetToneVolume(60);
+    QVERIFY(tone.has_value());
+    QCOMPARE(
+        *tone,
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1F, 0x3C, 0x50, 0x00, 0x00}));
+    QVERIFY(!EncodeSetToneVolume(101).has_value());
+}
+
+void AirPodsDomainTests::AlertsOnLowBattery()
+{
+    using Core::AirPods::State;
+    const auto pods = [](std::optional<uint32_t> left, std::optional<uint32_t> right,
+                         bool charging = false, bool leftInCase = false) {
+        State s;
+        if (left) {
+            s.pods.left.battery = *left;
+        }
+        if (right) {
+            s.pods.right.battery = *right;
+        }
+        s.pods.left.isCharging = charging;
+        s.pods.right.isCharging = charging;
+        s.pods.left.isInCase = leftInCase;
+        return s;
+    };
+
+    Gui::LowBatteryAlert alert;
+    QVERIFY(!alert.Update(pods(45, 40)).has_value());
+    // The lowest pod crosses 20%: announced once, with its level.
+    QCOMPARE(alert.Update(pods(30, 19)), std::optional<uint32_t>{19});
+    QVERIFY(!alert.Update(pods(29, 18)).has_value());
+    // Then 10%, once.
+    QCOMPARE(alert.Update(pods(25, 10)), std::optional<uint32_t>{10});
+    QVERIFY(!alert.Update(pods(24, 9)).has_value());
+    // Both in the case (no pod out): nothing, and nothing is forgotten either.
+    QVERIFY(!alert.Update(pods(std::nullopt, std::nullopt)).has_value());
+    QVERIFY(!alert.Update(pods(24, 8)).has_value());
+    // Charging re-arms both alerts.
+    QVERIFY(!alert.Update(pods(24, 8, true)).has_value());
+    QCOMPARE(alert.Update(pods(24, 8)), std::optional<uint32_t>{8});
+    // A pod resting in the case does not count.
+    Gui::LowBatteryAlert inCase;
+    QVERIFY(!inCase.Update(pods(5, 60, false, true)).has_value());
+    // Straight to 10% announces the 10% alert only.
+    Gui::LowBatteryAlert fast;
+    QCOMPARE(fast.Update(pods(9, 50)), std::optional<uint32_t>{9});
+    QVERIFY(!fast.Update(pods(8, 50)).has_value());
 }
 
 QTEST_GUILESS_MAIN(AirPodsDomainTests)

@@ -106,10 +106,15 @@ uint8_t ModeBit(ListeningMode mode);
 // The settings the app offers, each known once the AirPods reported it (0x0009). A model that
 // never reports one does not have it, and the app does not offer it.
 struct Controls {
-    std::optional<ListeningMode> listeningMode; // 0x0D
-    std::optional<bool> conversationAwareness;  // 0x28
-    std::optional<bool> personalizedVolume;     // 0x26
-    std::optional<uint8_t> pressAndHoldModes;   // 0x1A, ModeBit() bits
+    std::optional<ListeningMode> listeningMode;  // 0x0D
+    std::optional<bool> conversationAwareness;   // 0x28
+    std::optional<bool> personalizedVolume;      // 0x26
+    std::optional<uint8_t> pressAndHoldModes;    // 0x1A, ModeBit() bits
+    std::optional<uint8_t> adaptiveStrength;     // 0x2E, 0-100
+    std::optional<bool> oneBudNoiseCancellation; // 0x1B, noise cancellation with one AirPod
+    std::optional<bool> sleepDetection;          // 0x35, pause media when falling asleep
+    std::optional<uint8_t> pressAndHoldDuration; // 0x18: 0 default, 1 shorter, 2 shortest (iOS)
+    std::optional<uint8_t> toneVolume;           // 0x1F first byte, 0-100
 
     bool operator==(const Controls &rhs) const = default;
 };
@@ -120,6 +125,14 @@ bool Apply(Controls &controls, const ControlSetting &setting);
 
 std::vector<uint8_t> EncodeSetConversationAwareness(bool enabled);
 std::vector<uint8_t> EncodeSetPersonalizedVolume(bool enabled);
+std::vector<uint8_t> EncodeSetOneBudNoiseCancellation(bool enabled);
+// Nothing above 100.
+std::optional<std::vector<uint8_t>> EncodeSetAdaptiveStrength(uint8_t level);
+std::vector<uint8_t> EncodeSetSleepDetection(bool enabled);
+// Nothing above 2.
+std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldDuration(uint8_t duration);
+// Nothing above 100. The second byte is 0x50, as AirPods 5 reports it (AapAccess.md 8.26).
+std::optional<std::vector<uint8_t>> EncodeSetToneVolume(uint8_t level);
 // Nothing when the modes are fewer than two: press-and-hold needs two to switch between.
 std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits);
 

@@ -346,6 +346,51 @@ void Manager::SetPersonalizedVolume(bool enabled)
     SendAndRecordSetting(Aap::EncodeSetPersonalizedVolume(enabled));
 }
 
+void Manager::SetOneBudNoiseCancellation(bool enabled)
+{
+    LOG(Info, "AAP: set noise cancellation with one AirPod {}.", enabled);
+    SendAndRecordSetting(Aap::EncodeSetOneBudNoiseCancellation(enabled));
+}
+
+void Manager::SetAdaptiveStrength(uint8_t level)
+{
+    const auto sdu = Aap::EncodeSetAdaptiveStrength(level);
+    if (!sdu.has_value()) {
+        LOG(Warn, "AAP: adaptive strength {} is out of range; ignoring.", level);
+        return;
+    }
+    LOG(Info, "AAP: set adaptive strength {}.", level);
+    SendAndRecordSetting(*sdu);
+}
+
+void Manager::SetSleepDetection(bool enabled)
+{
+    LOG(Info, "AAP: set sleep detection {}.", enabled);
+    SendAndRecordSetting(Aap::EncodeSetSleepDetection(enabled));
+}
+
+void Manager::SetPressAndHoldDuration(uint8_t duration)
+{
+    const auto sdu = Aap::EncodeSetPressAndHoldDuration(duration);
+    if (!sdu.has_value()) {
+        LOG(Warn, "AAP: press-and-hold duration {} is out of range; ignoring.", duration);
+        return;
+    }
+    LOG(Info, "AAP: set press-and-hold duration {}.", duration);
+    SendAndRecordSetting(*sdu);
+}
+
+void Manager::SetToneVolume(uint8_t level)
+{
+    const auto sdu = Aap::EncodeSetToneVolume(level);
+    if (!sdu.has_value()) {
+        LOG(Warn, "AAP: tone volume {} is out of range; ignoring.", level);
+        return;
+    }
+    LOG(Info, "AAP: set tone volume {}.", level);
+    SendAndRecordSetting(*sdu);
+}
+
 void Manager::SetPressAndHoldModes(uint8_t modeBits)
 {
     const auto sdu = Aap::EncodeSetPressAndHoldModes(modeBits);

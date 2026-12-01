@@ -257,6 +257,11 @@ public:
     void SetConversationAwareness(bool enabled);
     void SetPersonalizedVolume(bool enabled);
     void SetPressAndHoldModes(uint8_t modeBits); // Aap::ModeBit() bits, at least two
+    void SetOneBudNoiseCancellation(bool enabled);
+    void SetAdaptiveStrength(uint8_t level); // 0-100
+    void SetSleepDetection(bool enabled);
+    void SetPressAndHoldDuration(uint8_t duration); // 0 default, 1 shorter, 2 shortest
+    void SetToneVolume(uint8_t level);              // 0-100
 
 private:
     // What the AAP channel adds to the advertised state (route C, Docs/Research/AapAccess.md).

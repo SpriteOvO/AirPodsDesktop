@@ -280,6 +280,21 @@ void ApdApplication::ConnectAirPodsManager()
         _trayIcon.get(), &Gui::TrayIcon::PressAndHoldModesRequested, manager,
         &Core::AirPods::Manager::SetPressAndHoldModes);
     connect(
+        _trayIcon.get(), &Gui::TrayIcon::OneBudNoiseCancellationRequested, manager,
+        &Core::AirPods::Manager::SetOneBudNoiseCancellation);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::AdaptiveStrengthRequested, manager,
+        &Core::AirPods::Manager::SetAdaptiveStrength);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::SleepDetectionRequested, manager,
+        &Core::AirPods::Manager::SetSleepDetection);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::PressAndHoldDurationRequested, manager,
+        &Core::AirPods::Manager::SetPressAndHoldDuration);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::ToneVolumeRequested, manager,
+        &Core::AirPods::Manager::SetToneVolume);
+    connect(
         manager, &Core::AirPods::Manager::StateUpdated, _taskbarStatus.get(),
         &Gui::TaskbarStatus::UpdateState);
     connect(
