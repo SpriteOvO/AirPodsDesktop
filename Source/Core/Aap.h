@@ -64,12 +64,64 @@ struct ControlSetting {
     bool operator==(const ControlSetting &rhs) const = default;
 };
 
-using Packet = std::variant<BatteryReport, ControlSetting>;
+// 0x0006: where each pod is. The packet names the primary and the secondary pod only; 0x0008
+// says which one is left (3.1).
+enum class EarPlacement : uint8_t {
+    InEar = 0,
+    OutOfEar = 1,
+    InCaseLidOpen = 2,
+    InCaseLidClosed = 3,
+};
+
+struct EarState {
+    EarPlacement primary{EarPlacement::OutOfEar};
+    EarPlacement secondary{EarPlacement::OutOfEar};
+
+    bool operator==(const EarState &rhs) const = default;
+};
+
+// 0x0008: which pod is the primary one.
+struct PrimaryPod {
+    bool left{false};
+
+    bool operator==(const PrimaryPod &rhs) const = default;
+};
+
+using Packet = std::variant<BatteryReport, ControlSetting, EarState, PrimaryPod>;
 
 // The packets the app uses; nullopt for anything else or anything malformed.
 std::optional<Packet> Parse(std::span<const uint8_t> sdu);
 
 std::optional<ListeningMode> ListeningModeOf(const ControlSetting &setting);
+
+// Where each side is, once both packets have arrived.
+struct SidePlacement {
+    EarPlacement left, right;
+};
+SidePlacement PlacementBySide(const EarState &ear, const PrimaryPod &primary);
+
+// Bits of setting 0x1A, the modes press-and-hold cycles through: one per listening mode.
+uint8_t ModeBit(ListeningMode mode);
+
+// The settings the app offers, each known once the AirPods reported it (0x0009). A model that
+// never reports one does not have it, and the app does not offer it.
+struct Controls {
+    std::optional<ListeningMode> listeningMode; // 0x0D
+    std::optional<bool> conversationAwareness;  // 0x28
+    std::optional<bool> personalizedVolume;     // 0x26
+    std::optional<uint8_t> pressAndHoldModes;   // 0x1A, ModeBit() bits
+
+    bool operator==(const Controls &rhs) const = default;
+};
+
+// Applies one reported setting. False when it is not one of Controls, or its value is not one
+// the protocol defines (3.1).
+bool Apply(Controls &controls, const ControlSetting &setting);
+
+std::vector<uint8_t> EncodeSetConversationAwareness(bool enabled);
+std::vector<uint8_t> EncodeSetPersonalizedVolume(bool enabled);
+// Nothing when the modes are fewer than two: press-and-hold needs two to switch between.
+std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits);
 
 // The packets to send, in order. Off needs "allow off" (setting 0x34) first on several models
 // (Pro 3, Pro 2 USB-C), and the other models accept it too (3.1).

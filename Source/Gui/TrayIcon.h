@@ -66,6 +66,9 @@ Q_SIGNALS:
     void ToolTipChanged(const QString &text);
     void ListeningModeRequested(Core::Aap::ListeningMode mode);
     void AapRepairRequested();
+    void ConversationAwarenessRequested(bool enabled);
+    void PersonalizedVolumeRequested(bool enabled);
+    void PressAndHoldModesRequested(uint8_t modeBits); // Core::Aap::ModeBit() bits
 
 private:
     struct IconRenderState {
@@ -82,12 +85,19 @@ private:
     QAction *_actionSettings = new QAction{tr("Settings"), this};
     QAction *_actionAbout = new QAction{tr("About"), this};
     QAction *_actionQuit = new QAction{tr("Quit"), this};
-    // Shown only while the AirPods report a listening mode over AAP (route C bridge).
+    // The AirPods' own settings over AAP (route C bridge), laid out like the AirPods page on iOS.
+    // Each item is shown only once the AirPods reported that setting.
     QMenu *_menuListeningMode = new QMenu{this};
     QActionGroup *_listeningModeGroup = new QActionGroup{this};
     std::array<QAction *, 4> _actionListeningMode{}; // in Core::Aap::ListeningMode order
     // Shown only while the route C bridge reports its radio taken by another driver.
     QAction *_actionRepairAap = new QAction{this};
+    QMenu *_menuPressAndHold = new QMenu{this};
+    std::array<QAction *, 4> _actionPressAndHold{}; // in Core::Aap::ListeningMode order
+    uint8_t _pendingPressAndHold{0}; // picks while the setting is unknown, until there are two
+    QMenu *_menuAudio = new QMenu{this};
+    QAction *_actionPersonalizedVolume = new QAction{this};
+    QAction *_actionConversationAwareness = new QAction{this};
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
@@ -100,7 +110,8 @@ private:
 
     void ShowMainWindow();
     void Repaint();
-    void UpdateListeningModeMenu();
+    void UpdateAapMenus();
+    void OnPressAndHoldToggled(Core::Aap::ListeningMode mode, bool checked);
     void ExecuteTrayActivation(TrayActivationAction action);
 
     static std::optional<QImage>

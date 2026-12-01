@@ -82,9 +82,9 @@ struct State {
     PodsState pods;
     CaseState caseBox;
     QString displayName;
-    // Known only while the route C bridge has an AAP channel to the AirPods and they reported
-    // it; empty otherwise (the advertisement does not carry it).
-    std::optional<Aap::ListeningMode> listeningMode;
+    // Known only while the route C bridge has an AAP channel to the AirPods, and each only once
+    // they reported it; empty otherwise (the advertisement carries none of them).
+    Aap::Controls controls;
 
     bool operator==(const State &rhs) const = default;
 };
@@ -254,13 +254,20 @@ public:
     // Runs the bridge's takeover repair elevated, on a thread of its own; AapRepairFinished
     // reports the result. Ignored while a repair is running.
     void RepairAapBridge();
+    void SetConversationAwareness(bool enabled);
+    void SetPersonalizedVolume(bool enabled);
+    void SetPressAndHoldModes(uint8_t modeBits); // Aap::ModeBit() bits, at least two
 
 private:
     // What the AAP channel adds to the advertised state (route C, Docs/Research/AapAccess.md).
     struct AapView {
         bool channelUp{false};
         std::optional<Aap::BatteryReport> battery;
-        std::optional<Aap::ListeningMode> listeningMode;
+        Aap::Controls controls;
+        std::optional<Aap::EarState> ear;
+        std::optional<Aap::PrimaryPod> primary;
+        // The press-and-hold modes the app last set, for AirPods that never report them.
+        std::optional<uint8_t> savedPressAndHold;
     };
 
     std::mutex _mutex;
@@ -302,7 +309,13 @@ private:
     void OnAapPacket(std::vector<uint8_t> sdu);
     // Caller holds `_mutex`.
     State WithAap(State state) const;
+    // Caller holds `_mutex`. Emits the last advertised state with the AAP overlay and runs ear
+    // detection on it: AAP reports a pod leaving the ear sooner than the advertisement.
     void ReemitWithAapLocked();
+    void SendAap(std::span<const uint8_t> sdu);
+    // Sends a 0x0009 setting the AirPods may not echo, and records it in the AAP view. Not for
+    // the listening mode: that one is echoed, and an Off the AirPods refuse must not show as set.
+    void SendAndRecordSetting(const std::vector<uint8_t> &sdu);
 
 Q_SIGNALS:
     void StateUpdated(const Core::AirPods::State &newState);

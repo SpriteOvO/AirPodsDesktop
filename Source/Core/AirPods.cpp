@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "GlobalMedia.h"
+#include "Settings.h"
 #include "../Error.h"
 #include "../Helper.h"
 #include "../Logger.h"
@@ -262,7 +263,8 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
     newState.displayName = Details::ResolveDisplayName(_deviceName, newState.model);
 
     _lastAdvertisedState = newState;
-    emit StateUpdated(WithAap(newState));
+    const State shown = WithAap(newState);
+    emit StateUpdated(shown);
 
     using Lid = Details::LidTracker::Lid;
     const auto lidOf = [](const State &state) {
@@ -283,16 +285,22 @@ void Manager::OnStateChanged(Details::StateManager::UpdateEvent updateEvent)
 
     // Compared against the tracker rather than `oldState`: `StateManager` drops its cached state
     // when the device is lost, and the next update would otherwise start over without a baseline.
-    if (auto changed = _earDetection.Update(newState)) {
+    // With an AAP channel, on what is shown: AAP's in-ear state replaces the advertised one.
+    if (auto changed = _earDetection.Update(shown)) {
         OnBothInEar(*changed);
     }
+}
+
+void Manager::SendAap(std::span<const uint8_t> sdu)
+{
+    _aapClient->Send(sdu);
 }
 
 void Manager::SetListeningMode(Aap::ListeningMode mode)
 {
     LOG(Info, "AAP: set listening mode {}.", static_cast<int>(mode));
     for (const auto &sdu : Aap::EncodeSetListeningMode(mode)) {
-        _aapClient->Send(sdu);
+        SendAap(sdu);
     }
 }
 
@@ -309,8 +317,53 @@ void Manager::RepairAapBridge()
     }};
 }
 
+void Manager::SendAndRecordSetting(const std::vector<uint8_t> &sdu)
+{
+    SendAap(sdu);
+    // The AirPods confirm a listening mode with a new 0x0009 report, but not every setting: AirPods
+    // 5 answered personalized volume with 0x004C and conversation awareness with 0x004B only
+    // (2026-12-01, AapAccess.md 8.24). Record the value sent, as the AirPods would report it.
+    const auto packet = Aap::Parse(sdu);
+    std::lock_guard<std::mutex> lock{_mutex};
+    if (!_aap.channelUp || !packet.has_value()) {
+        return;
+    }
+    const auto *setting = std::get_if<Aap::ControlSetting>(&*packet);
+    if (setting != nullptr && Aap::Apply(_aap.controls, *setting)) {
+        ReemitWithAapLocked();
+    }
+}
+
+void Manager::SetConversationAwareness(bool enabled)
+{
+    LOG(Info, "AAP: set conversation awareness {}.", enabled);
+    SendAndRecordSetting(Aap::EncodeSetConversationAwareness(enabled));
+}
+
+void Manager::SetPersonalizedVolume(bool enabled)
+{
+    LOG(Info, "AAP: set personalized volume {}.", enabled);
+    SendAndRecordSetting(Aap::EncodeSetPersonalizedVolume(enabled));
+}
+
+void Manager::SetPressAndHoldModes(uint8_t modeBits)
+{
+    const auto sdu = Aap::EncodeSetPressAndHoldModes(modeBits);
+    if (!sdu.has_value()) {
+        LOG(Warn, "AAP: press-and-hold needs at least two modes; ignoring {:#04x}.", modeBits);
+        return;
+    }
+    LOG(Info, "AAP: set press-and-hold modes {:#04x}.", modeBits);
+    SendAndRecordSetting(*sdu);
+    // Remembered across channels and restarts: AirPods 5 never reports this setting. Outside
+    // `_mutex`: applying settings can call back into the manager.
+    Settings::ModifiableAccess()->aap_press_and_hold_modes = modeBits;
+}
+
 void Manager::OnAapStatus(Aap::Pipe::Status status)
 {
+    // Read before taking `_mutex`, for the same reason as above.
+    const uint32_t saved = status.channelUp ? Settings::GetCurrent().aap_press_and_hold_modes : 0;
     const bool taken = status.radio == Aap::Pipe::RadioState::OtherDriver;
     bool takenChanged = false;
     {
@@ -324,6 +377,9 @@ void Manager::OnAapStatus(Aap::Pipe::Status status)
         if (status.channelUp != _aap.channelUp) {
             LOG(Info, "AAP: channel {}.", status.channelUp ? "up" : "down");
             _aap = AapView{.channelUp = status.channelUp};
+            if (saved <= 0xFF && Aap::EncodeSetPressAndHoldModes(static_cast<uint8_t>(saved))) {
+                _aap.savedPressAndHold = static_cast<uint8_t>(saved);
+            }
             ReemitWithAapLocked();
         }
     }
@@ -346,11 +402,15 @@ void Manager::OnAapPacket(std::vector<uint8_t> sdu)
         _aap.battery = *battery;
     }
     else if (const auto *setting = std::get_if<Aap::ControlSetting>(&*packet)) {
-        const auto mode = Aap::ListeningModeOf(*setting);
-        if (!mode.has_value()) {
-            return;
+        if (!Aap::Apply(_aap.controls, *setting)) {
+            return; // a setting the app does not offer
         }
-        _aap.listeningMode = mode;
+    }
+    else if (const auto *ear = std::get_if<Aap::EarState>(&*packet)) {
+        _aap.ear = *ear;
+    }
+    else if (const auto *primary = std::get_if<Aap::PrimaryPod>(&*packet)) {
+        _aap.primary = *primary;
     }
     ReemitWithAapLocked();
 }
@@ -373,14 +433,35 @@ State Manager::WithAap(State state) const
         apply(state.pods.right, _aap.battery->right);
         apply(state.caseBox, _aap.battery->caseBox);
     }
-    state.listeningMode = _aap.listeningMode;
+    // AAP says where each pod is as it changes; the advertisement lags behind. The packet names
+    // primary and secondary, so it needs 0x0008 for the sides. Single-pod models have no sides.
+    if (_aap.ear.has_value() && _aap.primary.has_value() && !HasSingleBattery(state.model)) {
+        const auto placement = Aap::PlacementBySide(*_aap.ear, *_aap.primary);
+        const auto place = [](PodState &pod, Aap::EarPlacement where) {
+            pod.isInEar = where == Aap::EarPlacement::InEar;
+            pod.isInCase = where == Aap::EarPlacement::InCaseLidOpen ||
+                           where == Aap::EarPlacement::InCaseLidClosed;
+        };
+        place(state.pods.left, placement.left);
+        place(state.pods.right, placement.right);
+    }
+    state.controls = _aap.controls;
+    // A reported value wins; otherwise the one the app last set, if any.
+    if (!state.controls.pressAndHoldModes.has_value()) {
+        state.controls.pressAndHoldModes = _aap.savedPressAndHold;
+    }
     return state;
 }
 
 void Manager::ReemitWithAapLocked()
 {
-    if (_lastAdvertisedState.has_value()) {
-        emit StateUpdated(WithAap(*_lastAdvertisedState));
+    if (!_lastAdvertisedState.has_value()) {
+        return;
+    }
+    const State shown = WithAap(*_lastAdvertisedState);
+    emit StateUpdated(shown);
+    if (auto changed = _earDetection.Update(shown)) {
+        OnBothInEar(*changed);
     }
 }
 

@@ -228,6 +228,9 @@ private Q_SLOTS:
     void EncodesAapListeningMode();
     void ReadsAapPipeFrames();
     void ParsesAapPipeStatus();
+    void MapsAapEarStateToSides();
+    void AppliesAapControlSettings();
+    void EncodesAapControlSettings();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
     void ResolvesAirPods5DisplayName();
@@ -2056,6 +2059,86 @@ void AirPodsDomainTests::ParsesAapPipeStatus()
     QVERIFY(!ParseStatus(std::vector<uint8_t>{1}).has_value());
     // A closed pipe reads as no radio, which offers no repair.
     QCOMPARE(Status{}.radio, RadioState::Unavailable);
+}
+
+void AirPodsDomainTests::MapsAapEarStateToSides()
+{
+    using namespace Core::Aap;
+    // 0x06: primary out of the ear, secondary in the ear.
+    const auto earPacket =
+        Parse(std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x06, 0x00, 0x01, 0x00});
+    QVERIFY(earPacket.has_value());
+    const auto *ear = std::get_if<EarState>(&*earPacket);
+    QVERIFY(ear != nullptr);
+    QCOMPARE(ear->primary, EarPlacement::OutOfEar);
+    QCOMPARE(ear->secondary, EarPlacement::InEar);
+    // A placement code the protocol does not define is malformed.
+    QVERIFY(
+        !Parse(std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x06, 0x00, 0x04, 0x00}).has_value());
+
+    // 0x08: 01 left is primary, 02 right.
+    const auto leftPacket =
+        Parse(std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x08, 0x00, 0x01, 0x00, 0x01, 0x00});
+    QVERIFY(leftPacket.has_value());
+    const auto *left = std::get_if<PrimaryPod>(&*leftPacket);
+    QVERIFY(left != nullptr && left->left);
+    QVERIFY(!Parse(std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x08, 0x00, 0x03, 0x00, 0x01, 0x00})
+                 .has_value());
+
+    const auto byLeft = PlacementBySide(*ear, PrimaryPod{true});
+    QCOMPARE(byLeft.left, EarPlacement::OutOfEar);
+    QCOMPARE(byLeft.right, EarPlacement::InEar);
+    const auto byRight = PlacementBySide(*ear, PrimaryPod{false});
+    QCOMPARE(byRight.left, EarPlacement::InEar);
+    QCOMPARE(byRight.right, EarPlacement::OutOfEar);
+}
+
+void AirPodsDomainTests::AppliesAapControlSettings()
+{
+    using namespace Core::Aap;
+    Controls controls;
+    QVERIFY(Apply(controls, ControlSetting{0x0D, {0x04, 0, 0, 0}}));
+    QCOMPARE(controls.listeningMode, std::optional{ListeningMode::Adaptive});
+    // Booleans are 01 on, 02 off; anything else is not a value.
+    QVERIFY(Apply(controls, ControlSetting{0x28, {0x01, 0, 0, 0}}));
+    QCOMPARE(controls.conversationAwareness, std::optional{true});
+    QVERIFY(Apply(controls, ControlSetting{0x26, {0x02, 0, 0, 0}}));
+    QCOMPARE(controls.personalizedVolume, std::optional{false});
+    QVERIFY(!Apply(controls, ControlSetting{0x28, {0x00, 0, 0, 0}}));
+    QCOMPARE(controls.conversationAwareness, std::optional{true});
+    // Press-and-hold modes: bits 01-08 only.
+    QVERIFY(Apply(controls, ControlSetting{0x1A, {0x06, 0, 0, 0}}));
+    QCOMPARE(controls.pressAndHoldModes, std::optional<uint8_t>{0x06});
+    QVERIFY(!Apply(controls, ControlSetting{0x1A, {0x16, 0, 0, 0}}));
+    // Settings the app does not offer change nothing.
+    const Controls before = controls;
+    QVERIFY(!Apply(controls, ControlSetting{0x0A, {0x01, 0, 0, 0}}));
+    QVERIFY(controls == before);
+
+    QCOMPARE(ModeBit(ListeningMode::Off), uint8_t{0x01});
+    QCOMPARE(ModeBit(ListeningMode::NoiseCancellation), uint8_t{0x02});
+    QCOMPARE(ModeBit(ListeningMode::Transparency), uint8_t{0x04});
+    QCOMPARE(ModeBit(ListeningMode::Adaptive), uint8_t{0x08});
+}
+
+void AirPodsDomainTests::EncodesAapControlSettings()
+{
+    using namespace Core::Aap;
+    QCOMPARE(
+        EncodeSetConversationAwareness(false),
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x28, 0x02, 0x00, 0x00, 0x00}));
+    QCOMPARE(
+        EncodeSetPersonalizedVolume(true),
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x26, 0x01, 0x00, 0x00, 0x00}));
+    const auto hold = EncodeSetPressAndHoldModes(0x0E);
+    QVERIFY(hold.has_value());
+    QCOMPARE(
+        *hold,
+        (std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, 0x0E, 0x00, 0x00, 0x00}));
+    // Fewer than two modes, or bits outside the four modes, are refused.
+    QVERIFY(!EncodeSetPressAndHoldModes(0x02).has_value());
+    QVERIFY(!EncodeSetPressAndHoldModes(0x00).has_value());
+    QVERIFY(!EncodeSetPressAndHoldModes(0x13).has_value());
 }
 
 QTEST_GUILESS_MAIN(AirPodsDomainTests)

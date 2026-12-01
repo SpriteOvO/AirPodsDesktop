@@ -21,6 +21,7 @@
 #include "Utils.h"
 
 #include <QFont>
+#include <bit>
 #include <QApplication>
 #include <QPainter>
 #include <QSvgRenderer>
@@ -72,10 +73,36 @@ TrayIcon::TrayIcon(
         _actionListeningMode[i] = action;
     }
 
+    Theme::ConfigurePopupSurface(_menuPressAndHold);
+    for (size_t i = 0; i < _actionPressAndHold.size(); ++i) {
+        const auto mode = static_cast<Core::Aap::ListeningMode>(i + 1);
+        auto *action = new QAction{this};
+        action->setCheckable(true);
+        _menuPressAndHold->addAction(action);
+        connect(action, &QAction::triggered, this, [this, mode](bool checked) {
+            OnPressAndHoldToggled(mode, checked);
+        });
+        _actionPressAndHold[i] = action;
+    }
+
+    Theme::ConfigurePopupSurface(_menuAudio);
+    _actionPersonalizedVolume->setCheckable(true);
+    _actionConversationAwareness->setCheckable(true);
+    _menuAudio->addAction(_actionPersonalizedVolume);
+    _menuAudio->addAction(_actionConversationAwareness);
+    connect(_actionPersonalizedVolume, &QAction::triggered, this, [this](bool checked) {
+        emit PersonalizedVolumeRequested(checked);
+    });
+    connect(_actionConversationAwareness, &QAction::triggered, this, [this](bool checked) {
+        emit ConversationAwarenessRequested(checked);
+    });
+
     _menu->addAction(_actionNewVersion);
     _menu->addAction(_actionRepairAap);
     _menu->addSeparator();
     _menu->addMenu(_menuListeningMode);
+    _menu->addMenu(_menuPressAndHold);
+    _menu->addMenu(_menuAudio);
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
     _menu->addSeparator();
@@ -85,20 +112,29 @@ TrayIcon::TrayIcon(
     _tray->setContextMenu(_menu);
     _tray->setIcon(qApp->windowIcon());
     _tray->show();
-    UpdateListeningModeMenu();
+    UpdateAapMenus();
 }
 
-void TrayIcon::UpdateListeningModeMenu()
+void TrayIcon::UpdateAapMenus()
 {
     // Texts are set here, not at construction, so a language change reaches them too.
+    const std::array modeNames{
+        tr("Off"), tr("Noise cancellation"), tr("Transparency"), tr("Adaptive")};
     _menuListeningMode->setTitle(tr("Noise control"));
-    _actionListeningMode[0]->setText(tr("Off"));
-    _actionListeningMode[1]->setText(tr("Noise cancellation"));
-    _actionListeningMode[2]->setText(tr("Transparency"));
-    _actionListeningMode[3]->setText(tr("Adaptive"));
+    _menuPressAndHold->setTitle(tr("Press and hold"));
+    _menuAudio->setTitle(tr("Audio"));
+    for (size_t i = 0; i < modeNames.size(); ++i) {
+        _actionListeningMode[i]->setText(modeNames[i]);
+        _actionPressAndHold[i]->setText(modeNames[i]);
+    }
+    _actionPersonalizedVolume->setText(tr("Personalized volume"));
+    _actionConversationAwareness->setText(tr("Conversation awareness"));
     _actionRepairAap->setText(tr("Repair noise control and exact battery..."));
 
-    const auto mode = _airPodsState.has_value() ? _airPodsState->listeningMode : std::nullopt;
+    const Core::Aap::Controls controls =
+        _airPodsState.has_value() ? _airPodsState->controls : Core::Aap::Controls{};
+
+    const auto mode = controls.listeningMode;
     _menuListeningMode->menuAction()->setVisible(mode.has_value());
     if (mode.has_value()) {
         const auto index = static_cast<size_t>(*mode) - 1;
@@ -106,6 +142,49 @@ void TrayIcon::UpdateListeningModeMenu()
             _actionListeningMode[index]->setChecked(true);
         }
     }
+
+    // Offered with noise control even when the AirPods do not report it: AirPods 5 applies the
+    // setting but never reports it (AapAccess.md 8.24). Until it is known, the picks so far are
+    // kept here until there are two to send.
+    const auto hold = controls.pressAndHoldModes;
+    if (hold.has_value()) {
+        _pendingPressAndHold = 0;
+    }
+    const uint8_t shown = hold.value_or(_pendingPressAndHold);
+    _menuPressAndHold->menuAction()->setVisible(mode.has_value() || hold.has_value());
+    for (size_t i = 0; i < _actionPressAndHold.size(); ++i) {
+        const auto bit = Core::Aap::ModeBit(static_cast<Core::Aap::ListeningMode>(i + 1));
+        _actionPressAndHold[i]->setChecked((shown & bit) != 0);
+    }
+
+    const auto setToggle = [](QAction *action, const std::optional<bool> &value) {
+        action->setVisible(value.has_value());
+        action->setChecked(value.value_or(false));
+    };
+    setToggle(_actionPersonalizedVolume, controls.personalizedVolume);
+    setToggle(_actionConversationAwareness, controls.conversationAwareness);
+    _menuAudio->menuAction()->setVisible(
+        controls.personalizedVolume.has_value() || controls.conversationAwareness.has_value());
+}
+
+void TrayIcon::OnPressAndHoldToggled(Core::Aap::ListeningMode mode, bool checked)
+{
+    const auto known =
+        _airPodsState.has_value() ? _airPodsState->controls.pressAndHoldModes : std::nullopt;
+    const uint8_t current = known.value_or(_pendingPressAndHold);
+    const auto bit = Core::Aap::ModeBit(mode);
+    const auto next = static_cast<uint8_t>(checked ? (current | bit) : (current & ~bit));
+    // Like iOS: press-and-hold switches between at least two modes. A known setting keeps its
+    // last two; an unknown one waits for the second pick.
+    if (std::popcount(next) < 2) {
+        if (!known.has_value()) {
+            _pendingPressAndHold = next;
+        }
+        UpdateAapMenus();
+        return;
+    }
+    _pendingPressAndHold = 0;
+    emit PressAndHoldModesRequested(next);
 }
 
 void TrayIcon::UpdateState(const Core::AirPods::State &state)
@@ -212,7 +291,7 @@ void TrayIcon::ShowContextMenu(const QPoint &position)
 
 void TrayIcon::Repaint()
 {
-    UpdateListeningModeMenu();
+    UpdateAapMenus();
 
     QString toolTipContent;
     Core::AirPods::Battery minBattery;

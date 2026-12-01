@@ -271,6 +271,15 @@ void ApdApplication::ConnectAirPodsManager()
         manager, &Core::AirPods::Manager::AapRepairFinished, _trayIcon.get(),
         &Gui::TrayIcon::AapRepairFinished);
     connect(
+        _trayIcon.get(), &Gui::TrayIcon::ConversationAwarenessRequested, manager,
+        &Core::AirPods::Manager::SetConversationAwareness);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::PersonalizedVolumeRequested, manager,
+        &Core::AirPods::Manager::SetPersonalizedVolume);
+    connect(
+        _trayIcon.get(), &Gui::TrayIcon::PressAndHoldModesRequested, manager,
+        &Core::AirPods::Manager::SetPressAndHoldModes);
+    connect(
         manager, &Core::AirPods::Manager::StateUpdated, _taskbarStatus.get(),
         &Gui::TaskbarStatus::UpdateState);
     connect(

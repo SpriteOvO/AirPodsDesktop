@@ -101,7 +101,10 @@ void SetRepository(std::unique_ptr<Repository> repository);
     callback(TaskbarStatusBehavior, battery_on_taskbar, {TaskbarStatusBehavior::Disable},          \
         Impl::OnApply(&OnApply_battery_on_taskbar))                                                \
     callback(bool, popup_on_lid_open, {true},                                                      \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.")})
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.")}) \
+    /* The press-and-hold modes last set over AAP (Core::Aap::ModeBit bits; 0 = never set). */ \
+    /* AirPods 5 applies setting 0x1A but never reports it (AapAccess.md 8.24). */             \
+    callback(uint32_t, aap_press_and_hold_modes, {0})
 // clang-format on
 
 struct Fields {

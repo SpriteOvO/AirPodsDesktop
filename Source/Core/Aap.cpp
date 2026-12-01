@@ -19,6 +19,7 @@
 #include "Aap.h"
 
 #include <algorithm>
+#include <bit>
 #include <iterator>
 
 namespace Core::Aap {
@@ -91,6 +92,20 @@ std::optional<Packet> Parse(std::span<const uint8_t> sdu)
             return Packet{*battery};
         }
         break;
+    case 0x0006:
+        // 04 00 04 00 06 00 [primary] [secondary]: 00 in ear, 01 out, 02 in the open case,
+        // 03 in the closed case.
+        if (sdu.size() >= 8 && sdu[6] <= 3 && sdu[7] <= 3) {
+            return Packet{
+                EarState{static_cast<EarPlacement>(sdu[6]), static_cast<EarPlacement>(sdu[7])}};
+        }
+        break;
+    case 0x0008:
+        // 04 00 04 00 08 00 [PP] 00 [SS] [TT]: PP 01 left is primary, 02 right.
+        if (sdu.size() >= 10 && (sdu[6] == 0x01 || sdu[6] == 0x02)) {
+            return Packet{PrimaryPod{sdu[6] == 0x01}};
+        }
+        break;
     case 0x0009:
         if (sdu.size() == 11) {
             return Packet{ControlSetting{sdu[6], {sdu[7], sdu[8], sdu[9], sdu[10]}}};
@@ -108,6 +123,75 @@ std::optional<ListeningMode> ListeningModeOf(const ControlSetting &setting)
         return std::nullopt;
     }
     return static_cast<ListeningMode>(setting.data[0]);
+}
+
+SidePlacement PlacementBySide(const EarState &ear, const PrimaryPod &primary)
+{
+    return primary.left ? SidePlacement{ear.primary, ear.secondary}
+                        : SidePlacement{ear.secondary, ear.primary};
+}
+
+uint8_t ModeBit(ListeningMode mode)
+{
+    // Off 0x01, noise cancellation 0x02, transparency 0x04, adaptive 0x08 (3.1).
+    return static_cast<uint8_t>(1u << (static_cast<unsigned>(mode) - 1));
+}
+
+bool Apply(Controls &controls, const ControlSetting &setting)
+{
+    // Booleans are 01 on and 02 off, not 1 and 0 (3.1).
+    const auto boolean = [&]() -> std::optional<bool> {
+        if (setting.data[0] == 0x01 || setting.data[0] == 0x02) {
+            return setting.data[0] == 0x01;
+        }
+        return std::nullopt;
+    };
+    switch (setting.id) {
+    case 0x0D:
+        if (const auto mode = ListeningModeOf(setting)) {
+            controls.listeningMode = mode;
+            return true;
+        }
+        return false;
+    case 0x28:
+        if (const auto value = boolean()) {
+            controls.conversationAwareness = value;
+            return true;
+        }
+        return false;
+    case 0x26:
+        if (const auto value = boolean()) {
+            controls.personalizedVolume = value;
+            return true;
+        }
+        return false;
+    case 0x1A:
+        if (setting.data[0] != 0 && (setting.data[0] & ~0x0F) == 0) {
+            controls.pressAndHoldModes = setting.data[0];
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+std::vector<uint8_t> EncodeSetConversationAwareness(bool enabled)
+{
+    return Control(0x28, enabled ? 0x01 : 0x02);
+}
+
+std::vector<uint8_t> EncodeSetPersonalizedVolume(bool enabled)
+{
+    return Control(0x26, enabled ? 0x01 : 0x02);
+}
+
+std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits)
+{
+    if ((modeBits & ~0x0F) != 0 || std::popcount(modeBits) < 2) {
+        return std::nullopt;
+    }
+    return Control(0x1A, modeBits);
 }
 
 std::vector<std::vector<uint8_t>> EncodeSetListeningMode(ListeningMode mode)
