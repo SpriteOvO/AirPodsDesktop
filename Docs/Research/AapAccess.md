@@ -1412,6 +1412,113 @@ I9 判準：
 - libusb-win32 1.4.0.2（`libusb0.sys`，dontech／GlobalSign EV）與 libusbK 3.1.0.0（`libusbK.sys`，Travis Lee Robinson／DigiCert）都只有廠商簽章，沒有 Microsoft 簽章；開著 Secure Boot 的 Windows 11 不載入這類新簽的 kernel driver，2026-04 起 cross-signed 驅動也不再受信任 [S6]，違反「不得要求 Test Mode」，排除。UMDF 的 USB I/O 底層也是 WinUSB，限制相同（推論）。
 - 在 RZ616 上，路線 C 可以靠「讀取改用 `0x63`、略過子系統重置」啟動並連上裝置，但只在晶片韌體已在執行時驗證過；冷開機的韌體下載、high-speed 下的 SCO 都沒有走通，而且 Mediatek 自己的 driver 在非原生條件下會讓整台電腦藍屏。**結論：RZ616 不適合交給使用者，停止；路線 C 維持 Intel radio。** `--mediatek` 與 `--mediatek-skip-writes` 保留為實驗選項，預設關閉。
 
+### 8.24 第 1 階段：使用者確認、穩定性與更多 AAP 功能（2026-12-01）
+
+**使用者確認（8.23 的端對端）：** 托盤與彈出視窗的電量顯示成精確百分比（不再是 10 的倍數）；從托盤切換降噪模式時，耳朵聽得出模式的變化。第 1 階段的兩個基本功能（精確電量、降噪模式）在 AirPods 5 上成立。
+
+**穩定性：HFP 期間的 `Data_Buffer_Overflow`。** 原因的推論（待實測確認）：WinUSB 的 isochronous 寫入不能指定每個 packet 的長度，它把 buffer 依端點每個 interval 的最大值填滿（`WinUsb_WriteIsochPipeAsap` 文件的 Remarks：每個 1 ms interval 都送出端點允許的最大位元組數；呼叫端只能給總長度，沒有每個 packet 的長度）。host 的 packet 比最大值短時，同樣的位元組用較少的 interval 送完，URB 提早完成；host 以 URB 完成作為節拍，於是送得比空中速率快。這與 8.19 量到的「OUT 比 IN 多約 25%、約每 30 ms 一次溢位」相符。修正（`IsoPacing.*`，`IsoPacingTests` 驗證）：
+
+| 項目 | 作法 |
+|---|---|
+| 完成時間 | 每個 OUT URB 的 RET_SUBMIT 不早於「每個 packet 佔一個 interval」時應完成的時間；連續的 URB 接續前一個的結束時間（回覆晚送出也不拖慢串流），停頓超過 100 ms 才從現在重新起算。WinUSB 實際完成得更晚時照實際時間回覆 |
+| 計時 | 專用執行緒以高解析度 waitable timer 送出到期的回覆；回覆依序送出 |
+| UNLINK | 還在等待的回覆被 unlink 時，回 RET_UNLINK（-ECONNRESET），不再送 RET_SUBMIT |
+| SET_INTERFACE、session | 換 alternate setting 前送出所有等待中的回覆並重設節拍；session 開始與結束時清空 |
+| 診斷 | 5 s 彙總多一行：host OUT packet 的長度範圍、該端點每個 interval 的最大值、被 WinUSB 壓縮的 URB 數、被延後的回覆數與總延後時間（只有長度與計數，不含資料）。`Data_Buffer_Overflow` 已解出 link type（SCO／ACL） |
+
+待實測：重裝 bridge 後錄音（HFP）約 10 s，看 OUT 與 IN 的量是否接近、`Data_Buffer_Overflow` 是否消失或明顯減少、通話雙向聲音是否正常。若 packet 長度其實等於最大值（沒有被壓縮），延後回覆不會發生，原因就在別處，需要再查。
+
+休眠的安全網（8.17）與 reason 0x14 斷線（8.21）這一輪沒有新資料：前者要多做幾次休眠才可能觸發，後者發生在 bridge 重啟時，之後沒有再出現。
+
+**更多 AAP 功能（往 iOS 的 AirPods 設定頁靠近）：**
+
+| 項目 | 內容 |
+|---|---|
+| Host capabilities | 訂閱後送 `04 00 04 00 4D 00 FF 00 00 00 00 00 00 00`（3.1），開啟 Adaptive 模式與播放中的對話感知 |
+| 入耳狀態 | bridge 轉送 0x0006（入耳）與 0x0008（主耳），app 以兩者對應左右，覆蓋廣播的 in-ear／in-case。自動暫停／播放（app 的 automatic ear detection 設定）改用覆蓋後的狀態，所以拿下耳機時由 AAP 觸發，比廣播快。單耳機型（AirPods Max）不覆蓋 |
+| 托盤選單 | 依 iOS 的分區：「Noise control」（既有）、「Press and hold」（長按循環的模式，0x1A，至少要留兩個）、「Audio」（Personalized volume 0x26、Conversation awareness 0x28）。每一項都只在 AirPods 回報過該設定後才出現，所以機型沒有的功能不會顯示 |
+| bridge 白名單 | app 能送的 0x0009 設定：0x0D（1–4）、0x34（01）、0x28 與 0x26（01／02）、0x1A（只含 01–08 的位元、至少兩個）；其餘位元組必須為 0 |
+| bridge log | 0x0009 記下設定 id 與值、0x0006 與 0x0008 記下解出的位置（都不是機密），用來確認 AirPods 5 實際支援哪些設定 |
+| 測試 | `AirPodsDomainTests` 新增 3 項（入耳對應左右、套用設定、編碼），共 70 項通過；bridge 5 組測試全過 |
+
+0x1A「可能在每次連到新的 Apple 裝置時被覆寫」（3.1），目前不另外保存；Adaptive 強度（0x2E）的數值方向沒有可靠來源，暫不提供。
+
+待實測：
+1. 重裝 bridge 後，log 的 0x0009 行列出 AirPods 5 回報的設定 id，對照托盤選單出現了哪些項目。
+2. 托盤的長按循環、個人化音量、對話感知各切換一次，看 AirPods 的回報（echo）與實際行為（例如長按耳機柄時循環的模式）。
+3. 拿下一耳、戴回：音樂是否比以前更快暫停／恢復。
+
+**實測（09:25–09:26，重裝後）：**
+
+AirPods 5（0x2030）連上時回報的 0x0009 設定共 13 個：0x0D（03，transparency）、0x18、0x17、0x25、0x23、0x1F（`50 50`）、0x24（`00 03`）、0x28（02）、0x26（02）、0x2E（0x64 = 100）、0x1B（02）、0x35、0x3E。**沒有 0x1A**（長按循環），所以托盤只出現「Noise control」與「Audio」，沒有「Press and hold」，這符合「只顯示回報過的設定」的設計。也沒有 0x0A、0x34、0x01。0x2E（Adaptive 強度）與 0x1F（提示音量，兩個位元組，與 3.1 對 Pro 3 的推論一致）有回報，但沒有接到 UI。
+
+app 送出 0x26 與 0x28 後，AirPods **沒有回報新的 0x0009**，而是分別在 63 ms 與 7 ms 內回 0x004C（11 bytes）與 0x004B（10 bytes）。0x4B 在 3.1 是 Conversational Awareness 等級；0x4C 未列。所以除了 listening mode，不能等 0x0009 echo 來確認設定：app 改成送出後就把值記進自己的狀態（listening mode 仍等 echo，因為被拒絕的 Off 不能顯示成已設定），bridge 也把 app 送出且被接受的設定放進 replay，app 重新連上時拿到的是送出的值。設定是否真的生效要靠使用者的感受或下次連線時的回報確認。
+
+0x1A 沒有出現的可能原因：AirPods 5 沒有這個設定、只在值不是預設時才回報，或改用別的 id。要確認可以試送一次 0x1A（例如 ANC＋Transparency = 0x06）看 AirPods 是否回報，但這會改到耳機上的設定，需要使用者同意。
+
+**0x1A 探測（09:35–09:36，使用者同意）：** app 關閉後，以腳本經由 pipe 送出 `04 00 04 00 09 00 1A 06 00 00 00`（長按循環：noise cancellation＋transparency）。bridge 接受並送出（09:36:09.563），之後至少 7 s **AirPods 沒有任何回應**：沒有 0x0009 回報，也沒有 0x26／0x28 那種 0x004B／0x004C。對照組是同一條通道上 0x26 與 0x28 都在 100 ms 內有回應。推論：AirPods 5 不使用 0x1A，或接受了但不回報；長按循環在這個機型上可能用 0x35、0x3E、0x18、0x23、0x25 其中之一（未知 id，不盲送）。是否真的改到設定，要看耳機的實際行為（長按耳機柄循環哪些模式），或在 iPhone 的 AirPods 設定裡查看「按住」的降噪循環選項。托盤維持不顯示「Press and hold」。
+
+**結果：0x1A 有效，只是不回報。** 使用者確認探測之後，長按耳機柄只在 noise cancellation 與 transparency 之間循環，與送出的 0x06 一致。所以 AirPods 5 接受 0x1A，但不在連線時或設定後回報它。app 的處理：只要 AirPods 回報 listening mode（有降噪功能），托盤就顯示「Press and hold」；值以 AirPods 的回報為準，沒有回報時用 app 最後一次設定的值（存在設定 `aap_press_and_hold_modes`，重開 app 與重新連線後仍在）。兩者都沒有時選項全部不勾，使用者勾滿兩個才送出。限制：iPhone 等其他裝置改過這個設定時，app 不會知道。
+
+**勾選消失（09:43–09:48）：** 使用者回報 Press and hold 與 Personalized volume 的勾選會消失，Conversation awareness 保留。log 顯示兩個不同原因：
+
+- Personalized volume：app 重開時，已部署的 bridge（還沒有「app 送出的設定寫進 replay」）補送了快取裡的舊值 0x26 = 02。Conversation awareness 沒有受影響，因為 AirPods 在 09:39 重新連線時自己回報了 0x28 = 01，快取剛好是新的。也就是說，AirPods 5 會在重新連線時回報 0x26／0x28 的目前值，只是設定當下不回報。修正已在 bridge（待部署）。
+- Press and hold：09:45–09:46 送出的 0x03 → 0x07 → 0x06 在同一個 app 執行期間有累積（勾選有保留），但 09:47:54 啟動的 app 讀不到 `aap_press_and_hold_modes`（log：key not found），之後 registry 裡卻有 6。推論是前一個 app 在 QSettings 寫回 registry 之前就被結束。修正：設定存檔後立即 `Sync()`。
+
+**重裝後的 reason 0x14（09:52:46–47，與 09:22:16 相同）：** bridge 重啟、虛擬 radio 初始化完成後，Windows 先 `Create_Connection` 連 AirPods（handle 256，46.740 完成）。AirPods 的 `Authentication_Requested` 還在進行時，它又對另一台裝置送出第二個 `Create_Connection`（47.004）。AirPods 認證成功、`Set_Connection_Encryption` 送出 200 ms 後，對端以 **0x14**（Remote Device Terminated Connection due to Low Resources）斷線；另一台裝置在 48.473 連上（handle 512，role change 成 peripheral）。proxy 當時是 idle，沒有送出任何封包，所以與注入無關。三次 0x14（8.21 的 16:46、09:22、09:52）都發生在 bridge 剛重啟、Windows 同時重連多台裝置的時候；之後 AirPods 不會馬上自己重連（09:22 那次約 3 分鐘後才連上），需要使用者手動連線或等待。推論：控制器同時在 page 第二台裝置，加密協商的時序對 AirPods 來說太慢。尚未與原生驅動對照；若原生也會發生，就是 Windows 重連策略的問題，不是 bridge 的。
+
+**修正後確認（09:58）：** 使用者手動重連後，AAP 通道在加密完成 5 s 後建立，AirPods 的開場回報 0x26 = 01、0x28 = 01（之前從 app 設的值，AirPods 有保存）。使用者確認托盤的 Press and hold 顯示存下的「Noise cancellation＋Transparency」，Audio 的兩個勾選在重開 app 後都保留。
+
+**HFP 實測（10:05:11–10:05:22，部署 pacer 後）：推論不成立。** 使用者回報：錄音期間音樂很卡、有爆音，錄完立刻恢復（比 8.19 的「只是音質變差」更明顯；這次有開對話感知，錄音期間 AAP 通道上只有 0x000E／0x004C／0x0055 幾筆，proxy 沒有送出任何封包）。bridge 的統計：
+
+| 項目 | 值 |
+|---|---|
+| 連線 | eSCO（handle 257），`SET_INTERFACE` alt 6 |
+| OUT（host → controller） | 每 5 s 751–834 個 URB，**每個 URB 只有 1 個 packet，長度都是 63 bytes（= alt 6 的上限）**，47–52 KB；約每 6 ms 一個，167 個／s |
+| IN（controller → host） | 每 5 s 385 個 URB × 8 packets，42 KB；資料量 8.4 KB/s，相當於 63 bytes × 133 個／s，也就是每 7.5 ms 一個 mSBC 封包 |
+| pacer | packed URBs 0、held 0：WinUSB 沒有壓縮任何傳輸，也沒有延後任何回覆 |
+| `Data_Buffer_Overflow` | link=SCO，10 s 約 330 次，**每 30 ms 一次**，與 8.19 相同 |
+
+所以 WinUSB 的封裝不是原因，pacer 在這個設定下完全沒有作用。數字本身指向另一個規律：host 每 6 ms 送一個 63-byte packet，空中每 7.5 ms 才消化一個；每 30 ms host 送 5 個、controller 收 4 個，多出的那 1 個造成每 30 ms 一次的溢位，也就是下行聲音約 20% 被丟掉，聽起來就是卡頓與爆音。原生驅動下 ibtusb 應該不會以這個速率送，推測它的節拍依賴 USB frame 編號或傳輸完成的時間，而 usbip-win2 的虛擬 host controller 提供的值與真實硬體不同（未驗證）。下一步：
+
+1. 在 bridge 裡只計數（不記內容）mSBC 封包的 H2 同步序號（HCI SCO header 之後的 `01 08／38／C8／F8`），看多出來的是重複的幀、填充，還是真的超前的音訊。
+2. 記錄 OUT CMD_SUBMIT 的 start_frame 與 transfer flags（是否 ASAP），以及 RET_SUBMIT 回給 host 的 start_frame。
+3. 與原生驅動對照（要還原 Intel 驅動並重開機）：原生下是否也有 `Data_Buffer_Overflow`。
+
+**SCO 診斷（10:42:17–10:42:36，Windows 麥克風測試，使用者看到音量條有動）：** 先前「錄音沒有經過 AirPods」是 Windows 端的問題：10:05 之後 Windows 一直沒有要求 SCO（AirPods 的 Hands-Free 麥克風端點是啟用狀態）；使用者中斷再重連 AirPods 後就恢復。這次的 eSCO（mSBC）統計：
+
+| 項目 | 每 5 s |
+|---|---|
+| OUT（host → controller） | 834 個 mSBC 音框，60 bytes，**序號全部連續**（沒有重複、沒有跳號），內容與前一個不同；平均每 6000 µs 一個（範圍約 3.3–8.8 ms）；CMD_SUBMIT 的 start_frame 每次前進 **7 或 8**；834 個全部帶 ASAP 旗標；WinUSB 平均 11.8 ms 完成 |
+| IN（controller → host） | 667 個 mSBC 音框，序號連續（首段跳號 1 次）；每 7.5 ms 一個 |
+| `Data_Buffer_Overflow` | link=SCO，約 18 s 內 596 次 |
+
+解讀：host 安排的 start_frame 平均每個音框前進 7.5 個 frame，正好是 mSBC 的 7.5 ms 週期；但它實際每 6.0 ms 送出一個。7.5 ÷ 6.0 = 1.25，正好是 OUT 比 IN 多出的比例。推論：host（ibtusb）依 frame 編號排程 SCO，而它讀到的 frame 時鐘每真實毫秒前進約 1.25 個 frame；這個時鐘來自 usbip-win2 的虛擬 host controller（待以原始碼確認）。另外 OUT 的序號連續、內容不重複，可見多出來的不是同一音框重送。音框內容的比對原本包含 H2 header（每框序號不同），這一輪改成不含 header 再比，並加上「與最近 8 框之一相同」的計數，以判斷多出來的是否為靜音填充。
+
+**usbip-win2 的原始碼（v.0.9.8.1，與本機安裝的驅動相同；只取事實）：** 沒有任何把 frame 時鐘乘上 1.25 的地方，所以「虛擬時鐘快 25%」不成立。相關事實如下：
+
+- `QueryBusTime` 是 interrupt time 的毫秒數；`QueryBusTimeEx` 以 125 µs 為單位。master 之後改成每次呼叫加 1 的計數器，但還沒發佈。
+- 每個 isochronous URB 都被**強制加上 ASAP**（`USBD_START_ISO_TRANSFER_ASAP`，USB/IP 的 `URB_ISO_ASAP`）。CMD_SUBMIT 的 start_frame 則照抄 Windows URB 的 StartFrame。
+- RET_SUBMIT 的 start_frame 會被寫回 URB.StartFrame，而 bridge 回的是原值。
+
+**新推論：** ibtusb 依 frame 編號安排 mSBC，每 7.5 個 frame 一個，並在一個傳輸完成後才送下一個（同時約有 2 個在途）。原生情況下，傳輸要等到指定的 frame 才送出並完成，所以速率是每 7.5 ms 一個。經過 usbip-win2 後變成 ASAP，bridge 收到就立刻寫，約 11.8 ms 就完成，ibtusb 因此每約 6 ms 補一個。
+
+**修正（`Iso::FrameDelayUs`，有測試）：** OUT 回覆延到「start_frame 加上 packet 數」那個 frame 結束時。時間基準是系統 interrupt time（`QueryInterruptTimePrecise`），與 usbip-win2 的 frame 時鐘同源。start_frame 若落後超過 100 ms 或超前超過 500 ms，就不是這個時鐘，不採用。5 s 彙總會記下以 start_frame 計時的 URB 數，以及 start_frame 超前 bus clock 的範圍。待實測。
+
+**實測（10:51:57 起，修正後）：溢位消失。**
+
+| 項目 | 修正前（10:42） | 修正後（10:52） |
+|---|---|---|
+| OUT 每 5 s | 834 個音框，每 6.0 ms 一個 | **667 個，每 7.5 ms 一個**（與 IN 相同） |
+| IN 每 5 s | 667 個 | 667 個 |
+| `Data_Buffer_Overflow` | 每 30 ms 一次 | **0 次** |
+| start_frame | 被忽略（ASAP） | 全部依 start_frame 回覆，超前 bus clock 4–14 ms |
+| WinUSB 完成時間 | 平均 11.8 ms | 平均 5.9 ms |
+
+兩個方向的 mSBC 序號都連續，內容沒有重複。根本原因確定：usbip-win2 把所有 isochronous URB 標成 ASAP，ibtusb 原本靠「指定 frame 才完成」來控制節拍，這個節拍因此失效。bridge 依 start_frame 回覆完成後，就恢復了原生的速率。依封包數計時的 OutPacer 在這個設定下從未作用；保留它，是為了涵蓋 packet 比端點上限短的設定。
+
+使用者確認：修正後錄音期間的音樂沒有卡頓或爆音（仍是 HFP 的通話音質，屬正常）。
+
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
