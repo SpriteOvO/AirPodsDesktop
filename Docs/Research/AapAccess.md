@@ -1,42 +1,3 @@
-
-使用者實測（11:19–11:21）：單耳降噪（0x1B）可以正常切換；Adaptive 強度 100 最安靜、0 讓最多環境音進來。0x2E 的方向因此確定：數字越大，降噪越強。
-
-### 8.26 未知設定與 host 端功能的來源查證（2026-12-01）
-
-以下事實取自 GPL 來源，只用事實、不抄程式碼，未參考 FPNDev／wpods：
-
-- LibrePods（GPL-3.0-or-later）：`docs/control_commands.md`、`docs/AAP Definitions.md`，以及 Android app 原始碼。
-- pabloaul/apple-wireshark（GPL-3.0）：AACP Wireshark dissector，包含 `plugins/aacp/aacp_enums.lua` 與 `aacp_parse_control.lua`。LibrePods 的 README 指向它。
-- LinuxPods（GPL-3.0）：`docs/protocol/aap/settings.md`，有列出這些 id，但都標為 Unknown。
-
-| 項目 | 意義與編碼 | 來源 | AirPods 5 實測 |
-|---|---|---|---|
-| 0x35 | Sleep Detection，即「睡著時暫停媒體」，01 開／02 關 | control_commands、dissector、LibrePods UI | 02 → 01：8.25 第 1 輪使用者在 iPhone 打開了它 |
-| 0x23 | Volume Swipe Interval（滑動調音量的間隔），00 預設／01 較長／02 最長 | 同上 | 00 |
-| 0x25 | Volume Swipe Mode（滑動調音量），01 開／02 關 | 同上 | 01（AirPods 5 是否真的有滑動調音量未驗證） |
-| 0x18 | 按住的持續時間，00 預設／01 較慢／02 最慢 | 同上 | 00 |
-| 0x3E | Uplink EQ Bud，只有名稱，值的意義未記載 | 同上 | 02 |
-| 0x1F | 提示音量（Tone Volume）：第 1 byte 是 0–100；LibrePods 送出時第 2 byte 固定 0x50，意義不明 | dissector 解兩個 byte；LibrePods 原始碼 | `50 50` = 80 |
-| 頭部手勢 | **不是 AirPods 端的設定。** LibrePods 在來電時以 opcode 0x0017 啟動頭部追蹤資料流，在 host 端從資料流判斷點頭或搖頭；開關只是 app 自己的偏好。dissector 把 0x0017 歸為 BuddyCommand（RTBuddy，protobuf） | AAP Definitions「Head Tracking」、LibrePods 原始碼、dissector | iPhone 切換時 0x0009 沒有變化，符合 |
-| 自動入耳偵測 | 0x0A 是 AirPods 端可設定的值（01／02），但自動暫停與播放由 host 依 0x0006 自己判斷。LibrePods 兩者一起切換 | control_commands、dissector、LibrePods 原始碼 | AirPods 5 開場不回報 0x0A，所以 iPhone 切換看不出來；設定後 AirPods 的行為未驗證 |
-| 充電盒提示音 | `12 3A 00 01 00 08 [xx]`（00 開／01 關，只在 Pro 2 測過）**不是 AAP**：形式上是 ATT Write Request（opcode 0x12、handle 0x003A），LibrePods 經 L2CAP PSM 0x001F（BR/EDR 上的 ATT）送出。handle 可能隨韌體不同（推論）。AAP 另有 0x31 In-Case Tone（01／02）、0x40 In Case Tone Volume（0–100），但來源沒有把它們和充電音連在一起 | AAP Definitions「Toggle case charging sounds」、LibrePods `ATTManager.kt`、dissector | iPhone 切換時 0x0009 沒有變化，符合 |
-
-結論：8.25 的觀察全部有了解釋。可以直接做成 app 功能的，是 AirPods 5 有回報、語意也已記載的設定：0x35（睡著時暫停媒體）、0x1F（提示音量的第 1 byte）、0x18（按住持續時間）。頭部手勢要在 host 端解析頭部追蹤資料流；充電盒提示音要再注入一條 ATT 通道。兩者都是較大的獨立工作，暫不做。
-
-**加入的功能（依上表）：** bridge 白名單加入 0x35（01／02）、0x18（0–2）、0x1F（第 1 byte 0–100、第 2 byte 必須是 0x50；其他設定的第 2 byte 仍須為 0）。app 端：
-
-- 「Audio」加入「Pause media when falling asleep」（0x35）。
-- 新增「Accessibility」選單，比照 iOS 把相關項目放在一起：「Noise cancellation with one AirPod」（0x1B，從 Audio 移過來）、「Tone volume」（0x1F，20／40／60／80／100）、「Press and hold duration」（0x18，Default／Slower／Slowest）。
-- 每一項都只在 AirPods 回報過該設定後才出現。
-- 測試：domain 71 項、bridge 6 組全部通過。
-
-待實測：bridge 重裝後在托盤逐項切換，確認 AirPods 的行為與重新連線時的回報。
-
-**實測（11:45–11:49）：** app 送出 0x1F（20、100）與 0x18（02、01、00、02）時，AirPods 都**沒有任何回應**：沒有 0x0009，也沒有 0x4B／0x4C。重新連線後的開場回報是 0x1F = `64 50`、0x18 = `02`，正好是最後送出的值，所以 **AirPods 5 接受並保存了這兩個設定，只是設定當下不回報**。同一份回報也確認了之前設定的 0x2E = 50、0x1B = 01 都有保存。
-
-使用者用戴上耳機時的聲音，聽不出提示音量的差別。提示音量影響的是 AirPods 自己播放的提示音，例如長按切換降噪模式的提示音，入耳時不一定有聲音。按住持續時間的差別也不明顯。iOS 把這三個選項叫做「預設／較短／最短」，LibrePods 對同樣的值寫「較慢／最慢」，app 的標籤改用 iOS 的名稱。哪個值對應哪個長度，沒有用量測驗證。
-
-使用者用長按切換降噪模式的提示音比較 Tone volume 20 與 100，音量確實不同：0x1F 的第 1 byte 就是提示音量。
 # AAP 通道存取：方案研究與方案 C 設計
 
 狀態：研究與設計文件，2026-11-30。本文件只做研究，沒有安裝、修改或執行任何會改變系統狀態的東西；唯一在實機上做過的事是一次唯讀的裝置查詢。
@@ -1580,6 +1541,58 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 | bridge 白名單 | 加入 0x1B（01／02）與 0x2E（0–100） |
 | 低電量通知 | `Gui::LowBatteryAlert`（apd_presentation）：取盒外、放電中電量最低的那一耳，降到 20% 與 10% 時各通知一次（像 iOS）；充電或回到 20% 以上時重新計算；中斷連線或解除綁定時重設 |
 | 測試 | `AirPodsDomainTests` 新增 `AlertsOnLowBattery`，並擴充設定的套用與編碼測試，共 71 項；bridge 6 組全過 |
+
+使用者實測（11:19–11:21）：單耳降噪（0x1B）可以正常切換；Adaptive 強度 100 最安靜、0 讓最多環境音進來。0x2E 的方向因此確定：數字越大，降噪越強。
+
+### 8.26 未知設定與 host 端功能的來源查證（2026-12-01）
+
+以下事實取自 GPL 來源，只用事實、不抄程式碼，未參考 FPNDev／wpods：
+
+- LibrePods（GPL-3.0-or-later）：`docs/control_commands.md`、`docs/AAP Definitions.md`，以及 Android app 原始碼。
+- pabloaul/apple-wireshark（GPL-3.0）：AACP Wireshark dissector，包含 `plugins/aacp/aacp_enums.lua` 與 `aacp_parse_control.lua`。LibrePods 的 README 指向它。
+- LinuxPods（GPL-3.0）：`docs/protocol/aap/settings.md`，有列出這些 id，但都標為 Unknown。
+
+| 項目 | 意義與編碼 | 來源 | AirPods 5 實測 |
+|---|---|---|---|
+| 0x35 | Sleep Detection，即「睡著時暫停媒體」，01 開／02 關 | control_commands、dissector、LibrePods UI | 02 → 01：8.25 第 1 輪使用者在 iPhone 打開了它 |
+| 0x23 | Volume Swipe Interval（滑動調音量的間隔），00 預設／01 較長／02 最長 | 同上 | 00 |
+| 0x25 | Volume Swipe Mode（滑動調音量），01 開／02 關 | 同上 | 01（AirPods 5 是否真的有滑動調音量未驗證） |
+| 0x18 | 按住的持續時間，00 預設／01 較慢／02 最慢 | 同上 | 00 |
+| 0x3E | Uplink EQ Bud，只有名稱，值的意義未記載 | 同上 | 02 |
+| 0x1F | 提示音量（Tone Volume）：第 1 byte 是 0–100；LibrePods 送出時第 2 byte 固定 0x50，意義不明 | dissector 解兩個 byte；LibrePods 原始碼 | `50 50` = 80 |
+| 頭部手勢 | **不是 AirPods 端的設定。** LibrePods 在來電時以 opcode 0x0017 啟動頭部追蹤資料流，在 host 端從資料流判斷點頭或搖頭；開關只是 app 自己的偏好。dissector 把 0x0017 歸為 BuddyCommand（RTBuddy，protobuf） | AAP Definitions「Head Tracking」、LibrePods 原始碼、dissector | iPhone 切換時 0x0009 沒有變化，符合 |
+| 自動入耳偵測 | 0x0A 是 AirPods 端可設定的值（01／02），但自動暫停與播放由 host 依 0x0006 自己判斷。LibrePods 兩者一起切換 | control_commands、dissector、LibrePods 原始碼 | AirPods 5 開場不回報 0x0A，所以 iPhone 切換看不出來；設定後 AirPods 的行為未驗證 |
+| 充電盒提示音 | `12 3A 00 01 00 08 [xx]`（00 開／01 關，只在 Pro 2 測過）**不是 AAP**：形式上是 ATT Write Request（opcode 0x12、handle 0x003A），LibrePods 經 L2CAP PSM 0x001F（BR/EDR 上的 ATT）送出。handle 可能隨韌體不同（推論）。AAP 另有 0x31 In-Case Tone（01／02）、0x40 In Case Tone Volume（0–100），但來源沒有把它們和充電音連在一起 | AAP Definitions「Toggle case charging sounds」、LibrePods `ATTManager.kt`、dissector | iPhone 切換時 0x0009 沒有變化，符合 |
+
+結論：8.25 的觀察全部有了解釋。可以直接做成 app 功能的，是 AirPods 5 有回報、語意也已記載的設定：0x35（睡著時暫停媒體）、0x1F（提示音量的第 1 byte）、0x18（按住持續時間）。頭部手勢要在 host 端解析頭部追蹤資料流；充電盒提示音要再注入一條 ATT 通道。兩者都是較大的獨立工作，暫不做。
+
+**加入的功能（依上表）：** bridge 白名單加入 0x35（01／02）、0x18（0–2）、0x1F（第 1 byte 0–100、第 2 byte 必須是 0x50；其他設定的第 2 byte 仍須為 0）。app 端：
+
+- 「Audio」加入「Pause media when falling asleep」（0x35）。
+- 新增「Accessibility」選單，比照 iOS 把相關項目放在一起：「Noise cancellation with one AirPod」（0x1B，從 Audio 移過來）、「Tone volume」（0x1F，20／40／60／80／100）、「Press and hold duration」（0x18，Default／Slower／Slowest）。
+- 每一項都只在 AirPods 回報過該設定後才出現。
+- 測試：domain 71 項、bridge 6 組全部通過。
+
+待實測：bridge 重裝後在托盤逐項切換，確認 AirPods 的行為與重新連線時的回報。
+
+**實測（11:45–11:49）：** app 送出 0x1F（20、100）與 0x18（02、01、00、02）時，AirPods 都**沒有任何回應**：沒有 0x0009，也沒有 0x4B／0x4C。重新連線後的開場回報是 0x1F = `64 50`、0x18 = `02`，正好是最後送出的值，所以 **AirPods 5 接受並保存了這兩個設定，只是設定當下不回報**。同一份回報也確認了之前設定的 0x2E = 50、0x1B = 01 都有保存。
+
+使用者用戴上耳機時的聲音，聽不出提示音量的差別。提示音量影響的是 AirPods 自己播放的提示音，例如長按切換降噪模式的提示音，入耳時不一定有聲音。按住持續時間的差別也不明顯。iOS 把這三個選項叫做「預設／較短／最短」，LibrePods 對同樣的值寫「較慢／最慢」，app 的標籤改用 iOS 的名稱。哪個值對應哪個長度，沒有用量測驗證。
+
+使用者用長按切換降噪模式的提示音比較 Tone volume 20 與 100，音量確實不同：0x1F 的第 1 byte 就是提示音量。
+
+### 8.27 彈出視窗的降噪切換列與翻譯（2026-12-01）
+
+**降噪切換列：** 電量視窗的電池列下方，新增 iOS 風格的分段控制（`Gui::Widget::SegmentedControl`）。順序比照 iOS 控制中心：關閉、通透、自適應、降噪。只在 AirPods 經 AAP 回報降噪模式時出現（`MainWindowPresentation::listeningMode`）。點一下立即選取並送出命令，選取狀態以 AirPods 回報的模式為準。各格寬度依標籤長度分配，所有標籤共用同一個字級，長單字可在軟連字號處斷行。
+
+**翻譯：** 以 `APD_CREATE_UPDATE_TS` 更新 17 個語系的 `.ts`，新增 26 個字串（托盤、彈出視窗、低電量通知），全部翻譯完成，用詞盡量依各語言 iOS 的說法。兩條程式碼裡已不存在的舊字串，依專案設定（`-no-obsolete`）移除。
+
+**測試：**
+
+- `MainWindowShowsNoiseControlStrip`：淺色與深色主題下，切換列只在有降噪模式時出現，不與電池列重疊，點擊會送出對應模式。
+- `NoiseControlStripFitsEveryLanguage`：17 個語系的標籤都放得下。第一版有 9 個語系放不下，改成依標籤長度分配格寬並加軟連字號後全部通過。
+- domain 71 項、UI 42 項全部通過。
+- 使用者實機確認：切換列顯示正常，點選後模式會跟著切換。
 
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
