@@ -117,7 +117,7 @@ private:
     QActionGroup *_holdDurationGroup = new QActionGroup{this};
     std::array<QAction *, 3> _actionHoldDuration{}; // default, shorter, shortest (iOS names)
     // Inside Noise control, for the Adaptive mode. Ordered like the iOS slider, from "less noise"
-    // to "more noise": 100 is the quietest on AirPods 5 (heard by the user, AapAccess.md 8.25).
+    // to "more noise": 100 is the quietest on AirPods 5 (heard by the user, AapAccess.md 8.29).
     QMenu *_menuAdaptiveStrength = new QMenu{this};
     QActionGroup *_adaptiveStrengthGroup = new QActionGroup{this};
     static constexpr std::array<uint8_t, 5> kAdaptiveLevels{100, 75, 50, 25, 0};

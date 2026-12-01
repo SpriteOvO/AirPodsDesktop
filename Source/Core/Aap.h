@@ -131,7 +131,7 @@ std::optional<std::vector<uint8_t>> EncodeSetAdaptiveStrength(uint8_t level);
 std::vector<uint8_t> EncodeSetSleepDetection(bool enabled);
 // Nothing above 2.
 std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldDuration(uint8_t duration);
-// Nothing above 100. The second byte is 0x50, as AirPods 5 reports it (AapAccess.md 8.26).
+// Nothing above 100. The second byte is 0x50, as AirPods 5 reports it (AapAccess.md 8.30).
 std::optional<std::vector<uint8_t>> EncodeSetToneVolume(uint8_t level);
 // Nothing when the modes are fewer than two: press-and-hold needs two to switch between.
 std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits);

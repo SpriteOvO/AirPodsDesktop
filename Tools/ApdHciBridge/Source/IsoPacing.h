@@ -9,10 +9,10 @@
 // The second is packing. WinUSB cannot take per-packet lengths for a write; it fills each
 // interval up to the endpoint's maximum (WinUsb_WriteIsochPipeAsap). Host packets shorter than
 // that go out in fewer intervals, and the URB completes early. With the Intel radio's 63-byte
-// mSBC packets on alternate setting 6 this does not happen (8.24); OutPacer covers it anyway.
+// mSBC packets on alternate setting 6 this does not happen (8.28); OutPacer covers it anyway.
 //
 // Either way the host then sends faster than the link drains: during HFP the bridge saw 25% more
-// OUT than IN and a Data_Buffer_Overflow every 30 ms (AapAccess.md 8.19, 8.24). Each OUT answer
+// OUT than IN and a Data_Buffer_Overflow every 30 ms (AapAccess.md 8.19, 8.28). Each OUT answer
 // waits for the later of the two times.
 //
 // OutPacer: each URB is answered no earlier than it would have finished with one interval per
@@ -44,7 +44,7 @@ size_t IntervalsWinUsbUses(size_t bytes, uint32_t maxPerInterval);
 // time in milliseconds, truncated to 32 bits. Every isochronous URB reaches the server marked ASAP
 // (usbip-win2 adds the flag), but its start_frame is still the frame the client driver scheduled
 // it for. The Intel driver schedules mSBC packets 7.5 frames apart and submits the next one when
-// one completes; answered at once, it sends every 6 ms instead of 7.5 (AapAccess.md 8.24).
+// one completes; answered at once, it sends every 6 ms instead of 7.5 (AapAccess.md 8.28).
 //
 // The delay from `busTimeUs` (interrupt time in microseconds) until a transfer of `frames` frames
 // that starts at `startFrame` would end. Nothing when start_frame does not look like that clock:

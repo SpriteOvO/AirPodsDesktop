@@ -140,7 +140,7 @@ private:
         uint64_t outHeld{}, outHeldUs{}; // answers held back by the pacer, and for how long
         uint32_t outMinPacket{UINT32_MAX}, outMaxPacket{}; // the host's OUT packet lengths
         uint32_t outMaxPerInterval{}; // what WinUSB puts in one interval of that endpoint
-        // OUT timing (AapAccess.md 8.24): how often the host submits, the start frames it asks
+        // OUT timing (AapAccess.md 8.28): how often the host submits, the start frames it asks
         // for, how many are ASAP, and how long WinUSB takes to finish one.
         int64_t outGapMinUs{INT64_MAX}, outGapMaxUs{}, outGapSumUs{};
         uint64_t outGaps{};

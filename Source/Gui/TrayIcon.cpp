@@ -190,7 +190,7 @@ void TrayIcon::UpdateAapMenus()
     _menuToneVolume->setTitle(tr("Tone volume"));
     _menuHoldDuration->setTitle(tr("Press and hold duration"));
     // iOS names the choices Default, Shorter, Shortest; LibrePods says slower and slowest for
-    // the same values. The names here follow iOS (AapAccess.md 8.26).
+    // the same values. The names here follow iOS (AapAccess.md 8.30).
     const std::array durationNames{tr("Default"), tr("Shorter"), tr("Shortest")};
     for (size_t i = 0; i < _actionHoldDuration.size(); ++i) {
         _actionHoldDuration[i]->setText(durationNames[i]);
@@ -222,7 +222,7 @@ void TrayIcon::UpdateAapMenus()
     }
 
     // Offered with noise control even when the AirPods do not report it: AirPods 5 applies the
-    // setting but never reports it (AapAccess.md 8.24). Until it is known, the picks so far are
+    // setting but never reports it (AapAccess.md 8.28). Until it is known, the picks so far are
     // kept here until there are two to send.
     const auto hold = controls.pressAndHoldModes;
     if (hold.has_value()) {

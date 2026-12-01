@@ -322,7 +322,7 @@ void Manager::SendAndRecordSetting(const std::vector<uint8_t> &sdu)
     SendAap(sdu);
     // The AirPods confirm a listening mode with a new 0x0009 report, but not every setting: AirPods
     // 5 answered personalized volume with 0x004C and conversation awareness with 0x004B only
-    // (2026-12-01, AapAccess.md 8.24). Record the value sent, as the AirPods would report it.
+    // (2026-12-01, AapAccess.md 8.28). Record the value sent, as the AirPods would report it.
     const auto packet = Aap::Parse(sdu);
     std::lock_guard<std::mutex> lock{_mutex};
     if (!_aap.channelUp || !packet.has_value()) {

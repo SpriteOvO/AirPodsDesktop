@@ -1412,7 +1412,7 @@ I9 判準：
 - libusb-win32 1.4.0.2（`libusb0.sys`，dontech／GlobalSign EV）與 libusbK 3.1.0.0（`libusbK.sys`，Travis Lee Robinson／DigiCert）都只有廠商簽章，沒有 Microsoft 簽章；開著 Secure Boot 的 Windows 11 不載入這類新簽的 kernel driver，2026-04 起 cross-signed 驅動也不再受信任 [S6]，違反「不得要求 Test Mode」，排除。UMDF 的 USB I/O 底層也是 WinUSB，限制相同（推論）。
 - 在 RZ616 上，路線 C 可以靠「讀取改用 `0x63`、略過子系統重置」啟動並連上裝置，但只在晶片韌體已在執行時驗證過；冷開機的韌體下載、high-speed 下的 SCO 都沒有走通，而且 Mediatek 自己的 driver 在非原生條件下會讓整台電腦藍屏。**結論：RZ616 不適合交給使用者，停止；路線 C 維持 Intel radio。** `--mediatek` 與 `--mediatek-skip-writes` 保留為實驗選項，預設關閉。
 
-### 8.24 第 1 階段：使用者確認、穩定性與更多 AAP 功能（2026-12-01）
+### 8.28 第 1 階段：使用者確認、穩定性與更多 AAP 功能（2026-12-01）
 
 **使用者確認（8.23 的端對端）：** 托盤與彈出視窗的電量顯示成精確百分比（不再是 10 的倍數）；從托盤切換降噪模式時，耳朵聽得出模式的變化。第 1 階段的兩個基本功能（精確電量、降噪模式）在 AirPods 5 上成立。
 
@@ -1519,7 +1519,9 @@ app 送出 0x26 與 0x28 後，AirPods **沒有回報新的 0x0009**，而是分
 
 使用者確認：修正後錄音期間的音樂沒有卡頓或爆音（仍是 HFP 的通話音質，屬正常）。
 
-### 8.25 AirPods 5 設定 id 的比對（2026-12-01 11:02–11:10）
+**與第二台的合併（2026-12-01）：** 8.24 的 `--pace-sco`（以 SCO IN 速率為時脈）與本節的 start frame 節流是兩台機器各自做的修正。合併後兩者都保留：加 `--pace-sco` 時走 8.24 的 `Sco::OutPacer`；不加時走本節的 `Iso::OutPacer` 與 `Iso::FrameDelayUs`。本節的做法已在第一台實測（OUT 與 IN 都是每 5 s 667 frame、沒有溢位），`--pace-sco` 仍待實機驗證。
+
+### 8.29 AirPods 5 設定 id 的比對（2026-12-01 11:02–11:10）
 
 AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14），所以拿不到即時通知。方法改成：在 iPhone 改設定，連回 Windows，再比對 AAP 開場時回報的 0x0009 設定。
 
@@ -1544,7 +1546,7 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 
 使用者實測（11:19–11:21）：單耳降噪（0x1B）可以正常切換；Adaptive 強度 100 最安靜、0 讓最多環境音進來。0x2E 的方向因此確定：數字越大，降噪越強。
 
-### 8.26 未知設定與 host 端功能的來源查證（2026-12-01）
+### 8.30 未知設定與 host 端功能的來源查證（2026-12-01）
 
 以下事實取自 GPL 來源，只用事實、不抄程式碼，未參考 FPNDev／wpods：
 
@@ -1554,7 +1556,7 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 
 | 項目 | 意義與編碼 | 來源 | AirPods 5 實測 |
 |---|---|---|---|
-| 0x35 | Sleep Detection，即「睡著時暫停媒體」，01 開／02 關 | control_commands、dissector、LibrePods UI | 02 → 01：8.25 第 1 輪使用者在 iPhone 打開了它 |
+| 0x35 | Sleep Detection，即「睡著時暫停媒體」，01 開／02 關 | control_commands、dissector、LibrePods UI | 02 → 01：8.29 第 1 輪使用者在 iPhone 打開了它 |
 | 0x23 | Volume Swipe Interval（滑動調音量的間隔），00 預設／01 較長／02 最長 | 同上 | 00 |
 | 0x25 | Volume Swipe Mode（滑動調音量），01 開／02 關 | 同上 | 01（AirPods 5 是否真的有滑動調音量未驗證） |
 | 0x18 | 按住的持續時間，00 預設／01 較慢／02 最慢 | 同上 | 00 |
@@ -1564,7 +1566,7 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 | 自動入耳偵測 | 0x0A 是 AirPods 端可設定的值（01／02），但自動暫停與播放由 host 依 0x0006 自己判斷。LibrePods 兩者一起切換 | control_commands、dissector、LibrePods 原始碼 | AirPods 5 開場不回報 0x0A，所以 iPhone 切換看不出來；設定後 AirPods 的行為未驗證 |
 | 充電盒提示音 | `12 3A 00 01 00 08 [xx]`（00 開／01 關，只在 Pro 2 測過）**不是 AAP**：形式上是 ATT Write Request（opcode 0x12、handle 0x003A），LibrePods 經 L2CAP PSM 0x001F（BR/EDR 上的 ATT）送出。handle 可能隨韌體不同（推論）。AAP 另有 0x31 In-Case Tone（01／02）、0x40 In Case Tone Volume（0–100），但來源沒有把它們和充電音連在一起 | AAP Definitions「Toggle case charging sounds」、LibrePods `ATTManager.kt`、dissector | iPhone 切換時 0x0009 沒有變化，符合 |
 
-結論：8.25 的觀察全部有了解釋。可以直接做成 app 功能的，是 AirPods 5 有回報、語意也已記載的設定：0x35（睡著時暫停媒體）、0x1F（提示音量的第 1 byte）、0x18（按住持續時間）。頭部手勢要在 host 端解析頭部追蹤資料流；充電盒提示音要再注入一條 ATT 通道。兩者都是較大的獨立工作，暫不做。
+結論：8.29 的觀察全部有了解釋。可以直接做成 app 功能的，是 AirPods 5 有回報、語意也已記載的設定：0x35（睡著時暫停媒體）、0x1F（提示音量的第 1 byte）、0x18（按住持續時間）。頭部手勢要在 host 端解析頭部追蹤資料流；充電盒提示音要再注入一條 ATT 通道。兩者都是較大的獨立工作，暫不做。
 
 **加入的功能（依上表）：** bridge 白名單加入 0x35（01／02）、0x18（0–2）、0x1F（第 1 byte 0–100、第 2 byte 必須是 0x50；其他設定的第 2 byte 仍須為 0）。app 端：
 
@@ -1581,7 +1583,7 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 
 使用者用長按切換降噪模式的提示音比較 Tone volume 20 與 100，音量確實不同：0x1F 的第 1 byte 就是提示音量。
 
-### 8.27 彈出視窗的降噪切換列與翻譯（2026-12-01）
+### 8.31 彈出視窗的降噪切換列與翻譯（2026-12-01）
 
 **降噪切換列：** 電量視窗的電池列下方，新增 iOS 風格的分段控制（`Gui::Widget::SegmentedControl`）。順序比照 iOS 控制中心：關閉、通透、自適應、降噪。只在 AirPods 經 AAP 回報降噪模式時出現（`MainWindowPresentation::listeningMode`）。點一下立即選取並送出命令，選取狀態以 AirPods 回報的模式為準。各格寬度依標籤長度分配，所有標籤共用同一個字級，長單字可在軟連字號處斷行。
 

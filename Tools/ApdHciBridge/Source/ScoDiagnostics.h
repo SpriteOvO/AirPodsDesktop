@@ -1,5 +1,5 @@
 //
-// Diagnostics for SCO audio over the isochronous endpoints (AapAccess.md 8.24): during HFP the
+// Diagnostics for SCO audio over the isochronous endpoints (AapAccess.md 8.28): during HFP the
 // host sends a 63-byte packet every 6 ms while the link drains one every 7.5 ms. These counters
 // say what the extra packets are, without keeping or logging any audio.
 //

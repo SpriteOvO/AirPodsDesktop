@@ -340,7 +340,7 @@ private:
 
         // Write through now. Otherwise a change made just before the process is stopped can be
         // lost: the AAP press-and-hold modes set from the tray were not there on the next start
-        // (2026-12-01, AapAccess.md 8.24).
+        // (2026-12-01, AapAccess.md 8.28).
         if (!_repository->Sync()) {
             LOG(Warn, "Settings: writing to storage failed.");
         }
