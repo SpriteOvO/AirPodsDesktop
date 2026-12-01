@@ -237,24 +237,38 @@ std::vector<std::vector<uint8_t>> AapInjector::TakeRxSdus()
 
 bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
 {
-    // 04 00 04 00 09 00 [id] [d1] 00 00 00 (3.1, control command 0x09). Only what the app uses,
-    // with the values 3.1 documents for it.
+    // 04 00 04 00 09 00 [id] [d1] [d2] 00 00 (3.1, control command 0x09). Only what the app uses,
+    // with the values 3.1 and 8.26 document for it. d2 is 0, except for the tone volume.
     if (sdu.size() != 11 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00 ||
-        sdu[4] != 0x09 || sdu[5] != 0x00 || sdu[8] != 0 || sdu[9] != 0 || sdu[10] != 0)
+        sdu[4] != 0x09 || sdu[5] != 0x00 || sdu[9] != 0 || sdu[10] != 0)
     {
         return false;
     }
     const uint8_t id = sdu[6];
     const uint8_t value = sdu[7];
+    const uint8_t second = sdu[8];
+    if (id == 0x1F) {
+        // Tone volume: the level, then 0x50, as LibrePods sends it and AirPods 5 reports it (8.26).
+        return value <= 100 && second == 0x50;
+    }
+    if (second != 0) {
+        return false;
+    }
     const bool boolean = value == 0x01 || value == 0x02; // 01 on, 02 off
     switch (id) {
     case 0x0D: // listening mode: 1 off, 2 noise cancellation, 3 transparency, 4 adaptive
         return value >= 1 && value <= 4;
     case 0x34: // allow the Off mode; sent before Off
         return value == 0x01;
-    case 0x28: // Conversation Awareness
+    case 0x28: // Conversation Awareness (booleans: 01 on, 02 off)
     case 0x26: // Personalized Volume
+    case 0x1B: // noise cancellation with one AirPod
+    case 0x35: // sleep detection: pause media when falling asleep (8.26)
         return boolean;
+    case 0x2E: // Adaptive strength, 0-100
+        return value <= 100;
+    case 0x18: // press-and-hold duration: 00 default, 01 and 02 the other two choices (8.26)
+        return value <= 2;
     case 0x1A: { // the modes press-and-hold cycles through: Off 01, ANC 02, Transp. 04, Adapt. 08
         const unsigned bits = value & 0x0F;
         return value == bits && (bits & (bits - 1)) != 0; // only those bits, at least two
@@ -270,7 +284,7 @@ bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
         return false;
     }
     QueueData(sdu);
-    Log(std::format("app sent setting 0x{:02X} = {:02X}", sdu[6], sdu[7]));
+    Log(std::format("app sent setting 0x{:02X} = {:02X} {:02X}", sdu[6], sdu[7], sdu[8]));
     return true;
 }
 
