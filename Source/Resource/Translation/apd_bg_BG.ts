@@ -60,6 +60,22 @@ Enjoy it all.</source>
         <source>Please select your AirPods device below.</source>
         <translation>Моля, изберете вашето AirPods устройство по-долу.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>Изкл.</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Прозрач­ност</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Адап­тивен</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Шумо­потискане</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -136,16 +152,8 @@ Enjoy it all.</source>
         <translation>Избраното устройство не е достъпно. Включете го или го доближете.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 вече е свързано.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>Свързване с %1...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 е свързано.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Enjoy it all.</source>
     <message>
         <source>Battery</source>
         <translation>Батерия</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Изкл.</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Шумопотискане</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Прозрачност</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Адаптивен</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Контрол на шума</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Натискане и задържане</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Аудио</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Персонализирана сила на звука</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Разпознаване на разговор</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Пауза на медията при заспиване</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Достъпност</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Шумопотискане с една слушалка AirPod</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Сила на звуковите сигнали</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Продължителност на натискане и задържане</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По подразбиране</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>По-кратко</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>Най-кратко</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Сила на адаптивния режим</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>По-малко шум (%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>Повече шум (%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>Слаба батерия</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>Вашите AirPods са на %1%.</translation>
     </message>
 </context>
 <context>

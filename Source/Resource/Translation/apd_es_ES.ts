@@ -60,6 +60,22 @@ Disfrútalo.</translation>
         <source>Please select your AirPods device below.</source>
         <translation>Por favor, selecciona tu dispositivo AirPods a continuación.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Transpa­rencia</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Adapta­tivo</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Cancela­ción de ruido</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -140,16 +156,8 @@ Disfrútalo.</translation>
         <translation>El dispositivo seleccionado no está disponible. Enciéndelo o colócalo dentro del alcance.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 ya está conectado.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>Conectando a %1...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 conectado.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Disfrútalo.</translation>
     <message>
         <source>Battery</source>
         <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Cancelación de ruido</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Transparencia</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Adaptativo</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Control de ruido</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Mantener pulsado</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Volumen personalizado</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Detección de conversaciones</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Pausar el contenido al quedarse dormido</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Accesibilidad</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Cancelación de ruido con un AirPod</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Volumen de los tonos</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Duración de la pulsación prolongada</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Por omisión</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>Más corta</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>La más corta</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Intensidad adaptativa</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>Menos ruido (%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>Más ruido (%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>Batería baja</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>Tus AirPods están al %1 %.</translation>
     </message>
 </context>
 <context>

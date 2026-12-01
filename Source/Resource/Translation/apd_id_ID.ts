@@ -60,6 +60,22 @@ Selamat menikmati.</translation>
         <source>Please select your AirPods device below.</source>
         <translation>Silakan pilih perangkat AirPods Anda di bawah ini.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>Mati</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Transparansi</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Adaptif</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Peredam Bising</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -140,16 +156,8 @@ Selamat menikmati.</translation>
         <translation>Perangkat yang dipilih tidak tersedia. Nyalakan atau dekatkan ke dalam jangkauan.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 sudah terhubung.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>Menghubungkan ke %1...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 terhubung.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Selamat menikmati.</translation>
     <message>
         <source>Battery</source>
         <translation>Baterai</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Mati</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Peredam Bising</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Transparansi</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Adaptif</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Kontrol Bising</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Tekan dan tahan</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Volume yang Dipersonalisasi</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Kesadaran Percakapan</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Jeda media saat tertidur</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Aksesibilitas</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Peredam Bising dengan Satu AirPod</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Volume Nada</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Durasi Tekan dan Tahan</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>Lebih Pendek</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>Terpendek</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Kekuatan Adaptif</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>Lebih sedikit bising (%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>Lebih banyak bising (%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>Baterai lemah</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>AirPods Anda tersisa %1%.</translation>
     </message>
 </context>
 <context>

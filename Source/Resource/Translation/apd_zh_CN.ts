@@ -60,6 +60,22 @@ Enjoy it all.</source>
         <source>Please select your AirPods device below.</source>
         <translation>请在下方选择您的 AirPods 设备。</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>通透</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>自适应</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>降噪</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -140,16 +156,8 @@ Enjoy it all.</source>
         <translation>选定的设备当前不可用，请打开电源或将其移入接收范围内。</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 已经连接。</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>正在连接 %1…</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 已连接。</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Enjoy it all.</source>
     <message>
         <source>Battery</source>
         <translation>电池</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>降噪</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>通透模式</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>自适应</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>噪声控制</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>按住 AirPods</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>音频</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>个性化音量</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>对话感知</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>入睡时暂停媒体</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>辅助功能</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>单只 AirPods 降噪</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>提示音音量</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>按住时长</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>较短</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>最短</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>自适应强度</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>噪声较少（%1）</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>噪声较多（%1）</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>电量不足</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>您的 AirPods 电量为 %1%。</translation>
     </message>
 </context>
 <context>

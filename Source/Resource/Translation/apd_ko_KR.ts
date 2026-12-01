@@ -60,6 +60,22 @@ Enjoy it all.</source>
         <source>Please select your AirPods device below.</source>
         <translation>아래에서 AirPods를 선택합니다.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>주변음 허용</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>적응형</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>소음 차단</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -136,16 +152,8 @@ Enjoy it all.</source>
         <translation>선택한 기기를 사용할 수 없습니다. 기기를 켜거나 가까이 가져오세요.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1은(는) 이미 연결되어 있습니다.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>%1에 연결하는 중...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 연결됨.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Enjoy it all.</source>
     <message>
         <source>Battery</source>
         <translation>배터리</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>소음 차단</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>주변음 허용</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>적응형</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>소음 제어</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>길게 누르기</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>오디오</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>개인 맞춤형 음량</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>대화 인식</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>잠들면 미디어 일시 정지</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>손쉬운 사용</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>AirPods 한쪽으로 소음 차단</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>톤 음량</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>길게 누르기 지속 시간</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>짧게</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>가장 짧게</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>적응형 강도</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>소음 줄이기(%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>소음 늘리기(%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>배터리 부족</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>AirPods 배터리가 %1% 남았습니다.</translation>
     </message>
 </context>
 <context>

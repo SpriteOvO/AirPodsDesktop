@@ -60,6 +60,22 @@ Enjoy it all.</source>
         <source>Please select your AirPods device below.</source>
         <translation>AirPodsを以下から選んでください。</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>外部音取り込み</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>適応型</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>ノイズキャンセリング</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -140,16 +156,8 @@ Enjoy it all.</source>
         <translation>選択したデバイスは利用できません。電源を入れるか、通信範囲内に移動してください。</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 はすでに接続されています。</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>%1 に接続しています...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 に接続しました。</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Enjoy it all.</source>
     <message>
         <source>Battery</source>
         <translation>バッテリー</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>ノイズキャンセリング</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>外部音取り込み</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>適応型</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>ノイズコントロール</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>長押し</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>オーディオ</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>パーソナライズされた音量</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>会話感知</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>眠りにつくとメディアを一時停止</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>アクセシビリティ</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>片耳でのノイズキャンセリング</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>トーンの音量</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>長押しの継続時間</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>デフォルト</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>短く</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>最短</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>適応型の強さ</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>ノイズ少なめ（%1）</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>ノイズ多め（%1）</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>バッテリー残量低下</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>AirPods のバッテリー残量は %1% です。</translation>
     </message>
 </context>
 <context>

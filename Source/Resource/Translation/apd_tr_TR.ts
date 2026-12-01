@@ -60,6 +60,22 @@ Keyfini çıkarın.</translation>
         <source>Please select your AirPods device below.</source>
         <translation>Lütfen aşağıdan AirPods cihazınızı seçin.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Şeffaflık</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Uyarla­nabilir</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Gürültü Engelleme</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -136,16 +152,8 @@ Keyfini çıkarın.</translation>
         <translation>Seçili cihaz kullanılamıyor. Cihazı açın veya kapsama alanına getirin.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 zaten bağlı.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>%1 cihazına bağlanılıyor...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 bağlandı.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Keyfini çıkarın.</translation>
     <message>
         <source>Battery</source>
         <translation>Pil</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Gürültü Engelleme</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Şeffaflık</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Uyarlanabilir</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Gürültü Kontrolü</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Basılı Tutma</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Ses</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Kişiselleştirilmiş Ses Düzeyi</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Konuşma Farkındalığı</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Uykuya dalınca ortamı duraklat</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Erişilebilirlik</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Tek AirPod ile Gürültü Engelleme</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Ton Ses Düzeyi</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Basılı Tutma Süresi</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Varsayılan</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>Daha Kısa</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>En Kısa</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Uyarlanabilir Güç</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>Daha az gürültü (%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>Daha fazla gürültü (%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>Pil zayıf</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>AirPods'unuzun şarjı %%1.</translation>
     </message>
 </context>
 <context>

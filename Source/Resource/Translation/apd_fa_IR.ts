@@ -60,6 +60,22 @@ Enjoy it all.</source>
         <source>Please select your AirPods device below.</source>
         <translation>لطفاً ایرپادت رو از فهرست زیر انتخاب کن.</translation>
     </message>
+    <message>
+        <source>Off</source>
+        <translation>خاموش</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>شفافیت</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>تطبیقی</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>حذف نویز</translation>
+    </message>
 </context>
 <context>
     <name>Gui::SettingsWindow</name>
@@ -140,16 +156,8 @@ Enjoy it all.</source>
         <translation>دستگاه انتخاب‌شده در دسترس نیست. روشنش کن یا نزدیک‌ترش بیار.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 از قبل وصله.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>در حال اتصال به %1...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 متصل شد.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -166,6 +174,94 @@ Enjoy it all.</source>
     <message>
         <source>Battery</source>
         <translation>باتری</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>خاموش</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>حذف نویز</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>شفافیت</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>تطبیقی</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>کنترل نویز</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>فشار دادن و نگه داشتن</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>صدا</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>حجم صدای شخصی‌سازی‌شده</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>آگاهی از گفتگو</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>توقف رسانه هنگام به خواب رفتن</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>دسترس‌پذیری</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>حذف نویز با یک AirPod</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>حجم صدای هشدارها</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>مدت فشار دادن و نگه داشتن</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>پیش‌فرض</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>کوتاه‌تر</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>کوتاه‌ترین</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>شدت تطبیقی</translation>
+    </message>
+    <message>
+        <source>Less noise (%1)</source>
+        <translation>نویز کمتر (%1)</translation>
+    </message>
+    <message>
+        <source>More noise (%1)</source>
+        <translation>نویز بیشتر (%1)</translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation>باتری ضعیف</translation>
+    </message>
+    <message>
+        <source>Your AirPods are at %1%.</source>
+        <translation>شارژ AirPods شما %1% است.</translation>
     </message>
 </context>
 <context>
