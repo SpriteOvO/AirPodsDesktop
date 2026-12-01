@@ -1391,6 +1391,28 @@ I9 判準：
 
 **第一台注意：** 它的工作目錄停在 4d5bbce，腳本仍是舊名，RESCUE.txt 也寫 `Restore-IntelDriver.ps1`。若更新到新版，改用 `Driver/Takeover/Restore-VendorDriver.ps1`（state 檔名不變）。
 
+### 8.27 RZ616 重試（2026-12-01 02:00–03:25）：暫存器存取的改寫、短暫成功與第二次藍屏
+
+專案擁有者要求重試，並在之後要求試其他方法。每一輪都經擁有者同意、以 UAC 執行需要權限的步驟。
+
+| 輪次 | bridge 的處理 | 結果 |
+|---|---|---|
+| 1 | 保留 recipient（`0x5E`／`0xDE`）的 vendor request 改送 device | 改寫從未觸發：Windows 版 driver 不用 Linux 的編碼 |
+| 2 | 新增 `--trace-control`（只記 setup 欄位與結果，不記資料） | 查明 Windows 版 driver 以 **`0x42`／bRequest 2** 寫暫存器、**`0xC2`／bRequest 1** 讀暫存器（recipient 為 endpoint，`wIndex` 是暫存器位址）。WinUSB 以 `ERROR_INVALID_PARAMETER` 拒絕全部 294 個寫入，讀取則永不完成；晶片隨後掉線 |
+| 3 | endpoint 不存在的 vendor request 也改送 device | 寫入 `0x40` 完成，但讀取改成 `0xC0`／bRequest 1 後，晶片視為 WMT 事件讀取而不回應：**晶片會看 recipient**。driver 每輪讀不到 `MTK_BT_SUBSYS_RST`（`0x70002610`）就重置晶片，晶片以 full-speed 重新列舉，形成循環 |
+| 4 | `--mediatek`：uhw 讀取改用晶片的另一種讀法 `0xC0`／bRequest `0x63`（Linux 的 reg_read，btmtk.h 把 `0x70010200` 列在同一個 UHW 對應下 [U27]）；通用改寫只限 OUT | 讀取成功；改送 device 的寫入每筆約 300 ms 才完成，driver 視為逾時並重置晶片，仍然循環 |
+| 5 | 加上 `--mediatek-skip-writes`：子系統重置的寫入（`0x70002610`、`0x74011890`、`0x74000024`、`0x740003BC`、`0x74000018`、`0x74000A0C`）不送給晶片，直接回報完成 | **虛擬 radio 啟動成功**：BTHUSB ＞ MTKBTFilterx64 ＞ usbccgp、四個 enumerator、零傳輸錯誤；buffer：ACL 1021 × 6、SCO 240 × 8、LE 251 × 32。配對的喇叭經 bridge 連線、加密，音訊端點 OK |
+
+**第二次藍屏（03:18:08）：** 03:16:56 建立 eSCO（HFP）約 70 s 後，`0x133` DPC_WATCHDOG_VIOLATION（累計逾時）。minidump 的堆疊：`mtkbtfilterx.sys`（在虛擬 radio 上）→ `usbccgp!DispatchPdoUrb` → 在 DISPATCH_LEVEL 打轉。bridge 的 log 沒有任何 isochronous 傳輸。推論：前幾輪的重置讓晶片以 full-speed 重新列舉，usbip 匯出的虛擬裝置也是 full-speed，而 RZ616 的 isochronous 描述是 high-speed 的（bInterval 4、64-byte interrupt 等），SCO 的 URB 在虛擬端立即失敗，MTKBTFilter 在完成常式中重送，形成高 IRQL 迴圈。這符合事先約定的停止條件（attach 之後的藍屏）。
+
+**還原：** `Restore-VendorDriver.ps1`（UAC）：`oem26.inf` 指定成功並且不需重開機就載入，接管套件、憑證、state 檔都移除，四個 enumerator 回來。
+
+**評估：**
+
+- libusb-win32 1.4.0.2（`libusb0.sys`，dontech／GlobalSign EV）與 libusbK 3.1.0.0（`libusbK.sys`，Travis Lee Robinson／DigiCert）都只有廠商簽章，沒有 Microsoft 簽章；開著 Secure Boot 的 Windows 11 不載入這類新簽的 kernel driver，2026-04 起 cross-signed 驅動也不再受信任 [S6]，違反「不得要求 Test Mode」，排除。UMDF 的 USB I/O 底層也是 WinUSB，限制相同（推論）。
+- 在 RZ616 上，路線 C 可以靠「讀取改用 `0x63`、略過子系統重置」啟動並連上裝置，但只在晶片韌體已在執行時驗證過；冷開機的韌體下載、high-speed 下的 SCO 都沒有走通，而且 Mediatek 自己的 driver 在非原生條件下會讓整台電腦藍屏。**結論：RZ616 不適合交給使用者，停止；路線 C 維持 Intel radio。** `--mediatek` 與 `--mediatek-skip-writes` 保留為實驗選項，預設關閉。
+
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview
