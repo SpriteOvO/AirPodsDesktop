@@ -12,6 +12,10 @@ namespace Bridge {
 
 namespace {
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+    #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002 // Windows 10 1803 and later
+#endif
+
 constexpr ULONG_PTR kQuitKey = 1;
 constexpr uint32_t kMaxIsoPackets = 1024;
 
@@ -42,6 +46,21 @@ bool SendAll(SOCKET s, const uint8_t *data, size_t length)
         length -= static_cast<size_t>(sent);
     }
     return true;
+}
+
+// The system interrupt time in microseconds, the clock usbip-win2 derives frame numbers from
+// (IsoPacing.h). Precise, not the tick-granular QueryInterruptTime. Nothing before Windows 10.
+std::optional<int64_t> BusTimeUs()
+{
+    using Fn = void(WINAPI *)(PULONGLONG);
+    static const auto fn = reinterpret_cast<Fn>(reinterpret_cast<void *>(
+        GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "QueryInterruptTimePrecise")));
+    if (fn == nullptr) {
+        return std::nullopt;
+    }
+    ULONGLONG t = 0;
+    fn(&t);
+    return static_cast<int64_t>(t / 10); // 100 ns units
 }
 
 const char *DirName(uint32_t direction)
@@ -78,6 +97,15 @@ UsbIpServer::~UsbIpServer()
         _injectorWake.notify_all();
         _injectorThread.join();
     }
+    if (_isoReleaseThread.joinable()) {
+        SetEvent(_isoWake);
+        _isoReleaseThread.join();
+    }
+    for (HANDLE h : {_isoWake, _isoTimer}) {
+        if (h != nullptr) {
+            CloseHandle(h);
+        }
+    }
     if (_completionThread.joinable()) {
         PostQueuedCompletionStatus(_iocp, 0, kQuitKey, nullptr);
         _completionThread.join();
@@ -105,6 +133,20 @@ bool UsbIpServer::Start(std::string &error)
         return false;
     }
     _completionThread = std::thread([this] { CompletionLoop(); });
+
+    _isoWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    // High resolution, so a held answer goes out within a millisecond of its time; a default
+    // timer may wake up to 15.6 ms late.
+    _isoTimer = CreateWaitableTimerExW(
+        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (_isoTimer == nullptr) {
+        _isoTimer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+    }
+    if (_isoWake == nullptr || _isoTimer == nullptr) {
+        error = "CreateEvent/CreateWaitableTimer failed: " + std::to_string(GetLastError());
+        return false;
+    }
+    _isoReleaseThread = std::thread([this] { IsoReleaseLoop(); });
 
     _listen = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (_listen == INVALID_SOCKET) {
@@ -148,6 +190,12 @@ bool UsbIpServer::OnAppSdu(std::span<const uint8_t> sdu)
         return false;
     }
     const bool accepted = _injector->SendAppSdu(sdu);
+    if (accepted) {
+        // Not every setting is echoed as a new 0x0009 (AirPods 5 answers some with
+        // 0x004B/0x004C), so the replay keeps what was sent, or a reconnecting app
+        // would get the old value.
+        _replay.Put(sdu);
+    }
     SendProxyReadyLocked();
     FlushInjectorLogLocked();
     return accepted;
@@ -184,6 +232,9 @@ void UsbIpServer::Stop()
         shutdown(_client, SD_BOTH); // unblocks recv() in the session
     }
     _injectorWake.notify_all();
+    if (_isoWake != nullptr) {
+        SetEvent(_isoWake);
+    }
 }
 
 void UsbIpServer::Run()
@@ -263,6 +314,9 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _recipientRewrites = 0;
         _controlTraceLines = 0;
         _scoPacer.Reset();
+        _outPacer.Reset();
+        ResetScoDiagnosticsLocked();
+        _heldIso.clear();
         if (_injector) {
             _injector->Reset();
         }
@@ -329,6 +383,7 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         {
             Log("{} transfer(s) did not complete after cancel", _pending.size());
         }
+        _heldIso.clear(); // answers for a client that is gone
         _client = INVALID_SOCKET;
     }
 }
@@ -476,6 +531,57 @@ void UsbIpServer::HandleIso(
         }
     }
     else {
+        // Answer no earlier than the packets would take natively, one per interval (IsoPacing.h).
+        const auto speed = _device.Speed();
+        const auto maxPerInterval = Iso::MaxBytesPerInterval(speed, pipe.endpoint.maxPacketSize);
+        {
+            std::lock_guard lock(_mutex);
+            const int64_t now = NowUs();
+            raw->submittedUs = now;
+            raw->releaseUs = _outPacer.Schedule(
+                now, iso.size(), Iso::PacketPeriodUs(speed, pipe.endpoint.interval));
+            auto &s = _isoStats;
+            s.outPackets += iso.size();
+            for (const auto &p : iso) {
+                s.outMinPacket = std::min(s.outMinPacket, p.length);
+                s.outMaxPacket = std::max(s.outMaxPacket, p.length);
+                // Counted only (ScoDiagnostics.h); the audio is neither kept nor logged.
+                if (p.offset <= raw->buffer.size() && p.length <= raw->buffer.size() - p.offset) {
+                    _scoOut.Feed(std::span<const uint8_t>(raw->buffer).subspan(p.offset, p.length));
+                }
+            }
+            if (_lastOutSubmitUs.has_value()) {
+                const int64_t gap = now - *_lastOutSubmitUs;
+                s.outGapMinUs = std::min(s.outGapMinUs, gap);
+                s.outGapMaxUs = std::max(s.outGapMaxUs, gap);
+                s.outGapSumUs += gap;
+                ++s.outGaps;
+            }
+            _lastOutSubmitUs = now;
+            if (_lastOutStartFrame.has_value()) {
+                const auto step = static_cast<int32_t>(cmd.startFrame - *_lastOutStartFrame);
+                s.outFrameStepMin = std::min<int64_t>(s.outFrameStepMin, step);
+                s.outFrameStepMax = std::max<int64_t>(s.outFrameStepMax, step);
+            }
+            _lastOutStartFrame = cmd.startFrame;
+            constexpr uint32_t kUrbIsoAsap = 0x0002; // Linux URB_ISO_ASAP, as USB/IP carries it
+            s.outAsap += (cmd.transferFlags & kUrbIsoAsap) != 0;
+            // Answer when the transfer would have ended at the frame the client scheduled it for,
+            // although usbip-win2 marked it ASAP (IsoPacing.h).
+            if (const auto bus = BusTimeUs()) {
+                if (const auto delay = Iso::FrameDelayUs(cmd.startFrame, iso.size(), *bus)) {
+                    raw->releaseUs = std::max(raw->releaseUs, now + *delay);
+                    ++s.outFrameTimed;
+                    const auto ahead =
+                        static_cast<int32_t>(cmd.startFrame - static_cast<uint32_t>(*bus / 1000));
+                    s.outAheadMinMs = std::min<int64_t>(s.outAheadMinMs, ahead);
+                    s.outAheadMaxMs = std::max<int64_t>(s.outAheadMaxMs, ahead);
+                }
+            }
+            s.outPacked +=
+                Iso::IntervalsWinUsbUses(raw->buffer.size(), maxPerInterval) < iso.size();
+            s.outMaxPerInterval = maxPerInterval;
+        }
         IssueOrFail(std::move(urb), "WriteIsochPipeAsap", [=](OVERLAPPED *ov) {
             return WinUsb_WriteIsochPipeAsap(buffer, 0, length, FALSE, ov);
         });
@@ -576,15 +682,46 @@ void UsbIpServer::LogIsoStatsLocked()
     if (s.inDone == 0 && s.outDone == 0 && s.failed == 0) {
         return;
     }
-    Log("iso (5 s): IN {} URBs, {} packets, {} bytes, {} packet errors; OUT {} URBs, {} bytes; "
-        "failed {} (last {})",
-        s.inDone, s.inPackets, s.inBytes, s.inPacketErrors, s.outDone, s.outBytes, s.failed,
-        s.lastFailure);
+    Log("iso (5 s): IN {} URBs, {} packets, {} bytes, {} packet errors; OUT {} URBs, {} packets, "
+        "{} bytes; failed {} (last {})",
+        s.inDone, s.inPackets, s.inBytes, s.inPacketErrors, s.outDone, s.outPackets, s.outBytes,
+        s.failed, s.lastFailure);
     if (_options.paceSco) {
         const auto p = _scoPacer.TakeStats();
         Log("sco pacing (5 s): held {}, dropped {}, unpaced {}, waiting now {}", p.held, p.dropped,
             p.unpaced, _scoHeld.size());
     }
+    if (s.outPackets > 0) {
+        // Lengths only (IsoPacing.h): host packets shorter than the interval maximum make WinUSB
+        // pack them, and the pacer is what keeps the rate.
+        Log("iso OUT shape: packets {}-{} bytes, interval max {}; packed URBs {}; held {} "
+            "answers, {} ms in all",
+            s.outMinPacket, s.outMaxPacket, s.outMaxPerInterval, s.outPacked, s.outHeld,
+            s.outHeldUs / 1000);
+    }
+    if (s.outGaps > 0) {
+        Log("iso OUT timing: a URB every {} us ({}-{}); start_frame steps {} to {}; ASAP {} of {}; "
+            "WinUSB done after {} us on average, {} at most",
+            s.outGapSumUs / static_cast<int64_t>(s.outGaps), s.outGapMinUs, s.outGapMaxUs,
+            s.outFrameStepMin, s.outFrameStepMax, s.outAsap, s.outDone + s.failed,
+            s.outDone > 0 ? s.outDoneSumUs / static_cast<int64_t>(s.outDone) : 0, s.outDoneMaxUs);
+    }
+    if (s.outFrameTimed > 0) {
+        Log("iso OUT frames: {} answered by their start frame, scheduled {} to {} ms ahead of the "
+            "bus clock",
+            s.outFrameTimed, s.outAheadMinMs, s.outAheadMaxMs);
+    }
+    const auto logSco = [](const char *direction, const Sco::FrameCounter::Counts &c) {
+        if (c.packets == 0 && c.badHeaders == 0) {
+            return;
+        }
+        Log("sco {}: {} packets ({}-{} bytes), mSBC {}: in order {}, repeated {}, skipped {}; "
+            "audio same as the previous {}, as one of the last 8 {}; bad headers {}",
+            direction, c.packets, c.packets > 0 ? c.minLength : 0, c.maxLength, c.msbc, c.inOrder,
+            c.repeated, c.skipped, c.sameAsPrevious, c.repeatsRecent, c.badHeaders);
+    };
+    logSco("OUT", _scoOut.Take());
+    logSco("IN", _scoIn.Take());
     const auto keep = s.lastLogMs;
     s = {};
     s.lastLogMs = keep;
@@ -619,6 +756,10 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
                 return std::none_of(
                     _pending.begin(), _pending.end(), [](const auto &p) { return p.second->iso; });
             });
+            // The stream ends with the setting: answer what is held now, start the next clean.
+            ReleaseHeldIsoLocked(true);
+            _outPacer.Reset();
+            ResetScoDiagnosticsLocked();
         }
         DWORD err = _device.SetAlternateSetting(iface, alt);
         for (int retry = 0; err == ERROR_BUSY && retry < 5; ++retry) {
@@ -847,6 +988,16 @@ void UsbIpServer::HandleUnlink(const UsbIp::CmdUnlink &cmd)
             return;
         }
     }
+    // An OUT answer the pacer is still holding: the transfer is done, but the client has not been
+    // told, so it counts as unlinked and its RET_SUBMIT is never sent.
+    const auto held = std::find_if(_heldIso.begin(), _heldIso.end(), [&](const HeldIsoReply &h) {
+        return h.seqnum == cmd.unlinkSeqnum;
+    });
+    if (held != _heldIso.end()) {
+        _heldIso.erase(held);
+        SendLocked(UsbIp::EncodeRetUnlink({cmd.base.seqnum, UsbIp::Errno::kConnReset}));
+        return;
+    }
     const auto it = _pending.find(cmd.unlinkSeqnum);
     if (it == _pending.end()) {
         // Already completed and answered; the unlink itself succeeds with status 0.
@@ -1031,6 +1182,11 @@ void UsbIpServer::CompleteIsoLocked(PendingUrb &urb, int32_t status)
             const int32_t packetStatus = d.Status == 0 ? 0 : UsbIp::Errno::kXDev;
             results.push_back({d.Offset, d.Length, packetStatus});
             received += packetStatus == 0 ? d.Length : 0;
+            if (packetStatus == 0 && d.Offset <= urb.buffer.size() &&
+                d.Length <= urb.buffer.size() - d.Offset)
+            {
+                _scoIn.Feed(std::span<const uint8_t>(urb.buffer).subspan(d.Offset, d.Length));
+            }
             s.inBytes += d.Length;
             s.inPacketErrors += packetStatus != 0;
         }
@@ -1045,7 +1201,21 @@ void UsbIpServer::CompleteIsoLocked(PendingUrb &urb, int32_t status)
     else {
         ++s.outDone;
         s.outBytes += urb.buffer.size();
-        SendLocked(UsbIp::EncodeIsoOutCompletion(urb.seqnum, urb.startFrame, urb.isoRequested));
+        const int64_t done = NowUs() - urb.submittedUs;
+        s.outDoneSumUs += done;
+        s.outDoneMaxUs = std::max(s.outDoneMaxUs, done);
+        auto reply = UsbIp::EncodeIsoOutCompletion(urb.seqnum, urb.startFrame, urb.isoRequested);
+        const int64_t now = NowUs();
+        // Held answers keep their order: one that is due already still waits behind them.
+        if (urb.releaseUs > now || !_heldIso.empty()) {
+            ++s.outHeld;
+            s.outHeldUs += static_cast<uint64_t>(std::max<int64_t>(urb.releaseUs - now, 0));
+            _heldIso.push_back({urb.releaseUs, urb.seqnum, std::move(reply)});
+            SetEvent(_isoWake);
+        }
+        else {
+            SendLocked(reply);
+        }
     }
     LogIsoStatsLocked();
 }
@@ -1066,6 +1236,53 @@ int64_t UsbIpServer::NowMs()
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+int64_t UsbIpServer::NowUs()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void UsbIpServer::ResetScoDiagnosticsLocked()
+{
+    _scoOut.Reset();
+    _scoIn.Reset();
+    _lastOutSubmitUs.reset();
+    _lastOutStartFrame.reset();
+}
+
+void UsbIpServer::ReleaseHeldIsoLocked(bool all)
+{
+    const int64_t now = NowUs();
+    while (!_heldIso.empty() && (all || _heldIso.front().dueUs <= now)) {
+        SendLocked(_heldIso.front().reply);
+        _heldIso.pop_front();
+    }
+}
+
+void UsbIpServer::IsoReleaseLoop()
+{
+    const HANDLE handles[] = {_isoWake, _isoTimer};
+    while (!_stopping) {
+        int64_t waitUs = -1; // nothing held: wait for a wake only
+        {
+            std::lock_guard lock(_mutex);
+            ReleaseHeldIsoLocked(false);
+            if (!_heldIso.empty()) {
+                waitUs = std::max<int64_t>(_heldIso.front().dueUs - NowUs(), 1);
+            }
+        }
+        if (waitUs < 0) {
+            WaitForSingleObject(_isoWake, INFINITE);
+            continue;
+        }
+        LARGE_INTEGER due{};
+        due.QuadPart = -waitUs * 10; // relative, in 100 ns units
+        SetWaitableTimer(_isoTimer, &due, 0, nullptr, nullptr, FALSE);
+        WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+    }
 }
 
 void UsbIpServer::IssueLocked(

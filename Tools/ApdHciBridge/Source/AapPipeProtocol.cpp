@@ -68,7 +68,9 @@ bool ForwardToApp(std::span<const uint8_t> sdu)
         return false;
     }
     const uint16_t opcode = static_cast<uint16_t>(sdu[4] | (sdu[5] << 8));
-    return opcode == 0x0004 || opcode == 0x0009;
+    // Battery, ear state, primary pod, settings. Not 0x002B (known hosts and their addresses),
+    // 0x001D (device information) or 0x0031 (keys).
+    return opcode == 0x0004 || opcode == 0x0006 || opcode == 0x0008 || opcode == 0x0009;
 }
 
 void ReplayCache::Put(std::span<const uint8_t> sdu)

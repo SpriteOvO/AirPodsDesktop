@@ -10,7 +10,8 @@
 //                               after version 1 shipped, so a reader must accept 2 bytes)
 //   bridge -> app   AapPacket   one AAP SDU from the AirPods (never 0x0031, proximity keys)
 //   bridge -> app   SendResult  u8 accepted
-//   app -> bridge   SendAap     one AAP SDU; the bridge accepts only control commands (0x0009)
+//   app -> bridge   SendAap     one AAP SDU; the bridge accepts only the control settings it allows
+//   (0x0009)
 //
 // When the app connects, the bridge sends Status, then the latest AapPacket of each kind it has
 // seen on the current channel (ReplayCache), so the app does not wait for the next change.
@@ -60,8 +61,9 @@ EncodeStatus(bool channelUp, bool peerConnected, RadioState radio = RadioState::
 std::optional<Header> ParseHeader(std::span<const uint8_t> header8);
 
 // Whether an AAP packet from the AirPods goes to the app at all: only what it uses, battery
-// (0x0004) and control settings (0x0009). Others carry more than it needs, such as the known
-// hosts with their addresses (0x002B) and device information (0x001D).
+// (0x0004), ear state (0x0006), primary pod (0x0008) and control settings (0x0009). Others carry
+// more than it needs, such as the known hosts with their addresses (0x002B) and device
+// information (0x001D).
 bool ForwardToApp(std::span<const uint8_t> sdu);
 
 // The latest AAP packet per kind (only ForwardToApp ones): per opcode, and for control (0x0009)

@@ -5,6 +5,8 @@
 //   - Run(): accepts connections and, for an imported device, reads CMD_SUBMIT / CMD_UNLINK.
 //   - the completion thread: drains the I/O completion port the device handle is bound to and
 //     sends RET_SUBMIT / RET_UNLINK.
+//   - the isochronous release thread: sends the isochronous OUT answers held back until their
+//     packets would have gone out natively (IsoPacing.h).
 // One mutex (_mutex) covers the pending-URB table and the socket writes, so a reply for an URB
 // can never overtake the decision to unlink it.
 //
@@ -16,6 +18,8 @@
 #include "AapPipeServer.h"
 #include "HciTrace.h"
 #include "ScoPacer.h"
+#include "IsoPacing.h"
+#include "ScoDiagnostics.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
 
@@ -117,12 +121,35 @@ private:
         std::vector<UsbIp::IsoPacketDescriptor> isoRequested;
         std::vector<USBD_ISO_PACKET_DESCRIPTOR> isoResults; // IN only, filled by WinUSB
         WINUSB_ISOCH_BUFFER_HANDLE isoBuffer{nullptr};
+        int64_t releaseUs{0};   // OUT: answer no earlier than this (IsoPacing.h)
+        int64_t submittedUs{0}; // OUT: when it was issued, for the completion delay
+    };
+
+    // An isochronous OUT answer held back until its time. Guarded by _mutex.
+    struct HeldIsoReply {
+        int64_t dueUs{};
+        uint32_t seqnum{};
+        std::vector<uint8_t> reply;
     };
 
     // Counters for the periodic isochronous summary line. Guarded by _mutex.
     struct IsoStats {
         uint64_t inDone{}, inPackets{}, inBytes{}, inPacketErrors{};
-        uint64_t outDone{}, outBytes{};
+        uint64_t outDone{}, outPackets{}, outBytes{};
+        uint64_t outPacked{}; // URBs WinUSB sends in fewer intervals than they have packets
+        uint64_t outHeld{}, outHeldUs{}; // answers held back by the pacer, and for how long
+        uint32_t outMinPacket{UINT32_MAX}, outMaxPacket{}; // the host's OUT packet lengths
+        uint32_t outMaxPerInterval{}; // what WinUSB puts in one interval of that endpoint
+        // OUT timing (AapAccess.md 8.24): how often the host submits, the start frames it asks
+        // for, how many are ASAP, and how long WinUSB takes to finish one.
+        int64_t outGapMinUs{INT64_MAX}, outGapMaxUs{}, outGapSumUs{};
+        uint64_t outGaps{};
+        int64_t outFrameStepMin{INT64_MAX}, outFrameStepMax{INT64_MIN};
+        uint64_t outAsap{};
+        int64_t outDoneSumUs{}, outDoneMaxUs{};
+        // OUT URBs answered by their start frame, and how far ahead of the bus clock it was.
+        uint64_t outFrameTimed{};
+        int64_t outAheadMinMs{INT64_MAX}, outAheadMaxMs{INT64_MIN};
         uint64_t failed{};
         int32_t lastFailure{};
         int64_t lastLogMs{-1};
@@ -154,6 +181,12 @@ private:
     using PendingMap = std::unordered_map<uint32_t, std::unique_ptr<PendingUrb>>;
 
     static int64_t NowMs();
+    static int64_t NowUs();
+    // Sends the held isochronous OUT answers that are due (all of them with `all`).
+    void ReleaseHeldIsoLocked(bool all);
+    // Caller holds _mutex. A new SCO stream: the counters and the previous OUT submit start over.
+    void ResetScoDiagnosticsLocked();
+    void IsoReleaseLoop();
     // Caller holds _mutex. Registers and issues; on immediate failure answers the client.
     void IssueLocked(
         std::unique_ptr<PendingUrb> urb, const char *what,
@@ -212,9 +245,19 @@ private:
     PendingMap _pending;
     IsoStats _isoStats;
     // --pace-sco: OUT transfers waiting for IN credit, oldest first, in the pacer's order. Not in
-    // _pending: nothing is issued for them yet. Under _mutex.
-    Sco::OutPacer _scoPacer;
+    // _pending: nothing is issued for them yet. Under _mutex. Qualified: ScoDiagnostics.h has a
+    // Bridge::Sco of its own, which would hide the global ::Sco of ScoPacer.h here.
+    ::Sco::OutPacer _scoPacer;
     std::deque<std::unique_ptr<PendingUrb>> _scoHeld;
+    Iso::OutPacer _outPacer;
+    // SCO diagnostics (ScoDiagnostics.h) and the previous OUT submit; kept across summaries.
+    Sco::FrameCounter _scoOut, _scoIn;
+    std::optional<int64_t> _lastOutSubmitUs;
+    std::optional<uint32_t> _lastOutStartFrame;
+    std::deque<HeldIsoReply> _heldIso;
+    std::thread _isoReleaseThread;
+    HANDLE _isoWake{nullptr};  // auto-reset: a reply was held, or stopping
+    HANDLE _isoTimer{nullptr}; // high resolution: the wait for the next due reply
 
     // I8. All under _mutex, so the host's ACL writes and the proxy's keep their order.
     std::optional<Hci::AapInjector> _injector;

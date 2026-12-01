@@ -45,6 +45,9 @@ public:
         // The four bytes after the 0x0F opcode, in wire order (3.1: FF FF FE FF or FF FF FF FF).
         // FF FF FF FF: AirPods 5 sends battery (0x04) only with the last bit of byte 3 set (8.21).
         std::array<uint8_t, 4> subscribeMask{0xFF, 0xFF, 0xFF, 0xFF};
+        // After the subscription, send host capabilities (0x4D, 3.1). It turns on the Adaptive
+        // listening mode and Conversation Awareness during playback.
+        bool hostCapabilities{true};
     };
 
     // Parses "AA:BB:CC:DD:EE:FF" (most significant first) into HCI byte order.

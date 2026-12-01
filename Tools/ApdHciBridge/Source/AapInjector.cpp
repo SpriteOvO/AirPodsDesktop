@@ -24,10 +24,13 @@ void Write16(std::span<uint8_t> b, size_t at, uint16_t v)
     b[at + 1] = static_cast<uint8_t>(v >> 8);
 }
 
-// AAP bytes from section 3.1 ([P1] [P3]): the handshake and the notification subscription.
+// AAP bytes from section 3.1 ([P1] [P3]): the handshake, the notification subscription and the
+// host capabilities.
 constexpr uint8_t kHandshake[] = {0x00, 0x00, 0x04, 0x00, 0x01, 0x00, 0x02, 0x00,
                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 constexpr uint8_t kSubscribeHeader[] = {0x04, 0x00, 0x04, 0x00, 0x0F, 0x00};
+constexpr uint8_t kHostCapabilities[] = {0x04, 0x00, 0x04, 0x00, 0x4D, 0x00, 0xFF,
+                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 constexpr uint8_t kCmdReject = 0x01;
 constexpr uint8_t kConnReq = 0x02;
@@ -234,8 +237,8 @@ std::vector<std::vector<uint8_t>> AapInjector::TakeRxSdus()
 
 bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
 {
-    // 04 00 04 00 09 00 [id] [d1] 00 00 00 (3.1, control command 0x09). Only what the app uses:
-    // listening mode (0x0D, 1-4) and "allow off" (0x34 01), which precedes Off.
+    // 04 00 04 00 09 00 [id] [d1] 00 00 00 (3.1, control command 0x09). Only what the app uses,
+    // with the values 3.1 documents for it.
     if (sdu.size() != 11 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00 ||
         sdu[4] != 0x09 || sdu[5] != 0x00 || sdu[8] != 0 || sdu[9] != 0 || sdu[10] != 0)
     {
@@ -243,7 +246,22 @@ bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
     }
     const uint8_t id = sdu[6];
     const uint8_t value = sdu[7];
-    return (id == 0x0D && value >= 1 && value <= 4) || (id == 0x34 && value == 0x01);
+    const bool boolean = value == 0x01 || value == 0x02; // 01 on, 02 off
+    switch (id) {
+    case 0x0D: // listening mode: 1 off, 2 noise cancellation, 3 transparency, 4 adaptive
+        return value >= 1 && value <= 4;
+    case 0x34: // allow the Off mode; sent before Off
+        return value == 0x01;
+    case 0x28: // Conversation Awareness
+    case 0x26: // Personalized Volume
+        return boolean;
+    case 0x1A: { // the modes press-and-hold cycles through: Off 01, ANC 02, Transp. 04, Adapt. 08
+        const unsigned bits = value & 0x0F;
+        return value == bits && (bits & (bits - 1)) != 0; // only those bits, at least two
+    }
+    default:
+        return false;
+    }
 }
 
 bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
@@ -252,7 +270,7 @@ bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
         return false;
     }
     QueueData(sdu);
-    Log(std::format("app sent control 0x{:02X}", sdu[6]));
+    Log(std::format("app sent setting 0x{:02X} = {:02X}", sdu[6], sdu[7]));
     return true;
 }
 
@@ -526,6 +544,10 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
         Log(std::format(
             "subscribing with mask {:02X} {:02X} {:02X} {:02X}", _o.subscribeMask[0],
             _o.subscribeMask[1], _o.subscribeMask[2], _o.subscribeMask[3]));
+        if (_o.hostCapabilities) {
+            QueueData(kHostCapabilities);
+            Log("sending host capabilities (0x4D)");
+        }
         _subscribedMs = nowMs;
         Enter(State::Subscribed, nowMs, _o.holdMs);
         return;
@@ -547,6 +569,19 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
                 const auto *c = &sdu[7 + 5 * i];
                 note += std::format(" [{:02X}:{}%/{:02X}]", c[0], c[2], c[3]);
             }
+        }
+        else if (opcode == 0x0009 && sdu.size() == 11) {
+            // A setting id and its value (3.1): listening mode, toggles, levels. Which ids a
+            // model reports is what the app can offer, so it is worth seeing.
+            note = std::format(
+                " [setting 0x{:02X} = {:02X} {:02X} {:02X} {:02X}]", sdu[6], sdu[7], sdu[8], sdu[9],
+                sdu[10]);
+        }
+        else if (opcode == 0x0006 && sdu.size() >= 8) {
+            note = std::format(" [ear primary {:02X} secondary {:02X}]", sdu[6], sdu[7]);
+        }
+        else if (opcode == 0x0008 && sdu.size() >= 10) {
+            note = std::format(" [primary pod {:02X}, secondary {:02X}]", sdu[6], sdu[8]);
         }
         Log(std::format("rx opcode 0x{:04X}, {} bytes{}", opcode, sdu.size(), note));
         if (opcode == 0x0031) {

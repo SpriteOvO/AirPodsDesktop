@@ -303,6 +303,13 @@ void RunsTheWholeChannel()
     CHECK(sub.cid == 0x0A05 && sub.data.size() == 10 && sub.data[4] == 0x0F);
     CHECK(sub.data[6] == 0xFF && sub.data[7] == 0xFF && sub.data[8] == 0xFF && sub.data[9] == 0xFF);
     inj.OnEvent(e = Nocp(kPeer, 1), 7210);
+    // Then the host capabilities (0x4D, 14 bytes), on the next credit.
+    ready = inj.TakeReady();
+    CHECK(ready.size() == 1);
+    auto caps = Parse(ready[0]);
+    CHECK(caps.cid == 0x0A05 && caps.data.size() == 14 && caps.data[4] == 0x4D);
+    CHECK(caps.data[6] == 0xFF && caps.data[7] == 0x00);
+    inj.OnEvent(e = Nocp(kPeer, 1), 7220);
 
     // A battery notification is consumed; a data frame on Windows' CID is not.
     rx = Acl(kPeer, 0xFFFF, Bytes{0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x01, 0x02, 0x01, 0x50});
@@ -413,6 +420,8 @@ uint16_t OpenChannel(Hci::AapInjector &inj, int64_t &now)
     inj.OnEvent(e = Nocp(kPeer, 1), now);
     inj.TakeReady(); // subscription
     inj.OnEvent(e = Nocp(kPeer, 1), now);
+    inj.TakeReady(); // host capabilities
+    inj.OnEvent(e = Nocp(kPeer, 1), now);
     return 0x0A05;
 }
 
@@ -453,6 +462,26 @@ void KeepsTheChannelAndServesTheApp()
         Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x02, 0x00, 0x00, 0x01}));
     CHECK(!Hci::AapInjector::AppSduAllowed(
         Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x34, 0x02, 0x00, 0x00, 0x00}));
+    // Conversation Awareness (0x28) and Personalized Volume (0x26): 01 on or 02 off only.
+    for (const uint8_t id : Bytes{0x28, 0x26}) {
+        CHECK(Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, 0x01, 0x00, 0x00, 0x00}));
+        CHECK(Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, 0x02, 0x00, 0x00, 0x00}));
+        CHECK(!Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, 0x00, 0x00, 0x00, 0x00}));
+        CHECK(!Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, id, 0x03, 0x00, 0x00, 0x00}));
+    }
+    // Press-and-hold modes (0x1A): bits 01-08 only, at least two of them.
+    for (const uint8_t mask : Bytes{0x03, 0x06, 0x0C, 0x0F, 0x0A}) {
+        CHECK(Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, mask, 0x00, 0x00, 0x00}));
+    }
+    for (const uint8_t mask : Bytes{0x00, 0x01, 0x04, 0x08, 0x10, 0x13, 0xFF}) {
+        CHECK(!Hci::AapInjector::AppSduAllowed(
+            Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, mask, 0x00, 0x00, 0x00}));
+    }
     CHECK(inj.SendAppSdu(noiseControl));
     auto ready = inj.TakeReady();
     CHECK(ready.size() == 1);
