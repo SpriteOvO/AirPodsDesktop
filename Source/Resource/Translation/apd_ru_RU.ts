@@ -97,12 +97,368 @@ Enjoy it all.</source>
         <translation>Сохраненное устройство (недоступно)</translation>
     </message>
     <message>
-        <source>Restore Defaults</source>
-        <translation>Восстановить значения по умолчанию</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Нажатие и удержание</translation>
+    </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Универсальный доступ</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Battery display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Основные</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>О программе</translation>
+    </message>
+    <message>
+        <source>At least two modes stay selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold switches: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adaptive strength %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the tray icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop Settings</source>
+        <translation>Настройки AirPodsDesktop</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Управление шумом</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Шумо­подавление</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Прозрач­ность</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Адап­тивный</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Левый</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Правый</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>Футляр</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods to see their battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch between these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No noise processing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocks outside sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lets outside sound in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adjusts to your surroundings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Длительность нажатия и удержания</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>Короче</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>Самая короткая</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Сила адаптивного режима</translation>
+    </message>
+    <message>
+        <source>Applies when noise control is Adaptive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Less noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Персонализированная громкость</translation>
+    </message>
+    <message>
+        <source>Adjusts media volume to your surroundings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Распознавание разговора</translation>
+    </message>
+    <message>
+        <source>Lowers media volume when you start speaking.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Пауза медиа при засыпании</translation>
+    </message>
+    <message>
+        <source>Pauses playback when you fall asleep.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Шумоподавление с одним AirPod</translation>
+    </message>
+    <message>
+        <source>Lets noise cancellation work with only one AirPod in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Громкость сигналов</translation>
+    </message>
+    <message>
+        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>Автоматическое определение положения в ухе</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>Низкая задержка звука</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>Отображение заряда батареи на панели задач</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Выключить</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>В виде текста</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>В виде иконки</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>Отображение значка батареи в трее</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>При низком заряде батареи</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Всегда</translation>
+    </message>
+    <message>
+        <source>Show battery when the case opens</source>
+        <translation>Показывать батарею при открытии футляра</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>Устройство</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>Подключать выбранное устройство щелчком по значку в области уведомлений</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>Подключать автоматически при начале воспроизведения звука</translation>
+    </message>
+    <message>
+        <source>Bluetooth maximum receiving range</source>
+        <translation>Максимальная дальность приема Bluetooth</translation>
+    </message>
+    <message>
+        <source>The farther it reaches, the easier it picks up other AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Farther</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Внешний вид</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>Использовать системные настройки</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Светлая</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Тёмная</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Язык</translation>
+    </message>
+    <message>
+        <source>Launch when system starts</source>
+        <translation>Запуск вместе с системой</translation>
+    </message>
+    <message>
+        <source>Troubleshooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>Файлы журналов помогают при сообщении о проблеме.</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind AirPods</source>
+        <translation>Отвязать AirPods</translation>
+    </message>
+    <message>
+        <source>Forget the bound AirPods so that another pair can be bound.</source>
+        <translation>Удалите привязку текущих AirPods, чтобы можно было привязать другую пару.</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License (GPLv3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -263,6 +619,50 @@ Enjoy it all.</source>
         <source>Your AirPods are at %1%.</source>
         <translation>Заряд AirPods: %1%.</translation>
     </message>
+    <message>
+        <source>Repair noise control and exact battery...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control is unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth restarts briefly; noise control returns once the AirPods reconnect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair is done. Restart Windows to bring noise control back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -383,141 +783,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>Выбрать</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsWindow</name>
-    <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>Настройки AirPodsDesktop</translation>
-    </message>
-    <message>
-        <source>General</source>
-        <translation>Основные</translation>
-    </message>
-    <message>
-        <source>Open logs directory</source>
-        <translation>Открыть папку логов</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>Максимальная дальность приема Bluetooth</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>Отвязать AirPods</translation>
-    </message>
-    <message>
-        <source>Launch when system starts</source>
-        <translation>Запуск вместе с системой</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>Язык</translation>
-    </message>
-    <message>
-        <source>Visual</source>
-        <translation>Внешний вид</translation>
-    </message>
-    <message>
-        <source>Display battery on taskbar</source>
-        <translation>Отображение заряда батареи на панели задач</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>Выключить</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>При низком заряде батареи</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Всегда</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>В виде текста</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>В виде иконки</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>Отображение значка батареи в трее</translation>
-    </message>
-    <message>
-        <source>Features</source>
-        <translation>Функции</translation>
-    </message>
-    <message>
-        <source>Automatic ear detection</source>
-        <translation>Автоматическое определение положения в ухе</translation>
-    </message>
-    <message>
-        <source>Low audio latency</source>
-        <translation>Низкая задержка звука</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>О программе</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Открытый исходный код доступен в &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;репозитории&lt;/span&gt;&lt;/a&gt; и распространяется по лицензии &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
-        <translation>Copyright © 2021-2022 SpriteOvO. Все права защищены.</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>Подключать выбранное устройство щелчком по значку в области уведомлений</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>Устройство</translation>
-    </message>
-    <message>
-        <source>The paired Bluetooth audio device a tray icon click connects.</source>
-        <translation>Сопряженное аудиоустройство Bluetooth, к которому выполняется подключение при щелчке по значку в области уведомлений.</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>Удалите привязку текущих AirPods, чтобы можно было привязать другую пару.</translation>
-    </message>
-    <message>
-        <source>Diagnostics</source>
-        <translation>Диагностика</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>Файлы журналов помогают при сообщении о проблеме.</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>Внешний вид</translation>
-    </message>
-    <message>
-        <source>Use system setting</source>
-        <translation>Использовать системные настройки</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>Светлая</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Тёмная</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>Подключать автоматически при начале воспроизведения звука</translation>
-    </message>
-    <message>
-        <source>Show battery when the case opens</source>
-        <translation>Показывать батарею при открытии футляра</translation>
     </message>
 </context>
 <context>

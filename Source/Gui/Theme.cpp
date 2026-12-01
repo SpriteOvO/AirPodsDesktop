@@ -734,6 +734,38 @@ QLabel[cssClass="appTitle"] {
     color: @text;
 }
 
+/* ---------- Settings window ---------- */
+QDialog#SettingsWindow { background: @windowBackground; }
+QScrollArea[cssClass="settingsScroll"] { background: transparent; border: none; }
+QScrollArea[cssClass="settingsScroll"] > QWidget > QWidget[cssClass="settingsPage"],
+QWidget[cssClass="settingsPage"], QStackedWidget#pages { background: transparent; }
+QFrame[cssClass="cardSeparator"] {
+    background: @separator; border: none; min-height: 1px; max-height: 1px;
+}
+QLabel[cssClass="sectionTitle"] {
+    font-size: 9pt; font-weight: 600; color: @text; background: transparent;
+    padding: 0 2px 2px 2px;
+}
+QLabel[cssClass="cardValue"] { color: @text; background: transparent; }
+QLabel[cssClass="cardFooter"] { color: @textSecondary; background: @surfaceSecondary; font-size: 8.5pt; }
+QLabel[cssClass="cardLink"] { background: transparent; }
+QLabel[cssClass="crumb"] { color: @textSecondary; font-size: 14pt; background: transparent; }
+QLabel[cssClass="crumbCurrent"] {
+    font-family: @displayFontFamilies; font-size: 14pt; font-weight: 600; color: @text;
+    background: transparent;
+}
+QPushButton[cssClass="crumbLink"] {
+    font-family: @displayFontFamilies; font-size: 14pt; font-weight: 600;
+    color: @textSecondary; background: transparent; border: none; padding: 0; min-height: 0;
+}
+QPushButton[cssClass="crumbLink"]:hover { color: @text; }
+QPushButton[cssClass="navBack"] {
+    background: transparent; border: none; border-radius: 6px; padding: 0; min-height: 0;
+}
+QPushButton[cssClass="navBack"]:hover { background: @controlHover; }
+QPushButton[cssClass="navBack"]:pressed { background: @controlPressed; }
+QPushButton[cssClass="danger"] { color: @errorText; }
+
 /* ---------- Text areas ---------- */
 QTextEdit, QPlainTextEdit {
     background: @surface;

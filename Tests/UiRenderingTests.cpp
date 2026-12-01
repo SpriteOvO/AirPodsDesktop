@@ -254,6 +254,7 @@ private Q_SLOTS:
             description->text(),
             QStringLiteral("单击托盘图标：未连接时连接选定的设备，已连接时显示电量信息。"
                            "连接成功后自动显示电量信息。"));
+        settings.ShowPage(Gui::SettingsWindow::Page::Connection);
         settings.show();
         QVERIFY(QTest::qWaitForWindowExposed(&settings));
         auto *card = settings.findChild<QWidget *>("cardTrayQuickConnect");
@@ -1805,25 +1806,43 @@ private Q_SLOTS:
 
         Gui::Theme::ApplyApplicationTypography(QLocale{"zh_TW"});
         Gui::SettingsWindow window{[] { return 0; }, quickConnect};
-        window.resize(640, 420);
+        window.resize(400, 600);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::Home);
 
         auto *languages = window.findChild<QComboBox *>("cbLanguages");
         QVERIFY(languages != nullptr);
         QCOMPARE(languages->itemText(0), QStringLiteral("English"));
 
-        auto *navigation = window.findChild<QListWidget *>("navList");
-        QVERIFY(navigation != nullptr);
-        QCOMPARE(navigation->frameShape(), QFrame::NoFrame);
-        QCOMPARE(navigation->focusPolicy(), Qt::StrongFocus);
-        QVERIFY(!qApp->styleSheet().contains(QStringLiteral("border-left")));
-        navigation->setFocus();
-        QCOMPARE(QApplication::focusWidget(), navigation);
-        QCOMPARE(navigation->currentRow(), 0);
-        QTest::keyClick(navigation, Qt::Key_Down);
-        QCOMPARE(navigation->currentRow(), 1);
+        // The home page lists the categories; a category opens with the keyboard and the back
+        // button returns.
+        const auto navRow = [&window](const QString &title) -> QAbstractButton * {
+            for (auto *button : window.findChildren<QAbstractButton *>()) {
+                if (button->text() == title &&
+                    button->metaObject() == &QAbstractButton::staticMetaObject)
+                {
+                    return button;
+                }
+            }
+            return nullptr;
+        };
+        auto *general = navRow(QStringLiteral("General"));
+        QVERIFY(general != nullptr);
+        QVERIFY(general->isVisible());
+        QCOMPARE(general->focusPolicy(), Qt::StrongFocus);
+        general->setFocus();
+        QTest::keyClick(general, Qt::Key_Space);
+        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::General);
+        auto *back = window.findChild<QPushButton *>("pbBack");
+        QVERIFY(back != nullptr);
+        QVERIFY(!back->accessibleName().isEmpty());
+        QTRY_VERIFY(languages->isVisible());
+        QTest::mouseClick(back, Qt::LeftButton);
+        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::Home);
+        QTRY_VERIFY(general->isVisible());
 
+        window.ShowPage(Gui::SettingsWindow::Page::General);
         auto *appearanceMode = window.findChild<QComboBox *>("cbAppearanceMode");
         QVERIFY(appearanceMode != nullptr);
         QCOMPARE(appearanceMode->count(), 3);
@@ -1851,6 +1870,7 @@ private Q_SLOTS:
                  "cbAutoEarDetection",
                  "cbLidPopup",
                  "cbTrayQuickConnectEnabled",
+                 "cbAutoRun",
              })
         {
             auto *checkBox = window.findChild<QCheckBox *>(name);
@@ -1864,36 +1884,25 @@ private Q_SLOTS:
         QVERIFY(scrollArea != nullptr);
         QVERIFY(scrollArea->widgetResizable());
         QVERIFY(!scrollArea->horizontalScrollBar()->isVisible());
-
-        for (auto *radioButton : window.findChildren<QRadioButton *>()) {
-            if (!radioButton->isVisible())
+        for (auto *comboBox : window.findChildren<QComboBox *>()) {
+            if (!comboBox->isVisible())
                 continue;
-
             const auto rightEdge =
-                radioButton->mapTo(scrollArea->viewport(), radioButton->rect().topRight()).x();
+                comboBox->mapTo(scrollArea->viewport(), comboBox->rect().topRight()).x();
             QVERIFY2(
                 rightEdge < scrollArea->viewport()->width(),
-                radioButton->objectName().toUtf8().constData());
+                comboBox->objectName().toUtf8().constData());
         }
-
-        auto *buttonBox = window.findChild<QDialogButtonBox *>("buttonBox");
-        QVERIFY(buttonBox != nullptr);
-        const auto buttonBottom = buttonBox->mapTo(&window, buttonBox->rect().bottomLeft()).y();
-        QVERIFY(buttonBottom < window.height());
 
         QTranslator traditionalChinese;
         const auto translationsDir = QCoreApplication::applicationDirPath() + "/translations";
         QVERIFY(traditionalChinese.load(QLocale{"zh_TW"}, "apd", "_", translationsDir));
         QVERIFY(QCoreApplication::installTranslator(&traditionalChinese));
         QCoreApplication::processEvents();
-        QCOMPARE(navigation->item(0)->text(), QString::fromUtf8("\xE4\xB8\x80\xE8\x88\xAC"));
-        QCOMPARE(navigation->item(1)->text(), QString::fromUtf8("\xE5\xA4\x96\xE8\xA7\x80"));
-        QTRY_COMPARE(
-            buttonBox->button(QDialogButtonBox::RestoreDefaults)->text(),
-            QString::fromUtf8("\xE9\x82\x84\xE5\x8E\x9F\xE9\xA0\x90\xE8\xA8\xAD\xE5\x80\xBC"));
-        QTRY_COMPARE(
-            buttonBox->button(QDialogButtonBox::Close)->text(),
-            QString::fromUtf8("\xE9\x97\x9C\xE9\x96\x89"));
+        QCOMPARE(general->text(), QString::fromUtf8("一般"));
+        auto *pageTitle = window.findChild<QLabel *>("lbPageTitle");
+        QVERIFY(pageTitle != nullptr);
+        QCOMPARE(pageTitle->text(), QString::fromUtf8("一般"));
         QVERIFY(appearanceTextFits());
 
         const auto outputDir = QStringLiteral(APD_BINARY_DIR "/UiValidation");
@@ -1984,6 +1993,83 @@ private Q_SLOTS:
             QTRY_VERIFY(!menu->isVisible());
         }
         theme.SetMode(originalMode);
+    }
+
+    void SettingsWindowOffersTheAirPodsOwnSettings()
+    {
+        auto backend = std::make_shared<Core::QuickConnect::NullBackend>();
+        Core::QuickConnect::Controller quickConnect{backend};
+        Gui::SettingsWindow window{[] { return 0; }, quickConnect};
+        window.resize(400, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto *noise = window.findChild<QWidget *>("noiseControlCard");
+        QVERIFY(noise != nullptr);
+        // Without an AAP channel there is nothing of the AirPods' own to set.
+        QVERIFY(!noise->isVisible());
+
+        Core::AirPods::State state;
+        state.model = Core::AirPods::Model::AirPods_Pro_2;
+        state.pods.left.battery = 80;
+        state.pods.right.battery = 15;
+        state.caseBox.battery = 60;
+        state.caseBox.isCharging = true;
+        state.controls.listeningMode = Core::Aap::ListeningMode::NoiseCancellation;
+        state.controls.pressAndHoldModes =
+            Core::Aap::ModeBit(Core::Aap::ListeningMode::NoiseCancellation) |
+            Core::Aap::ModeBit(Core::Aap::ListeningMode::Transparency);
+        state.controls.adaptiveStrength = 50;
+        state.controls.personalizedVolume = true;
+        window.UpdateState(state);
+        QVERIFY(noise->isVisible());
+        QCoreApplication::processEvents();
+
+        QDir{}.mkpath(QStringLiteral(APD_BINARY_DIR "/UiValidation"));
+        QVERIFY(
+            window.grab().save(QStringLiteral(APD_BINARY_DIR "/UiValidation/settings-home.png")));
+
+        // Press and hold: two modes stay selected; a third joins.
+        QSignalSpy modes{&window, &Gui::SettingsWindow::PressAndHoldModesRequested};
+        window.ShowPage(Gui::SettingsWindow::Page::PressAndHold);
+        auto *off = window.findChild<QAbstractButton *>("cbCycleMode1");
+        auto *nc = window.findChild<QAbstractButton *>("cbCycleMode2");
+        QVERIFY(off != nullptr && nc != nullptr);
+        QVERIFY(nc->isChecked());
+        QTest::mouseClick(nc, Qt::LeftButton);
+        QCOMPARE(modes.count(), 0);
+        QVERIFY(nc->isChecked());
+        QTest::mouseClick(off, Qt::LeftButton);
+        QCOMPARE(modes.count(), 1);
+        QCOMPARE(
+            modes.takeFirst().at(0).value<uint8_t>(),
+            static_cast<uint8_t>(
+                Core::Aap::ModeBit(Core::Aap::ListeningMode::Off) |
+                *state.controls.pressAndHoldModes));
+        QVERIFY(
+            window.grab().save(QStringLiteral(APD_BINARY_DIR "/UiValidation/settings-press.png")));
+        auto *pages = window.findChild<QScrollArea *>("pagesScrollArea");
+        QVERIFY(pages != nullptr);
+        // A short page does not scroll.
+        QTRY_COMPARE(pages->verticalScrollBar()->maximum(), 0);
+
+        // Listening: only the settings the AirPods reported.
+        window.ShowPage(Gui::SettingsWindow::Page::Listening);
+        auto *personalized = window.findChild<QCheckBox *>("cbPersonalizedVolume");
+        auto *conversation = window.findChild<QCheckBox *>("cbConversationAwareness");
+        QVERIFY(personalized != nullptr && conversation != nullptr);
+        QTRY_VERIFY(personalized->isVisible());
+        QVERIFY(personalized->isChecked());
+        QVERIFY(!conversation->isVisible());
+        QSignalSpy volume{&window, &Gui::SettingsWindow::PersonalizedVolumeRequested};
+        QTest::mouseClick(personalized, Qt::LeftButton);
+        QCOMPARE(volume.count(), 1);
+        QCOMPARE(volume.takeFirst().at(0).toBool(), false);
+
+        // The AirPods are gone: their page closes.
+        window.ClearState();
+        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::Home);
+        QVERIFY(!noise->isVisible());
     }
 
     void SettingsDescriptionsFollowConsecutiveLanguageChanges()

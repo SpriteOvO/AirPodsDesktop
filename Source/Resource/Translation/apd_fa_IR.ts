@@ -97,12 +97,368 @@ Enjoy it all.</source>
         <translation>دستگاه ذخیره‌شده (در دسترس نیست)</translation>
     </message>
     <message>
-        <source>Restore Defaults</source>
-        <translation>بازگرداندن تنظیمات پیش‌فرض</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>بستن</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>فشار دادن و نگه داشتن</translation>
+    </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>دسترس‌پذیری</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Battery display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>عمومی</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>درباره</translation>
+    </message>
+    <message>
+        <source>At least two modes stay selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold switches: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adaptive strength %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the tray icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop Settings</source>
+        <translation>تنظیمات AirPodsDesktop</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>کنترل نویز</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>خاموش</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>حذف نویز</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>شفافیت</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>تطبیقی</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>چپ</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>راست</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>کیس شارژ</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods to see their battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch between these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No noise processing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocks outside sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lets outside sound in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adjusts to your surroundings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>مدت فشار دادن و نگه داشتن</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>پیش‌فرض</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>کوتاه‌تر</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>کوتاه‌ترین</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>شدت تطبیقی</translation>
+    </message>
+    <message>
+        <source>Applies when noise control is Adaptive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Less noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>حجم صدای شخصی‌سازی‌شده</translation>
+    </message>
+    <message>
+        <source>Adjusts media volume to your surroundings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>آگاهی از گفتگو</translation>
+    </message>
+    <message>
+        <source>Lowers media volume when you start speaking.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>توقف رسانه هنگام به خواب رفتن</translation>
+    </message>
+    <message>
+        <source>Pauses playback when you fall asleep.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>حذف نویز با یک AirPod</translation>
+    </message>
+    <message>
+        <source>Lets noise cancellation work with only one AirPod in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>حجم صدای هشدارها</translation>
+    </message>
+    <message>
+        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>تشخیص خودکار قرارگرفتن در گوش</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>تأخیر صوتی کم</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>نمایش باتری در نوار وظیفه</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>غیرفعال</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>به‌صورت متن</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>به‌صورت نماد</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>نمایش باتری روی آیکن ناحیه اعلان</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>وقتی شارژ باتری کمه</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>همیشه</translation>
+    </message>
+    <message>
+        <source>Show battery when the case opens</source>
+        <translation>نمایش باتری با باز شدن کیس شارژ</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>دستگاه</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>اتصال دستگاه انتخاب‌شده با کلیک روی آیکن ناحیه اعلان</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>اتصال خودکار وقتی پخش صدا شروع می‌شه</translation>
+    </message>
+    <message>
+        <source>Bluetooth maximum receiving range</source>
+        <translation>حداکثر برد دریافت بلوتوث</translation>
+    </message>
+    <message>
+        <source>The farther it reaches, the easier it picks up other AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Farther</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>حالت نمایش</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>مطابق تنظیمات سیستم</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>روشن</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>تیره</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>زبان</translation>
+    </message>
+    <message>
+        <source>Launch when system starts</source>
+        <translation>اجرا با روشن‌شدن سیستم</translation>
+    </message>
+    <message>
+        <source>Troubleshooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>فایل‌های لاگ موقع گزارش مشکل به درد می‌خورن.</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind AirPods</source>
+        <translation>قطع اتصال ایرپاد از برنامه</translation>
+    </message>
+    <message>
+        <source>Forget the bound AirPods so that another pair can be bound.</source>
+        <translation>ایرپادی که به برنامه وصل شده رو فراموش می‌کنه تا بتونی یه ایرپاد دیگه رو وصل کنی.</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License (GPLv3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -263,6 +619,50 @@ Enjoy it all.</source>
         <source>Your AirPods are at %1%.</source>
         <translation>شارژ AirPods شما %1% است.</translation>
     </message>
+    <message>
+        <source>Repair noise control and exact battery...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control is unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth restarts briefly; noise control returns once the AirPods reconnect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair is done. Restart Windows to bring noise control back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -383,141 +783,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>انتخاب</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsWindow</name>
-    <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>تنظیمات AirPodsDesktop</translation>
-    </message>
-    <message>
-        <source>General</source>
-        <translation>عمومی</translation>
-    </message>
-    <message>
-        <source>Open logs directory</source>
-        <translation>باز کردن پوشه لاگ‌ها</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>حداکثر برد دریافت بلوتوث</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>قطع اتصال ایرپاد از برنامه</translation>
-    </message>
-    <message>
-        <source>Launch when system starts</source>
-        <translation>اجرا با روشن‌شدن سیستم</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>زبان</translation>
-    </message>
-    <message>
-        <source>Visual</source>
-        <translation>ظاهر</translation>
-    </message>
-    <message>
-        <source>Display battery on taskbar</source>
-        <translation>نمایش باتری در نوار وظیفه</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>غیرفعال</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>وقتی شارژ باتری کمه</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>همیشه</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>به‌صورت متن</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>به‌صورت نماد</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>نمایش باتری روی آیکن ناحیه اعلان</translation>
-    </message>
-    <message>
-        <source>Features</source>
-        <translation>قابلیت‌ها</translation>
-    </message>
-    <message>
-        <source>Automatic ear detection</source>
-        <translation>تشخیص خودکار قرارگرفتن در گوش</translation>
-    </message>
-    <message>
-        <source>Low audio latency</source>
-        <translation>تأخیر صوتی کم</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>درباره</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;این پروژه &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;متن‌بازه&lt;/span&gt;&lt;/a&gt; و با مجوز &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; منتشر شده.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
-        <translation>حق نشر © 2021-2022 SpriteOvO. همه حقوق محفوظ است.</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>اتصال دستگاه انتخاب‌شده با کلیک روی آیکن ناحیه اعلان</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>دستگاه</translation>
-    </message>
-    <message>
-        <source>The paired Bluetooth audio device a tray icon click connects.</source>
-        <translation>دستگاه صوتی بلوتوثی که با کلیک روی آیکن ناحیه اعلان بهش وصل می‌شی.</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>ایرپادی که به برنامه وصل شده رو فراموش می‌کنه تا بتونی یه ایرپاد دیگه رو وصل کنی.</translation>
-    </message>
-    <message>
-        <source>Diagnostics</source>
-        <translation>عیب‌یابی</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>فایل‌های لاگ موقع گزارش مشکل به درد می‌خورن.</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>حالت نمایش</translation>
-    </message>
-    <message>
-        <source>Use system setting</source>
-        <translation>مطابق تنظیمات سیستم</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>روشن</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>تیره</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>اتصال خودکار وقتی پخش صدا شروع می‌شه</translation>
-    </message>
-    <message>
-        <source>Show battery when the case opens</source>
-        <translation>نمایش باتری با باز شدن کیس شارژ</translation>
     </message>
 </context>
 <context>

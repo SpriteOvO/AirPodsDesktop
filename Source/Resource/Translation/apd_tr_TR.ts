@@ -97,12 +97,368 @@ Keyfini çıkarın.</translation>
         <translation>Kayıtlı cihaz (kullanılamıyor)</translation>
     </message>
     <message>
-        <source>Restore Defaults</source>
-        <translation>Varsayılanları geri yükle</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Kapat</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>Basılı Tutma</translation>
+    </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Erişilebilirlik</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Battery display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Genel</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Hakkında</translation>
+    </message>
+    <message>
+        <source>At least two modes stay selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold switches: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adaptive strength %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the tray icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop Settings</source>
+        <translation>AirPodsDesktop Ayarları</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>Gürültü Kontrolü</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>Gürültü Engelleme</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Şeffaflık</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>Uyarla­nabilir</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Sol</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Sağ</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>Kutu</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods to see their battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch between these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No noise processing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocks outside sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lets outside sound in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adjusts to your surroundings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>Basılı Tutma Süresi</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Varsayılan</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>Daha Kısa</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>En Kısa</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>Uyarlanabilir Güç</translation>
+    </message>
+    <message>
+        <source>Applies when noise control is Adaptive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Less noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>Kişiselleştirilmiş Ses Düzeyi</translation>
+    </message>
+    <message>
+        <source>Adjusts media volume to your surroundings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>Konuşma Farkındalığı</translation>
+    </message>
+    <message>
+        <source>Lowers media volume when you start speaking.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>Uykuya dalınca ortamı duraklat</translation>
+    </message>
+    <message>
+        <source>Pauses playback when you fall asleep.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>Tek AirPod ile Gürültü Engelleme</translation>
+    </message>
+    <message>
+        <source>Lets noise cancellation work with only one AirPod in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>Ton Ses Düzeyi</translation>
+    </message>
+    <message>
+        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>Otomatik kulak algılama</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>Düşük ses gecikmesi</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>Görev çubuğunda pili göster</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Devre Dışı</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>Metin olarak</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>Simge olarak</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>Sistem tepsisi simgesinde pili göster</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>Pil azaldığında</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Her zaman</translation>
+    </message>
+    <message>
+        <source>Show battery when the case opens</source>
+        <translation>Kutu açıldığında pili göster</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>Cihaz</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>Tepsi simgesine tıklandığında seçili cihaza bağlan</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>Ses çalmaya başladığında otomatik bağlan</translation>
+    </message>
+    <message>
+        <source>Bluetooth maximum receiving range</source>
+        <translation>Maksimum Bluetooth kapsama alanı</translation>
+    </message>
+    <message>
+        <source>The farther it reaches, the easier it picks up other AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Farther</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Görünüm</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>Sistem ayarını kullan</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Açık</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Koyu</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Dil</translation>
+    </message>
+    <message>
+        <source>Launch when system starts</source>
+        <translation>Sistem başlangıcında çalıştır</translation>
+    </message>
+    <message>
+        <source>Troubleshooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>Günlük dosyaları bir sorunu bildirirken yardımcı olur.</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind AirPods</source>
+        <translation>AirPods Bağlantısını Kes</translation>
+    </message>
+    <message>
+        <source>Forget the bound AirPods so that another pair can be bound.</source>
+        <translation>Başka bir çift bağlayabilmek için bağlı AirPods&apos;u unutun.</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License (GPLv3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -261,7 +617,51 @@ Keyfini çıkarın.</translation>
     </message>
     <message>
         <source>Your AirPods are at %1%.</source>
-        <translation>AirPods'unuzun şarjı %%1.</translation>
+        <translation>AirPods&apos;unuzun şarjı %%1.</translation>
+    </message>
+    <message>
+        <source>Repair noise control and exact battery...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control is unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth restarts briefly; noise control returns once the AirPods reconnect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair is done. Restart Windows to bring noise control back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -383,141 +783,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>Seç</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsWindow</name>
-    <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>AirPodsDesktop Ayarları</translation>
-    </message>
-    <message>
-        <source>General</source>
-        <translation>Genel</translation>
-    </message>
-    <message>
-        <source>Open logs directory</source>
-        <translation>Log klasörünü aç</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>Maksimum Bluetooth kapsama alanı</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>AirPods Bağlantısını Kes</translation>
-    </message>
-    <message>
-        <source>Launch when system starts</source>
-        <translation>Sistem başlangıcında çalıştır</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>Dil</translation>
-    </message>
-    <message>
-        <source>Visual</source>
-        <translation>Görünüm</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>Sistem tepsisi simgesinde pili göster</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>Devre Dışı</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>Pil azaldığında</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Her zaman</translation>
-    </message>
-    <message>
-        <source>Features</source>
-        <translation>Özellikler</translation>
-    </message>
-    <message>
-        <source>Automatic ear detection</source>
-        <translation>Otomatik kulak algılama</translation>
-    </message>
-    <message>
-        <source>Low audio latency</source>
-        <translation>Düşük ses gecikmesi</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>Hakkında</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Açık kaynaklı &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;depo&lt;/span&gt;&lt;/a&gt; ve &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; altında lisanslanmıştır.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
-        <translation>Telif Hakkı © 2021-2022 SpriteOvO. Tüm hakları saklıdır.</translation>
-    </message>
-    <message>
-        <source>Display battery on taskbar</source>
-        <translation>Görev çubuğunda pili göster</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>Metin olarak</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>Simge olarak</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>Tepsi simgesine tıklandığında seçili cihaza bağlan</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>Cihaz</translation>
-    </message>
-    <message>
-        <source>The paired Bluetooth audio device a tray icon click connects.</source>
-        <translation>Tepsi simgesine tıklandığında bağlanılacak eşleştirilmiş Bluetooth ses cihazı.</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>Başka bir çift bağlayabilmek için bağlı AirPods&apos;u unutun.</translation>
-    </message>
-    <message>
-        <source>Diagnostics</source>
-        <translation>Tanılama</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>Günlük dosyaları bir sorunu bildirirken yardımcı olur.</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>Görünüm</translation>
-    </message>
-    <message>
-        <source>Use system setting</source>
-        <translation>Sistem ayarını kullan</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>Açık</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Koyu</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>Ses çalmaya başladığında otomatik bağlan</translation>
-    </message>
-    <message>
-        <source>Show battery when the case opens</source>
-        <translation>Kutu açıldığında pili göster</translation>
     </message>
 </context>
 <context>

@@ -97,12 +97,368 @@ Enjoy it all.</source>
         <translation>已儲存的裝置（目前無法使用）</translation>
     </message>
     <message>
-        <source>Restore Defaults</source>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>按住 AirPods</translation>
+    </message>
+    <message>
+        <source>Listening</source>
+        <translation>聆聽</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>輔助使用</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation>播放</translation>
+    </message>
+    <message>
+        <source>Battery display</source>
+        <translation>電量顯示</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>連線</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>一般</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>關於</translation>
+    </message>
+    <message>
+        <source>At least two modes stay selected.</source>
+        <translation>至少要保留兩種模式。</translation>
+    </message>
+    <message>
+        <source>Press and hold switches: %1</source>
+        <translation>按住時依序切換：%1</translation>
+    </message>
+    <message>
+        <source>Adaptive strength %1</source>
+        <translation>自適應強度 %1</translation>
+    </message>
+    <message>
+        <source>Tone volume %1%</source>
+        <translation>提示音量 %1%</translation>
+    </message>
+    <message>
+        <source>Ear detection is on</source>
+        <translation>入耳偵測已開啟</translation>
+    </message>
+    <message>
+        <source>Ear detection is off</source>
+        <translation>入耳偵測已關閉</translation>
+    </message>
+    <message>
+        <source>Taskbar: %1</source>
+        <translation>工作列：%1</translation>
+    </message>
+    <message>
+        <source>Click the tray icon to connect</source>
+        <translation>按一下系統匣圖示即連線</translation>
+    </message>
+    <message>
+        <source>Quick connect is off</source>
+        <translation>快速連線已關閉</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>版本 %1</translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop Settings</source>
+        <translation>AirPodsDesktop 設定</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>噪音控制</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>降噪</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>通透</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>自適應</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <translation>這台電腦</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>充電盒</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods to see their battery.</source>
+        <translation>打開充電盒蓋或戴上 AirPods，電量就會出現。</translation>
+    </message>
+    <message>
+        <source>Switch between these modes</source>
+        <translation>在這些模式間循環</translation>
+    </message>
+    <message>
+        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
+        <translation>按住任一耳的 AirPods 柄，會依序切換勾選的模式。至少選兩種。</translation>
+    </message>
+    <message>
+        <source>No noise processing</source>
+        <translation>不做噪音處理</translation>
+    </message>
+    <message>
+        <source>Blocks outside sound</source>
+        <translation>阻隔外部聲音</translation>
+    </message>
+    <message>
+        <source>Lets outside sound in</source>
+        <translation>讓外部聲音進來</translation>
+    </message>
+    <message>
+        <source>Adjusts to your surroundings</source>
+        <translation>依環境自動調整</translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>按住持續時間</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>預設</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>較短</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>最短</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>自適應強度</translation>
+    </message>
+    <message>
+        <source>Applies when noise control is Adaptive.</source>
+        <translation>噪音控制為「自適應」時套用。</translation>
+    </message>
+    <message>
+        <source>More noise</source>
+        <translation>較多噪音</translation>
+    </message>
+    <message>
+        <source>Less noise</source>
+        <translation>較少噪音</translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>個人化音量</translation>
+    </message>
+    <message>
+        <source>Adjusts media volume to your surroundings.</source>
+        <translation>依環境自動調整媒體音量。</translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>對話感知</translation>
+    </message>
+    <message>
+        <source>Lowers media volume when you start speaking.</source>
+        <translation>你開口說話時降低媒體音量。</translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>睡著時暫停媒體</translation>
+    </message>
+    <message>
+        <source>Pauses playback when you fall asleep.</source>
+        <translation>偵測到你睡著時暫停播放。</translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>單耳時啟用降噪</translation>
+    </message>
+    <message>
+        <source>Lets noise cancellation work with only one AirPod in.</source>
+        <translation>只戴一耳時也能切換到降噪。</translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>提示音量</translation>
+    </message>
+    <message>
+        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
+        <translation>AirPods 播放的提示音，例如切換模式或電量不足時。</translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>自動入耳偵測</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>低音訊延遲</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>在工作列上顯示電量</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>停用</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>以文字顯示</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>以圖示顯示</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>在系統匣圖示上顯示電量</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>電量不足時</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>一律顯示</translation>
+    </message>
+    <message>
+        <source>Show battery when the case opens</source>
+        <translation>開啟充電盒時顯示電量</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>裝置</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>按一下系統匣圖示時連線選取的裝置</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>音訊開始播放時自動連線</translation>
+    </message>
+    <message>
+        <source>Bluetooth maximum receiving range</source>
+        <translation>藍牙最大接收範圍</translation>
+    </message>
+    <message>
+        <source>The farther it reaches, the easier it picks up other AirPods.</source>
+        <translation>範圍越遠，越容易收到旁人的 AirPods。</translation>
+    </message>
+    <message>
+        <source>Nearer</source>
+        <translation>較近</translation>
+    </message>
+    <message>
+        <source>Farther</source>
+        <translation>較遠</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>外觀</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>隨系統</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>淺色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>語言</translation>
+    </message>
+    <message>
+        <source>Launch when system starts</source>
+        <translation>系統啟動時執行</translation>
+    </message>
+    <message>
+        <source>Troubleshooting</source>
+        <translation>疑難排解</translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation>記錄檔</translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>回報問題時，日誌檔案能提供協助。</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>開啟資料夾</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
         <translation>還原預設值</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>關閉</translation>
+        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
+        <translation>只還原這台電腦上的設定，AirPods 本身的設定不受影響。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>還原</translation>
+    </message>
+    <message>
+        <source>Unbind AirPods</source>
+        <translation>解除 AirPods 綁定</translation>
+    </message>
+    <message>
+        <source>Forget the bound AirPods so that another pair can be bound.</source>
+        <translation>解除目前綁定的 AirPods，以便綁定另一副。</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>解除綁定</translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation>GitHub 上的原始碼</translation>
+    </message>
+    <message>
+        <source>License (GPLv3)</source>
+        <translation>授權條款（GPLv3）</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>致謝</translation>
     </message>
 </context>
 <context>
@@ -263,6 +619,50 @@ Enjoy it all.</source>
         <source>Your AirPods are at %1%.</source>
         <translation>您的 AirPods 電量剩 %1%。</translation>
     </message>
+    <message>
+        <source>Repair noise control and exact battery...</source>
+        <translation>修復降噪控制與精確電量...</translation>
+    </message>
+    <message>
+        <source>Noise control is unavailable</source>
+        <translation>無法使用噪音控制</translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
+        <translation>另一個藍牙驅動程式（例如來自 Windows Update）取代了噪音控制與精確電量所需的驅動程式。請在系統匣圖示上按右鍵，選擇「修復降噪控制與精確電量」。</translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation>已修復</translation>
+    </message>
+    <message>
+        <source>Bluetooth restarts briefly; noise control returns once the AirPods reconnect.</source>
+        <translation>藍牙會短暫重新啟動；AirPods 重新連線後即可使用噪音控制。</translation>
+    </message>
+    <message>
+        <source>Restart required</source>
+        <translation>需要重新啟動</translation>
+    </message>
+    <message>
+        <source>The repair is done. Restart Windows to bring noise control back.</source>
+        <translation>修復完成。請重新啟動 Windows 以恢復噪音控制。</translation>
+    </message>
+    <message>
+        <source>Repair unavailable</source>
+        <translation>無法修復</translation>
+    </message>
+    <message>
+        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
+        <translation>bridge 旁沒有安裝修復工具。請再執行一次 Install-BridgeTask.ps1。</translation>
+    </message>
+    <message>
+        <source>Repair failed</source>
+        <translation>修復失敗</translation>
+    </message>
+    <message>
+        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
+        <translation>請查看 bridge 記錄資料夾中的 repair.log。再執行一次 Install-Takeover.ps1 也能修復。</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -383,141 +783,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>選擇</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsWindow</name>
-    <message>
-        <source>General</source>
-        <translation>一般</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>關於</translation>
-    </message>
-    <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>AirPodsDesktop 設定</translation>
-    </message>
-    <message>
-        <source>Open logs directory</source>
-        <translation>開啟記錄檔資料夾</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>藍牙最大接收範圍</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>解除 AirPods 綁定</translation>
-    </message>
-    <message>
-        <source>Launch when system starts</source>
-        <translation>系統啟動時執行</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>語言</translation>
-    </message>
-    <message>
-        <source>Visual</source>
-        <translation>外觀</translation>
-    </message>
-    <message>
-        <source>Display battery on taskbar</source>
-        <translation>在工作列上顯示電量</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>停用</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>電量不足時</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>一律顯示</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>以文字顯示</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>以圖示顯示</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>在系統匣圖示上顯示電量</translation>
-    </message>
-    <message>
-        <source>Features</source>
-        <translation>功能</translation>
-    </message>
-    <message>
-        <source>Automatic ear detection</source>
-        <translation>自動入耳偵測</translation>
-    </message>
-    <message>
-        <source>Low audio latency</source>
-        <translation>低音訊延遲</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;本專案為開放原始碼軟體，請參閱&lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;程式碼儲存庫&lt;/span&gt;&lt;/a&gt;，並依 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; 授權條款發布。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
-        <translation>Copyright © 2021-2022 SpriteOvO. 保留一切權利。</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>按一下系統匣圖示時連線選取的裝置</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>裝置</translation>
-    </message>
-    <message>
-        <source>The paired Bluetooth audio device a tray icon click connects.</source>
-        <translation>按一下系統匣圖示時要連線的已配對藍牙音訊裝置。</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>解除目前綁定的 AirPods，以便綁定另一副。</translation>
-    </message>
-    <message>
-        <source>Diagnostics</source>
-        <translation>診斷</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>回報問題時，日誌檔案能提供協助。</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>外觀</translation>
-    </message>
-    <message>
-        <source>Use system setting</source>
-        <translation>隨系統</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>淺色</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>深色</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>音訊開始播放時自動連線</translation>
-    </message>
-    <message>
-        <source>Show battery when the case opens</source>
-        <translation>開啟充電盒時顯示電量</translation>
     </message>
 </context>
 <context>

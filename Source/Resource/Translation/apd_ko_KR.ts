@@ -97,12 +97,368 @@ Enjoy it all.</source>
         <translation>저장된 기기(사용 불가)</translation>
     </message>
     <message>
-        <source>Restore Defaults</source>
-        <translation>기본값 복원</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Press and hold</source>
+        <translation>길게 누르기</translation>
+    </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>손쉬운 사용</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Battery display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>일반</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>정보</translation>
+    </message>
+    <message>
+        <source>At least two modes stay selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold switches: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adaptive strength %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the tray icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect is off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop Settings</source>
+        <translation>AirPodsDesktop 설정</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>소음 제어</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Noise cancellation</source>
+        <translation>소음 차단</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>주변음 허용</translation>
+    </message>
+    <message>
+        <source>Adaptive</source>
+        <translation>적응형</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>충전 케이스</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods to see their battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch between these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No noise processing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocks outside sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lets outside sound in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adjusts to your surroundings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold duration</source>
+        <translation>길게 누르기 지속 시간</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Shorter</source>
+        <translation>짧게</translation>
+    </message>
+    <message>
+        <source>Shortest</source>
+        <translation>가장 짧게</translation>
+    </message>
+    <message>
+        <source>Adaptive strength</source>
+        <translation>적응형 강도</translation>
+    </message>
+    <message>
+        <source>Applies when noise control is Adaptive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Less noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Personalized volume</source>
+        <translation>개인 맞춤형 음량</translation>
+    </message>
+    <message>
+        <source>Adjusts media volume to your surroundings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conversation awareness</source>
+        <translation>대화 인식</translation>
+    </message>
+    <message>
+        <source>Lowers media volume when you start speaking.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pause media when falling asleep</source>
+        <translation>잠들면 미디어 일시 정지</translation>
+    </message>
+    <message>
+        <source>Pauses playback when you fall asleep.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancellation with one AirPod</source>
+        <translation>AirPods 한쪽으로 소음 차단</translation>
+    </message>
+    <message>
+        <source>Lets noise cancellation work with only one AirPod in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tone volume</source>
+        <translation>톤 음량</translation>
+    </message>
+    <message>
+        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>자동으로 착용 감지</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>오디오 지연 최소화</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>작업 표시줄에 배터리 상태 표시</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>안 함</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>텍스트</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>아이콘</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>트레이 아이콘에 배터리 표시</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>배터리 부족 시</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>항상</translation>
+    </message>
+    <message>
+        <source>Show battery when the case opens</source>
+        <translation>충전 케이스를 열면 배터리 표시</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>기기</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>트레이 아이콘을 클릭하여 선택한 기기에 연결</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>오디오 재생이 시작되면 자동 연결</translation>
+    </message>
+    <message>
+        <source>Bluetooth maximum receiving range</source>
+        <translation>Bluetooth 최대 수신 거리</translation>
+    </message>
+    <message>
+        <source>The farther it reaches, the easier it picks up other AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Farther</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>화면 모드</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>시스템 설정 사용</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>라이트</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>다크</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>언어</translation>
+    </message>
+    <message>
+        <source>Launch when system starts</source>
+        <translation>시스템 시작 시 실행</translation>
+    </message>
+    <message>
+        <source>Troubleshooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>문제를 신고할 때 로그 파일이 도움이 됩니다.</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind AirPods</source>
+        <translation>AirPods 연결해제</translation>
+    </message>
+    <message>
+        <source>Forget the bound AirPods so that another pair can be bound.</source>
+        <translation>다른 AirPods을 바인딩할 수 있도록 현재 AirPods의 바인딩을 해제합니다.</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License (GPLv3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -263,6 +619,50 @@ Enjoy it all.</source>
         <source>Your AirPods are at %1%.</source>
         <translation>AirPods 배터리가 %1% 남았습니다.</translation>
     </message>
+    <message>
+        <source>Repair noise control and exact battery...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control is unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth restarts briefly; noise control returns once the AirPods reconnect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair is done. Restart Windows to bring noise control back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -383,141 +783,6 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
     <message>
         <source>Select</source>
         <translation>선택</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsWindow</name>
-    <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>AirPodsDesktop 설정</translation>
-    </message>
-    <message>
-        <source>General</source>
-        <translation>일반</translation>
-    </message>
-    <message>
-        <source>Open logs directory</source>
-        <translation>로그 폴더 열기</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>Bluetooth 최대 수신 거리</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>AirPods 연결해제</translation>
-    </message>
-    <message>
-        <source>Launch when system starts</source>
-        <translation>시스템 시작 시 실행</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>언어</translation>
-    </message>
-    <message>
-        <source>Visual</source>
-        <translation>표시</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>트레이 아이콘에 배터리 표시</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>안 함</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>배터리 부족 시</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>항상</translation>
-    </message>
-    <message>
-        <source>Features</source>
-        <translation>기능</translation>
-    </message>
-    <message>
-        <source>Automatic ear detection</source>
-        <translation>자동으로 착용 감지</translation>
-    </message>
-    <message>
-        <source>Low audio latency</source>
-        <translation>오디오 지연 최소화</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>정보</translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;오픈 소스 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;저장소&lt;/span&gt;&lt;/a&gt; 및 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot;text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;에 따라 라이센스가 부여됨.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
-        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
-        <translation>Copyright © 2021-2022 모든 저작권은 SpriteOvO에게 있습니다.</translation>
-    </message>
-    <message>
-        <source>Display battery on taskbar</source>
-        <translation>작업 표시줄에 배터리 상태 표시</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>텍스트</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>아이콘</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>트레이 아이콘을 클릭하여 선택한 기기에 연결</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>기기</translation>
-    </message>
-    <message>
-        <source>The paired Bluetooth audio device a tray icon click connects.</source>
-        <translation>트레이 아이콘 클릭 시 연결할 페어링된 Bluetooth 오디오 기기입니다.</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>다른 AirPods을 바인딩할 수 있도록 현재 AirPods의 바인딩을 해제합니다.</translation>
-    </message>
-    <message>
-        <source>Diagnostics</source>
-        <translation>진단</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>문제를 신고할 때 로그 파일이 도움이 됩니다.</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>화면 모드</translation>
-    </message>
-    <message>
-        <source>Use system setting</source>
-        <translation>시스템 설정 사용</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>라이트</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>다크</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>오디오 재생이 시작되면 자동 연결</translation>
-    </message>
-    <message>
-        <source>Show battery when the case opens</source>
-        <translation>충전 케이스를 열면 배터리 표시</translation>
     </message>
 </context>
 <context>

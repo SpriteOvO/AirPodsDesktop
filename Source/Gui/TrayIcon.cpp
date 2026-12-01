@@ -54,6 +54,35 @@ TrayIcon::TrayIcon(
 
     _actionNewVersion->setVisible(false);
     _actionLowAudioLatency->setCheckable(true);
+
+    // The settings window offers the AirPods' own settings too; its requests leave through ours.
+    connect(
+        &_settingsWindow, &SettingsWindow::ListeningModeRequested, this,
+        &TrayIcon::ListeningModeRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::PressAndHoldModesRequested, this,
+        &TrayIcon::PressAndHoldModesRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::PressAndHoldDurationRequested, this,
+        &TrayIcon::PressAndHoldDurationRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::AdaptiveStrengthRequested, this,
+        &TrayIcon::AdaptiveStrengthRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::PersonalizedVolumeRequested, this,
+        &TrayIcon::PersonalizedVolumeRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::ConversationAwarenessRequested, this,
+        &TrayIcon::ConversationAwarenessRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::SleepDetectionRequested, this,
+        &TrayIcon::SleepDetectionRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::OneBudNoiseCancellationRequested, this,
+        &TrayIcon::OneBudNoiseCancellationRequested);
+    connect(
+        &_settingsWindow, &SettingsWindow::ToneVolumeRequested, this,
+        &TrayIcon::ToneVolumeRequested);
     _actionRepairAap->setVisible(false);
     connect(_actionRepairAap, &QAction::triggered, this, [this] {
         _actionRepairAap->setEnabled(false);
@@ -292,6 +321,7 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
 {
     _status = Status::Updating;
     _airPodsState = state;
+    _settingsWindow.UpdateState(state);
     if (const auto level = _lowBatteryAlert.Update(state)) {
         ShowMessage(tr("Low battery"), tr("Your AirPods are at %1%.").arg(*level));
     }
@@ -302,6 +332,7 @@ void TrayIcon::Unavailable()
 {
     _status = Status::Unavailable;
     _airPodsState.reset();
+    _settingsWindow.ClearState();
     Repaint();
 }
 
@@ -315,6 +346,7 @@ void TrayIcon::Disconnect()
 
     _status = Status::Disconnected;
     _airPodsState.reset();
+    _settingsWindow.ClearState();
     _lowBatteryAlert.Reset();
     Repaint();
 }
@@ -323,6 +355,7 @@ void TrayIcon::Unbind()
 {
     _status = Status::Unbind;
     _airPodsState.reset();
+    _settingsWindow.ClearState();
     _lowBatteryAlert.Reset();
     Repaint();
 }
@@ -645,20 +678,22 @@ void TrayIcon::OnNewVersionClicked()
 void TrayIcon::OnSettingsClicked()
 {
     if (!_settingsWindow.isVisible() ||
-        _settingsWindow.GetTabCurrentIndex() == _settingsWindow.GetTabLastVisibleIndex())
+        _settingsWindow.CurrentPage() == SettingsWindow::Page::About)
     {
-        _settingsWindow.SetTabIndex(0);
+        _settingsWindow.ShowPage(SettingsWindow::Page::Home);
     }
 
     _settingsWindow.show();
     _settingsWindow.raise();
+    _settingsWindow.activateWindow();
 }
 
 void TrayIcon::OnAboutClicked()
 {
-    _settingsWindow.SetTabIndex(_settingsWindow.GetTabLastVisibleIndex());
+    _settingsWindow.ShowPage(SettingsWindow::Page::About);
     _settingsWindow.show();
     _settingsWindow.raise();
+    _settingsWindow.activateWindow();
 }
 
 void TrayIcon::OnIconClicked(QSystemTrayIcon::ActivationReason reason)
