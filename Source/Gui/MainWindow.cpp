@@ -69,6 +69,15 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _ui.deviceLabel->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     _ui.deviceLabel->setProperty("fontRole", "display");
 
+    _modeControl->setGeometry(_modeControlGeometry);
+    _modeControl->hide();
+    RetranslateModeControl();
+    connect(_modeControl, &Widget::SegmentedControl::Activated, this, [this](int index) {
+        if (index >= 0 && static_cast<size_t>(index) < _modeOrder.size()) {
+            emit ListeningModeRequested(_modeOrder[static_cast<size_t>(index)]);
+        }
+    });
+
     ApplyTheme();
     connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, &MainWindow::ApplyTheme);
 
@@ -620,6 +629,20 @@ void MainWindow::Repaint()
     applyBattery(_rightBattery, presentation.rightBattery);
     applyBattery(_caseBattery, presentation.caseBattery);
     LayoutBatteryRows();
+
+    // Shown only while the AirPods report a listening mode over AAP; the bind button, which
+    // shares this area, only appears when no device is bound.
+    if (presentation.listeningMode.has_value()) {
+        const auto it =
+            std::find(_modeOrder.begin(), _modeOrder.end(), *presentation.listeningMode);
+        _modeControl->SetSelected(
+            it == _modeOrder.end() ? std::nullopt
+                                   : std::optional<int>{static_cast<int>(it - _modeOrder.begin())});
+        _modeControl->show();
+    }
+    else {
+        _modeControl->hide();
+    }
     _lastPresentation = presentation;
 
     if (!_isVisible) {
@@ -652,6 +675,13 @@ void MainWindow::Repaint()
     }
 }
 
+void MainWindow::RetranslateModeControl()
+{
+    // In _modeOrder: Off, Transparency, Adaptive, Noise Cancellation.
+    _modeControl->SetItems(
+        {tr("Off"), tr("Transparency"), tr("Adaptive"), tr("Noise cancellation")});
+}
+
 void MainWindow::ApplyTheme()
 {
     const auto &colors = Theme::Manager::Instance().Colors();
@@ -669,6 +699,12 @@ void MainWindow::ApplyTheme()
         battery->setHeadRadius(1.5);
         Utils::Qt::SetPaletteColor(battery, QPalette::WindowText, colors.mainText);
     }
+
+    // iOS segmented control: a grey track; the thumb is white in light mode, a lighter grey in
+    // dark mode.
+    _modeControl->SetColors(
+        colors.mainCloseBg, colors.dark ? colors.mainClosePressed : colors.mainSurface,
+        colors.mainText);
 
     // Restyling can put back the title's font from before it was fitted; fit it again.
     FitDeviceLabelFont(_ui.deviceLabel->accessibleName());

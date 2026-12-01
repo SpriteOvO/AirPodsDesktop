@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <map>
@@ -41,6 +42,7 @@
 #include "Widget/CloseButton.h"
 #include "Widget/DeviceStill.h"
 #include "Widget/FadeOverlay.h"
+#include "Widget/SegmentedControl.h"
 
 namespace Gui {
 
@@ -77,8 +79,18 @@ Q_SIGNALS:
     void HideSafely();
     bool VersionUpdateAvailableSafely(const Core::Update::ReleaseInfo &releaseInfo, bool silent);
     void SilentUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
+    // The noise control strip under the batteries (route C bridge, AAP).
+    void ListeningModeRequested(Core::Aap::ListeningMode mode);
 
 private:
+    // The strip's order, as in Control Center on iOS: Off, Transparency, Adaptive, Noise
+    // Cancellation.
+    constexpr static std::array<Core::Aap::ListeningMode, 4> _modeOrder{
+        Core::Aap::ListeningMode::Off, Core::Aap::ListeningMode::Transparency,
+        Core::Aap::ListeningMode::Adaptive, Core::Aap::ListeningMode::NoiseCancellation};
+    // Below the battery rows, inside the rounded corners.
+    constexpr static QRect _modeControlGeometry{24, 285, 272, 30};
+
     // Proportioned like the iOS sheet: the device sits well below the title, the battery rings
     // below it, with room underneath.
     constexpr static QSize _windowSize{320, 330};
@@ -128,6 +140,7 @@ private:
     Widget::Battery *_leftBattery = new Widget::Battery{this};
     Widget::Battery *_rightBattery = new Widget::Battery{this};
     Widget::Battery *_caseBattery = new Widget::Battery{this};
+    Widget::SegmentedControl *_modeControl = new Widget::SegmentedControl{this};
 
     Core::Update::AsyncChecker _updateChecker{[this](auto &&...args) {
         VersionUpdateAvailableSafely(std::forward<decltype(args)>(args)...);
@@ -176,8 +189,11 @@ private:
     void closeEvent(QCloseEvent *event) override;
 
     UTILS_QT_DISABLE_ESC_QUIT(QDialog);
+    void RetranslateModeControl();
+
     UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] {
         _ui.retranslateUi(this);
+        RetranslateModeControl();
         Repaint();
     });
 };

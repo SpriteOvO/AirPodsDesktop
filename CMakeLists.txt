@@ -358,6 +358,7 @@ set(
     "Source/Gui/Widget/ActivityIndicator.cpp"
     "Source/Gui/Widget/Battery.cpp"
     "Source/Gui/Widget/CloseButton.cpp"
+    "Source/Gui/Widget/SegmentedControl.cpp"
     "Source/Gui/Widget/DeviceStill.cpp"
     "Source/Gui/Widget/FadeOverlay.cpp"
     "Source/Gui/Widget/AnimationView.cpp"
