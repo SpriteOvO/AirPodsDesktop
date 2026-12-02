@@ -504,6 +504,37 @@ void KeepsTheChannelAndServesTheApp()
         CHECK(!Hci::AapInjector::AppSduAllowed(
             Bytes{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, mask, 0x00, 0x00, 0x00}));
     }
+    // Rename (0x1A): length = name bytes, at most 127, well-formed UTF-8, no control characters.
+    const auto rename = [](const Bytes &name) {
+        Bytes sdu{0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, static_cast<uint8_t>(name.size()),
+                  0x00};
+        sdu.insert(sdu.end(), name.begin(), name.end());
+        return sdu;
+    };
+    CHECK(Hci::AapInjector::AppSduAllowed(
+        rename(Bytes{'T', 'e', 's', 't', ' ', 'P', 'o', 'd', 's'})));
+    CHECK(Hci::AapInjector::AppSduAllowed(rename(Bytes{0xE6, 0xB9, 0x8A, 'A'})));  // CJK, then A
+    CHECK(Hci::AapInjector::AppSduAllowed(rename(Bytes{0xF0, 0x9F, 0x8E, 0xA7}))); // emoji
+    CHECK(Hci::AapInjector::AppSduAllowed(rename(Bytes(127, 'a'))));
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes(128, 'a'))));
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{})));
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{'a', 0x0A})));        // control
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{'a', 0x00})));        // NUL
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{0xE6, 0xB9})));       // cut short
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{0xC0, 0xAF})));       // overlong
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{0xED, 0xA0, 0x80}))); // surrogate
+    CHECK(!Hci::AapInjector::AppSduAllowed(rename(Bytes{0xC2, 0x85})));       // C1 control
+    {
+        auto wrongLength = rename(Bytes{'a', 'b'});
+        wrongLength[7] = 3;
+        CHECK(!Hci::AapInjector::AppSduAllowed(wrongLength));
+        auto wrongMarker = rename(Bytes{'a', 'b'});
+        wrongMarker[6] = 0x02;
+        CHECK(!Hci::AapInjector::AppSduAllowed(wrongMarker));
+        auto wrongPad = rename(Bytes{'a', 'b'});
+        wrongPad[8] = 0x01;
+        CHECK(!Hci::AapInjector::AppSduAllowed(wrongPad));
+    }
     CHECK(inj.SendAppSdu(noiseControl));
     auto ready = inj.TakeReady();
     CHECK(ready.size() == 1);

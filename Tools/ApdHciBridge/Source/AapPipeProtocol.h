@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <optional>
 #include <span>
 #include <vector>
@@ -60,14 +61,30 @@ EncodeStatus(bool channelUp, bool peerConnected, RadioState radio = RadioState::
 // nullopt when the header is not valid for this version (the connection must end).
 std::optional<Header> ParseHeader(std::span<const uint8_t> header8);
 
-// Whether an AAP packet from the AirPods goes to the app at all: only what it uses, battery
-// (0x0004), ear state (0x0006), primary pod (0x0008) and control settings (0x0009). Others carry
-// more than it needs, such as the known hosts with their addresses (0x002B) and device
-// information (0x001D).
+// What of an AAP packet from the AirPods goes to the app: only what it uses, battery (0x0004),
+// ear state (0x0006), primary pod (0x0008) and control settings (0x0009) as they are, and of the
+// device information (0x001D) only the name, model number and versions, rebuilt without its
+// undocumented header, the serial numbers and the encrypted fields. Nothing else, such as the
+// known hosts with their addresses (0x002B) or the keys (0x0031).
+std::optional<std::vector<uint8_t>> ForApp(std::span<const uint8_t> sdu);
 bool ForwardToApp(std::span<const uint8_t> sdu);
 
-// The latest AAP packet per kind (only ForwardToApp ones): per opcode, and for control (0x0009)
-// per setting id.
+// Device information (0x001D): null-terminated UTF-8 strings, name, model number, manufacturer
+// ("Apple Inc."), serial number, version 1, version 2, then more serials and encrypted data
+// (LibrePods device-info.md, AAP Definitions). The bytes before the name are not documented, so
+// the strings are found from the manufacturer.
+struct DeviceInfo {
+    std::string name, modelNumber, version1, version2;
+};
+std::optional<DeviceInfo> ParseDeviceInfo(std::span<const uint8_t> sdu);
+std::vector<uint8_t> EncodeDeviceInfo(const DeviceInfo &info);
+
+// A rename the app sent (opcode 0x001A, AapInjector::AppSduAllowed checked it): the new name.
+std::optional<std::string> RenamedTo(std::span<const uint8_t> sdu);
+
+// The latest AAP packet per kind (only ForApp ones, as ForApp gives them): per opcode, and for
+// control (0x0009) per setting id. A rename the app sent updates the kept device information,
+// since the AirPods do not answer one.
 class ReplayCache
 {
 public:

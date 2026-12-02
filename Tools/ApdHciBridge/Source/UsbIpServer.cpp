@@ -1376,11 +1376,12 @@ void UsbIpServer::FlushInjectorLogLocked()
         return;
     }
     for (const auto &sdu : _injector->TakeRxSdus()) {
-        if (!AapPipe::ForwardToApp(sdu)) {
+        const auto forApp = AapPipe::ForApp(sdu);
+        if (!forApp) {
             continue;
         }
-        _replay.Put(sdu);
-        _pipe->Publish(AapPipe::Encode(AapPipe::Type::AapPacket, sdu));
+        _replay.Put(*forApp);
+        _pipe->Publish(AapPipe::Encode(AapPipe::Type::AapPacket, *forApp));
     }
     const bool up = _injector->ChannelUp();
     const bool peer = _injector->PeerConnected();

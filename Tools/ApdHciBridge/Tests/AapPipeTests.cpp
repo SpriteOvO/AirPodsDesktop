@@ -6,6 +6,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -82,8 +84,60 @@ void Replays()
 
 } // namespace
 
+Bytes DeviceInfoFromAirPods()
+{
+    // As LibrePods' example lays it out: undocumented header bytes, then the strings, then more
+    // serials and encrypted data the app never gets.
+    Bytes sdu{0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 0x00, 0x02, 0xD5, 0x00, 0x04, 0x00};
+    for (const char *s :
+         {"AirPods", "A3053", "Apple Inc.", "SERIAL123", "8A356", "8A356", "1.0.0",
+          "com.apple.accessoryupdater.app.71", "LEFTSERIAL", "RIGHTSERIAL"})
+    {
+        sdu.insert(sdu.end(), s, s + std::strlen(s));
+        sdu.push_back(0x00);
+    }
+    sdu.insert(sdu.end(), {0x9A, 0x00, 0x11, 0x22});
+    return sdu;
+}
+
+bool Contains(const Bytes &haystack, const char *needle)
+{
+    const std::string h(haystack.begin(), haystack.end());
+    return h.find(needle) != std::string::npos;
+}
+
+void FiltersDeviceInfo()
+{
+    const auto info = AapPipe::ParseDeviceInfo(DeviceInfoFromAirPods());
+    CHECK(
+        info && info->name == "AirPods" && info->modelNumber == "A3053" &&
+        info->version1 == "8A356" && info->version2 == "8A356");
+    const auto forApp = AapPipe::ForApp(DeviceInfoFromAirPods());
+    CHECK(forApp.has_value());
+    CHECK(forApp && Contains(*forApp, "AirPods") && Contains(*forApp, "A3053"));
+    CHECK(forApp && !Contains(*forApp, "SERIAL") && !Contains(*forApp, "updater"));
+    // What the app gets parses the same way.
+    const auto again = forApp ? AapPipe::ParseDeviceInfo(*forApp) : std::nullopt;
+    CHECK(again && again->name == "AirPods" && again->version1 == "8A356");
+    // Without the manufacturer the strings cannot be placed: nothing goes.
+    Bytes noMaker{0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 'A', 0x00, 'B', 0x00};
+    CHECK(!AapPipe::ForApp(noMaker));
+
+    // A rename the app sent replaces the kept name; the AirPods do not answer one.
+    AapPipe::ReplayCache cache;
+    cache.Put(DeviceInfoFromAirPods());
+    Bytes rename{0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, 0x04, 0x00, 'N', 'e', 'w', '!'};
+    cache.Put(rename);
+    const auto all = cache.All();
+    CHECK(all.size() == 1);
+    const auto renamed = all.empty() ? std::nullopt : AapPipe::ParseDeviceInfo(all[0]);
+    CHECK(renamed && renamed->name == "New!" && renamed->modelNumber == "A3053");
+    CHECK(!all.empty() && !Contains(all[0], "SERIAL"));
+}
+
 int main()
 {
+    FiltersDeviceInfo();
     Frames();
     Replays();
     if (g_failures != 0) {
