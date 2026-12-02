@@ -13,6 +13,7 @@
 #include <QRawFont>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QScrollBar>
 #include <QTest>
 #include <QTranslator>
@@ -22,6 +23,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStyleFactory>
 #include <QStyleOptionComboBox>
 #include <QTextLayout>
 #include <QThread>
@@ -43,6 +45,7 @@
 #include "Source/Gui/SettingsWindow.h"
 #include "Source/Gui/Theme.h"
 #include "Source/Gui/TrayIcon.h"
+#include "Source/Gui/SettingsUi.h"
 #include "Source/Gui/UpdateWindow.h"
 
 class UpdateUrlRecorder : public QObject
@@ -246,14 +249,11 @@ private Q_SLOTS:
         QVERIFY(description != nullptr);
         auto *audioTitle = settings.findChild<QLabel *>("lbAudioAutoConnect");
         QVERIFY(audioTitle != nullptr);
-        QCOMPARE(audioTitle->text(), QStringLiteral("音频开始播放时自动连接"));
+        QCOMPARE(audioTitle->text(), QStringLiteral("播放音频时自动连接"));
         auto *audioDescription = settings.findChild<QLabel *>("lbDescAudioAutoConnect");
         QVERIFY(audioDescription != nullptr);
-        QVERIFY(audioDescription->text().contains(QStringLiteral("至少等待 30 秒")));
-        QCOMPARE(
-            description->text(),
-            QStringLiteral("单击托盘图标：未连接时连接选定的设备，已连接时显示电量信息。"
-                           "连接成功后自动显示电量信息。"));
+        QVERIFY(audioDescription->text().contains(QStringLiteral("等待 30 秒")));
+        QCOMPARE(description->text(), QStringLiteral("已连接时则显示电量"));
         settings.ShowPage(Gui::SettingsWindow::Page::Connection);
         settings.show();
         QVERIFY(QTest::qWaitForWindowExposed(&settings));
@@ -1598,7 +1598,7 @@ private Q_SLOTS:
             translator.translate("Gui::UpdateWindow", "Unable to update"));
         QCOMPARE(
             prompt.findChild<QPushButton *>("updateButton")->text(),
-            translator.translate("UpdateWindow", "Update now"));
+            translator.translate("Gui::UpdateWindow", "Update now"));
         QCOMPARE(
             prompt.findChild<QPlainTextEdit *>("releaseNotes")->toPlainText(),
             UpdateFixture().changeLog);
@@ -1644,14 +1644,20 @@ private Q_SLOTS:
         const auto suffix = QString{"-%1-%2-scale%3.png"}.arg(
             localeName, dark ? "dark" : "light", qEnvironmentVariable("QT_SCALE_FACTOR", "1"));
         const auto verifyLayout = [](QWidget &window) {
-            if (window.width() != 560) {
+            if (window.width() != 400) {
                 return false;
             }
             for (auto *button : window.findChildren<QPushButton *>()) {
+                // The title bar's caption buttons are drawn to the window's edge.
+                if (qobject_cast<Gui::SettingsUi::TitleBar *>(button->parentWidget()) != nullptr) {
+                    continue;
+                }
+                const bool wide = button->height() == 40, quiet = button->height() == 32,
+                           link = button->height() == 24;
                 if (button->isVisible() &&
                     (!window.rect().contains(
                          QRect{button->mapTo(&window, QPoint{}), button->size()}) ||
-                     button->height() != 28 ||
+                     !(wide || quiet || link) ||
                      button->width() < button->fontMetrics().horizontalAdvance(button->text()) +
                                            (button->isFlat() ? 14 : 32)))
                 {
@@ -2053,6 +2059,22 @@ private Q_SLOTS:
         // A short page does not scroll.
         QTRY_COMPARE(pages->verticalScrollBar()->maximum(), 0);
 
+        // Opening the same page again keeps it at the window's width.
+        auto *stack = window.findChild<QStackedWidget *>("pages");
+        QVERIFY(stack != nullptr);
+        for (int round = 0; round < 2; ++round) {
+            window.ShowPage(Gui::SettingsWindow::Page::Home, true);
+            QTest::qWait(450);
+            window.ShowPage(Gui::SettingsWindow::Page::General, true);
+            QTest::qWait(450);
+            QVERIFY2(
+                stack->width() > pages->viewport()->width() - 40,
+                qPrintable(QString{"round %1: page %2, viewport %3"}
+                               .arg(round)
+                               .arg(stack->width())
+                               .arg(pages->viewport()->width())));
+        }
+
         // Listening: only the settings the AirPods reported.
         window.ShowPage(Gui::SettingsWindow::Page::Listening);
         auto *personalized = window.findChild<QCheckBox *>("cbPersonalizedVolume");
@@ -2081,14 +2103,13 @@ private Q_SLOTS:
         auto *description = window.findChild<QLabel *>("lbDescLowAudioLatency");
         QVERIFY(description != nullptr);
 
-        constexpr auto sourceText =
-            "Keeps the audio device awake while your AirPods are connected so short sounds start "
-            "immediately. This may produce audible hiss and use more battery.";
+        constexpr auto context = "Gui::SettingsWindow";
+        constexpr auto sourceText = "Short sounds play at once; may add a slight hiss.";
         const auto translationsDir = QCoreApplication::applicationDirPath() + "/translations";
 
         QTranslator first;
         QVERIFY(first.load(QLocale{"zh_TW"}, "apd", "_", translationsDir));
-        const auto firstDescription = first.translate("QObject", sourceText);
+        const auto firstDescription = first.translate(context, sourceText);
         QVERIFY(!firstDescription.isEmpty());
         Gui::Theme::ApplyApplicationTypography(QLocale{"zh_TW"});
         QVERIFY(QCoreApplication::installTranslator(&first));
@@ -2098,8 +2119,11 @@ private Q_SLOTS:
 
         QTranslator second;
         QVERIFY(second.load(QLocale{"de_DE"}, "apd", "_", translationsDir));
-        const auto secondDescription = second.translate("QObject", sourceText);
-        QVERIFY(!secondDescription.isEmpty());
+        // A language without this string yet shows the English source, not the last language.
+        const auto translated = second.translate(context, sourceText);
+        const auto secondDescription =
+            translated.isEmpty() ? QString::fromUtf8(sourceText) : translated;
+        QVERIFY(secondDescription != firstDescription);
         QCoreApplication::removeTranslator(&first);
         Gui::Theme::ApplyApplicationTypography(QLocale{"de_DE"});
         QVERIFY(QCoreApplication::installTranslator(&second));
@@ -2117,6 +2141,10 @@ int main(int argc, char **argv)
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     QApplication app{argc, argv};
+    // The style the application sets in ApdApplication::Prepare. Under the platform default
+    // (Qt's Windows 11 style) combo popups gain a drop shadow of the style's own that the
+    // application never shows.
+    QApplication::setStyle(QStyleFactory::create("Fusion"));
     if (!Gui::RegisterAnimationResources()) {
         qCritical("Animations.rcc was not found beside the test executable.");
         return 1;

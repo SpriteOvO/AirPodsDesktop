@@ -85,24 +85,12 @@ Keyfini çıkarın.</translation>
         <translation>Kaan HAS</translation>
     </message>
     <message>
-        <source>Translation Contributors:</source>
-        <translation>Çeviriye Katkıda Bulunanlar:</translation>
-    </message>
-    <message>
-        <source>Third-Party Libraries:</source>
-        <translation>Üçüncü Taraf Kütüphaneler:</translation>
-    </message>
-    <message>
         <source>Saved device (not available)</source>
         <translation>Kayıtlı cihaz (kullanılamıyor)</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Kapat</translation>
-    </message>
-    <message>
-        <source>Press and hold</source>
-        <translation>Basılı Tutma</translation>
     </message>
     <message>
         <source>Listening</source>
@@ -137,10 +125,6 @@ Keyfini çıkarın.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Press and hold switches: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Adaptive strength %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -149,19 +133,7 @@ Keyfini çıkarın.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ear detection is on</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Ear detection is off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Taskbar: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Click the tray icon to connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -218,14 +190,6 @@ Keyfini çıkarın.</translation>
     </message>
     <message>
         <source>Open the case or put on your AirPods to see their battery.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Switch between these modes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -313,10 +277,6 @@ Keyfini çıkarın.</translation>
         <translation>Ton Ses Düzeyi</translation>
     </message>
     <message>
-        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Automatic ear detection</source>
         <translation>Otomatik kulak algılama</translation>
     </message>
@@ -325,56 +285,12 @@ Keyfini çıkarın.</translation>
         <translation>Düşük ses gecikmesi</translation>
     </message>
     <message>
-        <source>Display battery on taskbar</source>
-        <translation>Görev çubuğunda pili göster</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>Devre Dışı</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>Metin olarak</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>Simge olarak</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>Sistem tepsisi simgesinde pili göster</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>Pil azaldığında</translation>
-    </message>
-    <message>
         <source>Always</source>
         <translation>Her zaman</translation>
     </message>
     <message>
         <source>Show battery when the case opens</source>
         <translation>Kutu açıldığında pili göster</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>Cihaz</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>Tepsi simgesine tıklandığında seçili cihaza bağlan</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>Ses çalmaya başladığında otomatik bağlan</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>Maksimum Bluetooth kapsama alanı</translation>
-    </message>
-    <message>
-        <source>The farther it reaches, the easier it picks up other AirPods.</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Nearer</source>
@@ -389,10 +305,6 @@ Keyfini çıkarın.</translation>
         <translation>Görünüm</translation>
     </message>
     <message>
-        <source>Use system setting</source>
-        <translation>Sistem ayarını kullan</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Açık</translation>
     </message>
@@ -405,10 +317,6 @@ Keyfini çıkarın.</translation>
         <translation>Dil</translation>
     </message>
     <message>
-        <source>Launch when system starts</source>
-        <translation>Sistem başlangıcında çalıştır</translation>
-    </message>
-    <message>
         <source>Troubleshooting</source>
         <translation type="unfinished"></translation>
     </message>
@@ -417,19 +325,11 @@ Keyfini çıkarın.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>Günlük dosyaları bir sorunu bildirirken yardımcı olur.</translation>
-    </message>
-    <message>
         <source>Open folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Restore defaults</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -441,23 +341,201 @@ Keyfini çıkarın.</translation>
         <translation>AirPods Bağlantısını Kes</translation>
     </message>
     <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>Başka bir çift bağlayabilmek için bağlı AirPods&apos;u unutun.</translation>
-    </message>
-    <message>
         <source>Unbind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Source code on GitHub</source>
+        <source>Press and hold AirPods</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>License (GPLv3)</source>
+        <source>On</source>
+        <comment>switch state</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Credits</source>
+        <source>Off</source>
+        <comment>switch state</comment>
+        <translation type="unfinished">Kapalı</translation>
+    </message>
+    <message>
+        <source>Remove from the cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add to the cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>When held:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep at least two</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · Hold %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not shown on the taskbar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cycle through these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold either stem to go through the modes you check (at least two).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sounds for switching modes, connecting and low battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pauses or resumes playback as you take them out or put them in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Short sounds play at once; may add a slight hiss.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Don&apos;t show</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tray icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>When low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Doesn&apos;t take focus from the app you&apos;re using.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low battery notifications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Once at 20% and once at 10%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect on a tray icon click</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the battery when already connected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect when audio starts playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>After a failure, wait 30 seconds and play again to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth receiving range</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The farther, the more likely it picks up other people&apos;s AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Windows setting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Launch at startup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Third-party libraries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Translation: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You&apos;re up to date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore this PC&apos;s settings to their defaults?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The AirPods&apos; own settings stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind these AirPods?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another pair can then be bound from the popup.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -554,10 +632,6 @@ Keyfini çıkarın.</translation>
     <message>
         <source>Press and hold</source>
         <translation>Basılı Tutma</translation>
-    </message>
-    <message>
-        <source>Audio</source>
-        <translation>Ses</translation>
     </message>
     <message>
         <source>Personalized volume</source>
@@ -663,32 +737,24 @@ Keyfini çıkarın.</translation>
         <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
     <message>
-        <source>Ready to install. You are using %1.</source>
-        <translation>Kuruluma hazır. %1 sürümünü kullanıyorsunuz.</translation>
-    </message>
-    <message>
-        <source>Downloading update</source>
-        <translation>Güncelleme indiriliyor</translation>
-    </message>
-    <message>
         <source>Unable to update</source>
         <translation>Güncellenemiyor</translation>
-    </message>
-    <message>
-        <source>The automatic update was stopped</source>
-        <translation>Otomatik güncelleme durduruldu</translation>
-    </message>
-    <message>
-        <source>Release type</source>
-        <translation>Sürüm türü</translation>
-    </message>
-    <message>
-        <source>New version</source>
-        <translation>Yeni sürüm</translation>
     </message>
     <message>
         <source>Preview release</source>
@@ -719,12 +785,60 @@ Keyfini çıkarın.</translation>
         <translation>Kuruluma hazırlanıyor...</translation>
     </message>
     <message>
-        <source>Downloading...</source>
-        <translation>İndiriliyor...</translation>
-    </message>
-    <message>
         <source>%1% - %2 of %3</source>
         <translation>%1% - %2 / %3</translation>
+    </message>
+    <message>
+        <source>Software Update</source>
+        <translation>Yazılım Güncellemesi</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Kapat</translation>
+    </message>
+    <message>
+        <source>A new version is available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What&apos;s new</source>
+        <translation>Yenilikler</translation>
+    </message>
+    <message>
+        <source>View release</source>
+        <translation>Sürümü görüntüle</translation>
+    </message>
+    <message>
+        <source>Update now</source>
+        <translation>Şimdi güncelle</translation>
+    </message>
+    <message>
+        <source>Remind me later</source>
+        <translation>Daha sonra hatırlat</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>Bu sürümü atla</translation>
+    </message>
+    <message>
+        <source>Download Manually</source>
+        <translation>Manuel olarak indir</translation>
+    </message>
+    <message>
+        <source>Downloading %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch to manual download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop will close; download the update in your browser instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installs when the download finishes</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -783,45 +897,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>Seç</translation>
-    </message>
-</context>
-<context>
-    <name>UpdateWindow</name>
-    <message>
-        <source>Software Update</source>
-        <translation>Yazılım Güncellemesi</translation>
-    </message>
-    <message>
-        <source>View release</source>
-        <translation>Sürümü görüntüle</translation>
-    </message>
-    <message>
-        <source>Skip this version</source>
-        <translation>Bu sürümü atla</translation>
-    </message>
-    <message>
-        <source>Remind me later</source>
-        <translation>Daha sonra hatırlat</translation>
-    </message>
-    <message>
-        <source>Update now</source>
-        <translation>Şimdi güncelle</translation>
-    </message>
-    <message>
-        <source>Download Manually</source>
-        <translation>Manuel olarak indir</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Kapat</translation>
-    </message>
-    <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>İndirme yavaşsa güncellemeyi manuel olarak indirebilirsiniz. Manuel indirmeye geçtiğinizde AirPodsDesktop kapanacaktır.</translation>
-    </message>
-    <message>
-        <source>What&apos;s new</source>
-        <translation>Yenilikler</translation>
     </message>
 </context>
 </TS>

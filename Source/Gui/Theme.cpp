@@ -50,6 +50,7 @@ namespace {
 constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
 constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
 constexpr DWORD kDwmwaWindowCornerPreference = 33;
+constexpr DWORD kDwmwaCaptionColor = 35;
 constexpr DWORD kDwmwcpRoundSmall = 3;
 #endif
 
@@ -357,6 +358,33 @@ QStringList DisplayFontFamilies(const QLocale &locale)
     return families;
 }
 
+QString SystemUiFontCss()
+{
+    const QLocale &locale = ActiveTypographyLocale();
+    QStringList families{"Segoe UI Variable", "Segoe UI"};
+    switch (locale.language()) {
+    case QLocale::Chinese: {
+        const auto name = locale.name();
+        const bool traditional =
+            name.startsWith("zh_TW") || name.startsWith("zh_HK") || name.startsWith("zh_MO");
+        AppendUnique(families, {traditional ? "Microsoft JhengHei UI" : "Microsoft YaHei UI"});
+        break;
+    }
+    case QLocale::Japanese:
+        AppendUnique(families, {"Yu Gothic UI", "Meiryo UI"});
+        break;
+    case QLocale::Korean:
+        AppendUnique(families, {"Malgun Gothic"});
+        break;
+    default:
+        break;
+    }
+    // Names in any script (a device called 湊あくあ) still find a UI font.
+    AppendUnique(
+        families, {"Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic", "Noto Sans TC"});
+    return CssFontFamilies(families);
+}
+
 void ApplyApplicationTypography(const QLocale &locale)
 {
     ActiveTypographyLocale() = locale;
@@ -657,7 +685,10 @@ QWidget#apdComboPopup {
 }
 QWidget#apdComboPopup QAbstractItemView, QComboBox QAbstractItemView {
     background: transparent;
-    border: 4px solid transparent;
+    /* The 3px shadow margin, the 1px surface border, then a 2px gap around the highlight. The
+       popup is 3px wider on each side than its combo box, so 8px of item padding lines the
+       text up with the combo box's own. */
+    border: 6px solid transparent;
     border-radius: 0;
     padding: 0;
     outline: 0;
@@ -735,7 +766,7 @@ QLabel[cssClass="appTitle"] {
 }
 
 /* ---------- Settings window ---------- */
-QDialog#SettingsWindow { background: @windowBackground; }
+QDialog#SettingsWindow, QWidget#pageView { background: @windowBackground; }
 QScrollArea[cssClass="settingsScroll"] { background: transparent; border: none; }
 QScrollArea[cssClass="settingsScroll"] > QWidget > QWidget[cssClass="settingsPage"],
 QWidget[cssClass="settingsPage"], QStackedWidget#pages { background: transparent; }
@@ -837,50 +868,6 @@ QMenu::indicator:non-exclusive:checked { image: url(:/Resource/Image/Theme/Check
 /* ---------- Dialog button box ---------- */
 QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
 
-/* ---------- Grouped software update dialog ---------- */
-QDialog#UpdateWindow { background: @windowBackground; }
-QDialog#UpdateWindow QFrame#card {
-    background: @surface; border: 1px solid @cardBorder; border-radius: 10px;
-}
-QDialog#UpdateWindow QFrame[updateRole="divider"] {
-    background: @separator; border: none; min-height: 1px; max-height: 1px;
-}
-QDialog#UpdateWindow QLabel { font-size: 9pt; color: @text; background: transparent; }
-QDialog#UpdateWindow QLabel[updateRole="title"] { font-size: 10pt; font-weight: 600; }
-QDialog#UpdateWindow QLabel[updateRole="sectionTitle"] { font-weight: 600; }
-QDialog#UpdateWindow QLabel[updateRole="secondary"] { color: @textSecondary; }
-QDialog#UpdateWindow QLabel[updateRole="error"] { color: @errorText; }
-QDialog#UpdateWindow QPlainTextEdit {
-    background: @notesBackground; border: 1px solid @notesBorder; border-radius: 6px;
-    padding: 8px; font-size: 9pt; color: @text;
-}
-QDialog#UpdateWindow QPushButton {
-    min-height: 0; padding: 0 16px; border-radius: 6px; font-size: 9pt;
-    border: 1px solid @controlBorder; background: @controlFill; color: @text;
-}
-QDialog#UpdateWindow QPushButton:hover { background: @controlHover; }
-QDialog#UpdateWindow QPushButton:pressed { background: @controlPressed; color: @textSecondary; }
-QDialog#UpdateWindow QPushButton:focus { border: 2px solid @accent; padding: 0 15px; }
-QDialog#UpdateWindow QPushButton[primary="true"] {
-    background: @accent; border-color: @accent; color: @accentText;
-}
-QDialog#UpdateWindow QPushButton[primary="true"]:hover {
-    background: @accentHover; border-color: @accentHover;
-}
-QDialog#UpdateWindow QPushButton[primary="true"]:pressed {
-    background: @accentPressed; border-color: @accentPressed; color: @accentText;
-}
-QDialog#UpdateWindow QPushButton[flat="true"] {
-    border: 1px solid transparent; background: transparent; color: @accent; padding: 0 7px;
-}
-QDialog#UpdateWindow QPushButton[flat="true"]:hover { background: @flatHover; }
-QDialog#UpdateWindow QPushButton[flat="true"]:focus {
-    border: 2px solid @accent; padding: 0 6px;
-}
-QDialog#UpdateWindow QPushButton:disabled {
-    background: @windowBackground; border: 1px solid @controlHover;
-    color: @textDisabled; padding: 0 16px;
-}
 )";
 
     const std::pair<QString, QString> replacements[] = {
@@ -995,6 +982,13 @@ void Manager::ApplyToWindow(QWidget *topLevel)
         BOOL dark = _impl->palette.dark ? TRUE : FALSE;
         if (FAILED(DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark)))) {
             DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkModeBefore20H1, &dark, sizeof(dark));
+        }
+        if (Core::OS::Windows::System::Is11OrGreater()) {
+            // The caption takes the window's own background, so the title bar and the page read
+            // as one surface instead of a wallpaper-tinted strip above it. COLORREF is 0x00BBGGRR.
+            const QColor &background = _impl->palette.windowBackground;
+            const COLORREF caption = RGB(background.red(), background.green(), background.blue());
+            DwmSetWindowAttribute(hwnd, kDwmwaCaptionColor, &caption, sizeof(caption));
         }
     }
     else if (Core::OS::Windows::System::Is11OrGreater()) {

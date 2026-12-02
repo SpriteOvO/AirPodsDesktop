@@ -18,14 +18,32 @@
 
 #pragma once
 
+#include <memory>
 #include <thread>
 #include <QDialog>
 
 #include "../Core/Update.h"
-#include "ui_UpdateWindow.h"
+
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QStackedWidget;
+class QVBoxLayout;
+class QWidget;
 
 namespace Gui {
 
+namespace SettingsUi {
+class Button;
+class FramelessFrame;
+class TitleBar;
+} // namespace SettingsUi
+
+//
+// The software update dialog, laid out like the settings window: a centred header (the app's
+// icon with a badge, a download ring while downloading), the release notes, and the actions as
+// one full-width button over a row of quieter ones.
+//
 class UpdateWindow : public QDialog
 {
     Q_OBJECT
@@ -53,9 +71,15 @@ protected:
     void changeEvent(QEvent *event) override;
     void reject() override;
     void closeEvent(QCloseEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 
 private:
-    Ui::UpdateWindow _ui;
+    class HeroIcon;
+    class ProgressRing;
+    class ProgressText;
+
     Core::Update::ReleaseInfo _info;
     DownloadFunction _download;
     std::jthread _downloadThread;
@@ -65,6 +89,26 @@ private:
     Outcome _result{Outcome::KeepRunning};
     quint64 _downloaded{0}, _total{0};
 
+    SettingsUi::TitleBar *_titleBar;
+    std::unique_ptr<SettingsUi::FramelessFrame> _frame;
+    QVBoxLayout *_rootLayout;
+    QStackedWidget *_headerStack;
+    QWidget *_promptHeader, *_downloadHeader, *_failedHeader;
+    QLabel *_promptTitle, *_rowSubtitle, *_releaseType;
+    QLabel *_downloadTitle, *_status;
+    ProgressText *_progressDetails;
+    QLabel *_title, *_failedVersion, *_failureDescription;
+    ProgressRing *_progressBar;
+    QWidget *_changeLogSection, *_noChangeLogRow;
+    QLabel *_notesTitle, *_emptyNotesText;
+    QPlainTextEdit *_releaseNotes;
+    QPushButton *_viewButton;
+    QWidget *_promptActions, *_downloadActions, *_failedActions;
+    SettingsUi::Button *_updateButton, *_downloadManually, *_failedManual;
+    QPushButton *_laterButton, *_skipButton, *_closeButton, *_failedView;
+    QLabel *_hint;
+
+    void ApplyTheme();
     void UpdateText();
     void UpdateProgress(quint64 downloaded, quint64 total);
     void OnFinished(bool successful);

@@ -39,6 +39,9 @@ bool LoadBundledFonts();
 QFont ApplicationFont(const QLocale &locale);
 QStringList DisplayFontFamilies(const QLocale &locale);
 void ApplyApplicationTypography(const QLocale &locale);
+// Windows 11's own UI typeface for the active locale (Segoe UI Variable, then the system's
+// CJK UI font), as CSS: the settings window follows Windows Settings rather than the popup.
+QString SystemUiFontCss();
 
 // Configure before the popup is first shown so its rounded surface can use per-pixel alpha.
 void ConfigurePopupSurface(QWidget *popup);

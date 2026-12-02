@@ -18,15 +18,19 @@
 
 #pragma once
 
+#include <memory>
+
 #include <array>
 #include <functional>
 #include <optional>
+#include <thread>
 
 #include <QDialog>
 
 #include "../Core/AirPods.h"
 #include "../Core/QuickConnect.h"
 #include "../Core/Settings.h"
+#include "../Core/Update.h"
 #include "Utils.h"
 
 class QCheckBox;
@@ -35,33 +39,35 @@ class QFrame;
 class QLabel;
 class QPushButton;
 class QScrollArea;
-class QSlider;
 class QStackedWidget;
-class QTextBrowser;
 class QTextEdit;
-class QVBoxLayout;
+class QTimer;
+class QVariantAnimation;
 
 namespace Gui {
 
-namespace Widget {
-class SegmentedControl;
-class ToggleSwitch;
-} // namespace Widget
-
 namespace SettingsUi {
-class DeviceCard;
-class NavRow;
+class Button;
 class CheckRow;
+class CycleFooter;
+class DeviceCard;
+class FramelessFrame;
+class NavRow;
+class NoiseControl;
 class SlideView;
+class Slider;
+class TitleBar;
+class Toggle;
 } // namespace SettingsUi
 
 using namespace Core::Settings;
 
 //
-// A small window in the style of Windows 11 Settings. The home page shows the AirPods (battery,
-// noise control) and a list of categories; each category slides in as a page of its own, with a
-// back button and a breadcrumb. The AirPods' own settings (route C bridge, AAP) appear only once
-// the AirPods reported them; the rest are this PC's settings.
+// A small window after the Windows 11 Settings prototype (the "AirPodsDesktop 設定重構" design
+// canvas). Its own title bar holds the back button; the home page shows the AirPods (battery,
+// noise control) and the categories, and each category slides in as a page of its own under a
+// breadcrumb. The AirPods' own settings (route C bridge, AAP) are offered once the AirPods
+// reported them; the rest are this PC's settings.
 //
 class SettingsWindow : public QDialog
 {
@@ -83,6 +89,7 @@ public:
     explicit SettingsWindow(
         std::function<int()> getCurrentLocaleIndex, Core::QuickConnect::Controller &quickConnect,
         QWidget *parent = nullptr);
+    ~SettingsWindow() override;
 
     void SetLowAudioLatencyChecked(bool checked);
 
@@ -92,6 +99,8 @@ public:
     // The latest AirPods state (battery, AAP controls), or none while there are no AirPods.
     void UpdateState(const Core::AirPods::State &state);
     void ClearState();
+    // Names the device card while the bound AirPods are away; empty falls back to "AirPods".
+    void SetBoundDeviceName(const QString &name);
 
 Q_SIGNALS:
     void ListeningModeRequested(Core::Aap::ListeningMode mode);
@@ -103,12 +112,18 @@ Q_SIGNALS:
     void SleepDetectionRequested(bool enabled);
     void OneBudNoiseCancellationRequested(bool enabled);
     void ToneVolumeRequested(uint8_t level);
+    // "Check for updates" on the About page found a newer release.
+    void UpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
+
+protected:
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 
 private:
     struct AapRow {
         QWidget *row{nullptr};
         QWidget *separator{nullptr};
     };
+    enum class UpdateCheck { Idle, Checking, UpToDate };
 
     bool _trigger{true};
     int _lastLanguageIndex{0};
@@ -116,26 +131,28 @@ private:
     Core::QuickConnect::Controller &_quickConnect;
     std::optional<Core::AirPods::State> _state;
     uint8_t _pendingPressAndHold{0}; // picks while the setting is unknown, until there are two
+    bool _cycleWarning{false};       // the user tried to drop below two modes
     Page _page{Page::Home};
 
+    SettingsUi::TitleBar *_titleBar{nullptr};
+    std::unique_ptr<SettingsUi::FramelessFrame> _frame;
     SettingsUi::SlideView *_slide{nullptr};
     QScrollArea *_homeScroll{nullptr}, *_pageScroll{nullptr};
     QStackedWidget *_pages{nullptr};
-    QPushButton *_back{nullptr}, *_crumbHome{nullptr};
+    QPushButton *_crumbHome{nullptr};
     QLabel *_crumbArrow{nullptr}, *_crumbTitle{nullptr};
 
     // Home
     SettingsUi::DeviceCard *_deviceCard{nullptr};
     QFrame *_noiseCard{nullptr};
     QLabel *_noiseTitle{nullptr};
-    Widget::SegmentedControl *_noiseControl{nullptr};
+    SettingsUi::NoiseControl *_noiseControl{nullptr};
     QLabel *_groupAirPods{nullptr}, *_groupThisPc{nullptr};
-    QFrame *_airPodsNavCard{nullptr};
     std::array<SettingsUi::NavRow *, 8> _nav{}; // Page order, without Home
-    std::array<QWidget *, 2> _airPodsNavSeparators{};
 
     // Press and hold
-    QLabel *_cycleTitle{nullptr}, *_cycleDescription{nullptr}, *_cycleOrder{nullptr};
+    QLabel *_cycleTitle{nullptr}, *_cycleDescription{nullptr};
+    SettingsUi::CycleFooter *_cycleFooter{nullptr};
     std::array<SettingsUi::CheckRow *, 4> _cycleModes{}; // Core::Aap::ListeningMode order
     QFrame *_durationCard{nullptr};
     QLabel *_durationTitle{nullptr};
@@ -146,53 +163,60 @@ private:
     QWidget *_strengthRow{nullptr};
     QLabel *_strengthTitle{nullptr}, *_strengthDescription{nullptr}, *_strengthValue{nullptr};
     QLabel *_strengthMore{nullptr}, *_strengthLess{nullptr};
-    QSlider *_strengthSlider{nullptr};
+    SettingsUi::Slider *_strengthSlider{nullptr};
     AapRow _personalizedRow, _conversationRow, _sleepRow;
     QLabel *_personalizedTitle{nullptr}, *_personalizedDescription{nullptr};
     QLabel *_conversationTitle{nullptr}, *_conversationDescription{nullptr};
     QLabel *_sleepTitle{nullptr}, *_sleepDescription{nullptr};
-    Widget::ToggleSwitch *_personalizedSwitch{nullptr}, *_conversationSwitch{nullptr},
+    SettingsUi::Toggle *_personalizedSwitch{nullptr}, *_conversationSwitch{nullptr},
         *_sleepSwitch{nullptr};
 
     // Accessibility
     QFrame *_accessCard{nullptr};
     AapRow _oneBudRow, _toneRow;
     QLabel *_oneBudTitle{nullptr}, *_oneBudDescription{nullptr};
-    Widget::ToggleSwitch *_oneBudSwitch{nullptr};
+    SettingsUi::Toggle *_oneBudSwitch{nullptr};
     QLabel *_toneTitle{nullptr}, *_toneDescription{nullptr}, *_toneValue{nullptr};
-    QSlider *_toneSlider{nullptr};
+    SettingsUi::Slider *_toneSlider{nullptr};
 
     // This PC
     QLabel *_lbAutoEarDetection{nullptr}, *_lbDescAutoEarDetection{nullptr};
     QLabel *_lbLowAudioLatency{nullptr}, *_lbDescLowAudioLatency{nullptr};
-    Widget::ToggleSwitch *_cbAutoEarDetection{nullptr}, *_cbLowAudioLatency{nullptr};
+    SettingsUi::Toggle *_cbAutoEarDetection{nullptr}, *_cbLowAudioLatency{nullptr};
     QLabel *_lbTaskbar{nullptr}, *_lbTrayIcon{nullptr};
     QComboBox *_cbTaskbarBattery{nullptr}, *_cbTrayIconBattery{nullptr};
     QLabel *_lbLidPopup{nullptr}, *_lbDescLidPopup{nullptr};
-    Widget::ToggleSwitch *_cbLidPopup{nullptr};
+    SettingsUi::Toggle *_cbLidPopup{nullptr};
+    QLabel *_lbLowBattery{nullptr}, *_lbDescLowBattery{nullptr};
+    SettingsUi::Toggle *_cbLowBattery{nullptr};
     QLabel *_lbQuickConnectDevice{nullptr};
     QComboBox *_cbTrayQuickConnectDevice{nullptr};
     QLabel *_lbTrayQuickConnect{nullptr}, *_lbDescTrayQuickConnect{nullptr};
     QLabel *_lbAudioAutoConnect{nullptr}, *_lbDescAudioAutoConnect{nullptr};
-    Widget::ToggleSwitch *_cbTrayQuickConnectEnabled{nullptr}, *_cbAudioAutoConnectEnabled{nullptr};
+    SettingsUi::Toggle *_cbTrayQuickConnectEnabled{nullptr}, *_cbAudioAutoConnectEnabled{nullptr};
     QLabel *_lbRange{nullptr}, *_lbDescRange{nullptr}, *_lbRangeValue{nullptr};
     QLabel *_lbRangeNear{nullptr}, *_lbRangeFar{nullptr};
-    QSlider *_hsMaxReceivingRange{nullptr};
+    SettingsUi::Slider *_hsMaxReceivingRange{nullptr};
     QLabel *_lbAppearance{nullptr}, *_lbLanguage{nullptr}, *_lbAutoRun{nullptr};
     QComboBox *_cbAppearanceMode{nullptr}, *_cbLanguages{nullptr};
-    Widget::ToggleSwitch *_cbAutoRun{nullptr};
+    SettingsUi::Toggle *_cbAutoRun{nullptr};
     QLabel *_troubleshootingTitle{nullptr};
-    QLabel *_lbLogs{nullptr}, *_lbDescLogs{nullptr}, *_lbRestore{nullptr}, *_lbDescRestore{nullptr};
-    QLabel *_lbUnbind{nullptr}, *_lbDescUnbind{nullptr};
-    QPushButton *_pbOpenLogsDirectory{nullptr}, *_pbRestoreDefaults{nullptr}, *_pbUnbind{nullptr};
+    QLabel *_lbLogs{nullptr}, *_lbRestore{nullptr}, *_lbUnbind{nullptr};
+    SettingsUi::Button *_pbOpenLogsDirectory{nullptr}, *_pbRestoreDefaults{nullptr},
+        *_pbUnbind{nullptr};
     QCheckBox *_cbAdvOverride{nullptr};
     QTextEdit *_teAdvOverride{nullptr};
 
     // About
     QLabel *_lbAppName{nullptr}, *_lbVersion{nullptr}, *_lbCopyright{nullptr};
-    QLabel *_lbSource{nullptr}, *_lbLicense{nullptr};
-    QLabel *_lbCreditsTitle{nullptr};
-    QTextBrowser *_tbCredits{nullptr};
+    SettingsUi::Button *_pbCheckUpdate{nullptr};
+    QPushButton *_rowSource{nullptr}, *_rowLicense{nullptr};
+    QLabel *_lbSource{nullptr}, *_lbLicense{nullptr}, *_lbLibrariesTitle{nullptr};
+    QLabel *_lbLibraries{nullptr}, *_lbTranslators{nullptr};
+    UpdateCheck _updateCheck{UpdateCheck::Idle};
+    QVariantAnimation *_updateSpin{nullptr};
+    QTimer *_updateReset{nullptr};
+    std::jthread _updateThread;
 
     void BuildHome(QWidget *home);
     QWidget *BuildPressAndHold();
@@ -206,18 +230,22 @@ private:
     void ConnectSettings();
 
     void Retranslate();
-    void UpdateDescriptions();
+    void ApplyTheme();
     void UpdateSummaries();
     void UpdateAirPods();
     void UpdateCycleOrder();
-    void InitCreditsText();
+    void UpdateTranslators();
+    void SetUpdateCheck(UpdateCheck state);
+    void CheckForUpdates();
     void RestoreDefaults();
+    void ConfirmUnbind();
     void Update(const Fields &fields, bool trigger);
     void UpdateQuickConnectDevices(const Fields &fields);
     void UpdateAdvOverride();
     void OnCycleModeToggled(Core::Aap::ListeningMode mode, bool checked);
     void OnLanguageChanged(int index);
     QString PageTitle(Page page) const;
+    QString SwitchState(bool on) const;
 
     void showEvent(QShowEvent *event) override;
 

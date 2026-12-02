@@ -17,6 +17,7 @@
 //
 
 #include "TrayIcon.h"
+#include "SettingsUi.h"
 #include "Theme.h"
 #include "Utils.h"
 
@@ -29,11 +30,21 @@
 #include <Config.h>
 namespace Gui {
 
+namespace {
+
+// Icons of the tray menu's own entries; the rest are the settings window's.
+// clang-format off
+constexpr auto kIconDownload = R"(<path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7M3 13.2h10"/>)";
+constexpr auto kIconLatency = R"(<path d="M9.2 1.5L3.6 9h4.1L6.8 14.5 12.4 7H8.3z"/>)";
+constexpr auto kIconQuit = R"(<path d="M8 2v5.5"/><path d="M4.7 4.3a5 5 0 1 0 6.6 0"/>)";
+// clang-format on
+
+} // namespace
+
 TrayIcon::TrayIcon(
     std::function<int()> getCurrentLocaleIndex, Core::QuickConnect::Controller &quickConnect)
     : _quickConnect{quickConnect}, _settingsWindow{std::move(getCurrentLocaleIndex), quickConnect}
 {
-    Theme::ConfigurePopupSurface(_menu);
 
     connect(_actionNewVersion, &QAction::triggered, this, &TrayIcon::OnNewVersionClicked);
     connect(_actionLowAudioLatency, &QAction::triggered, this, [](bool enabled) {
@@ -83,13 +94,15 @@ TrayIcon::TrayIcon(
     connect(
         &_settingsWindow, &SettingsWindow::ToneVolumeRequested, this,
         &TrayIcon::ToneVolumeRequested);
+    // "Check for updates" on the About page asks like the tray's own update action does.
+    connect(
+        &_settingsWindow, &SettingsWindow::UpdateAvailable, this, &TrayIcon::UserUpdateRequested);
     _actionRepairAap->setVisible(false);
     connect(_actionRepairAap, &QAction::triggered, this, [this] {
         _actionRepairAap->setEnabled(false);
         emit AapRepairRequested();
     });
 
-    Theme::ConfigurePopupSurface(_menuListeningMode);
     _listeningModeGroup->setExclusive(true);
     for (size_t i = 0; i < _actionListeningMode.size(); ++i) {
         const auto mode = static_cast<Core::Aap::ListeningMode>(i + 1);
@@ -101,7 +114,6 @@ TrayIcon::TrayIcon(
             action, &QAction::triggered, this, [this, mode] { emit ListeningModeRequested(mode); });
         _actionListeningMode[i] = action;
     }
-    Theme::ConfigurePopupSurface(_menuAdaptiveStrength);
     _adaptiveStrengthGroup->setExclusive(true);
     for (size_t i = 0; i < kAdaptiveLevels.size(); ++i) {
         const auto level = kAdaptiveLevels[i];
@@ -117,7 +129,6 @@ TrayIcon::TrayIcon(
     _menuListeningMode->addSeparator();
     _menuListeningMode->addMenu(_menuAdaptiveStrength);
 
-    Theme::ConfigurePopupSurface(_menuPressAndHold);
     for (size_t i = 0; i < _actionPressAndHold.size(); ++i) {
         const auto mode = static_cast<Core::Aap::ListeningMode>(i + 1);
         auto *action = new QAction{this};
@@ -129,7 +140,6 @@ TrayIcon::TrayIcon(
         _actionPressAndHold[i] = action;
     }
 
-    Theme::ConfigurePopupSurface(_menuAudio);
     _actionPersonalizedVolume->setCheckable(true);
     _actionConversationAwareness->setCheckable(true);
     _menuAudio->addAction(_actionPersonalizedVolume);
@@ -140,13 +150,11 @@ TrayIcon::TrayIcon(
         emit SleepDetectionRequested(checked);
     });
 
-    Theme::ConfigurePopupSurface(_menuAccessibility);
     _actionOneBudNoiseCancellation->setCheckable(true);
     _menuAccessibility->addAction(_actionOneBudNoiseCancellation);
     connect(_actionOneBudNoiseCancellation, &QAction::triggered, this, [this](bool checked) {
         emit OneBudNoiseCancellationRequested(checked);
     });
-    Theme::ConfigurePopupSurface(_menuToneVolume);
     _toneVolumeGroup->setExclusive(true);
     for (size_t i = 0; i < kToneLevels.size(); ++i) {
         const auto level = kToneLevels[i];
@@ -159,7 +167,6 @@ TrayIcon::TrayIcon(
         _actionToneVolume[i] = action;
     }
     _menuAccessibility->addMenu(_menuToneVolume);
-    Theme::ConfigurePopupSurface(_menuHoldDuration);
     _holdDurationGroup->setExclusive(true);
     for (size_t i = 0; i < _actionHoldDuration.size(); ++i) {
         const auto duration = static_cast<uint8_t>(i);
@@ -180,6 +187,10 @@ TrayIcon::TrayIcon(
         emit ConversationAwarenessRequested(checked);
     });
 
+    // Laid out like the settings window's home page: the AirPods first, then their settings, then
+    // this PC's (AirPodsDesktop 右鍵選單 design).
+    TrayMenuHeader::AddTo(_menu, _header);
+    _menu->addSeparator();
     _menu->addAction(_actionNewVersion);
     _menu->addAction(_actionRepairAap);
     _menu->addSeparator();
@@ -188,10 +199,26 @@ TrayIcon::TrayIcon(
     _menu->addMenu(_menuAudio);
     _menu->addMenu(_menuAccessibility);
     _menu->addAction(_actionLowAudioLatency);
-    _menu->addAction(_actionSettings);
     _menu->addSeparator();
+    _menu->addAction(_actionSettings);
     _menu->addAction(_actionAbout);
+    _menu->addSeparator();
     _menu->addAction(_actionQuit);
+
+    TrayMenu::SetIcon(_actionNewVersion, kIconDownload);
+    TrayMenu::SetAccent(_actionNewVersion, true);
+    TrayMenu::SetIcon(_actionRepairAap, SettingsUi::Icons::kRestore);
+    TrayMenu::SetIcon(_menuPressAndHold->menuAction(), SettingsUi::Icons::kPress);
+    TrayMenu::SetIcon(_menuAudio->menuAction(), SettingsUi::Icons::kListening);
+    TrayMenu::SetIcon(_menuAccessibility->menuAction(), SettingsUi::Icons::kAccessibility);
+    TrayMenu::SetIcon(_actionLowAudioLatency, kIconLatency);
+    TrayMenu::SetIcon(_actionSettings, SettingsUi::Icons::kGeneral);
+    TrayMenu::SetIcon(_actionAbout, SettingsUi::Icons::kAbout);
+    TrayMenu::SetIcon(_actionQuit, kIconQuit);
+    for (size_t i = 0; i < _actionListeningMode.size(); ++i) {
+        TrayMenu::SetIcon(_actionListeningMode[i], SettingsUi::Icons::kModes[i], "0 0 20 20");
+        TrayMenu::SetIcon(_actionPressAndHold[i], SettingsUi::Icons::kModes[i], "0 0 20 20");
+    }
 
     _tray->setContextMenu(_menu);
     _tray->setIcon(qApp->windowIcon());
@@ -204,9 +231,7 @@ void TrayIcon::UpdateAapMenus()
     // Texts are set here, not at construction, so a language change reaches them too.
     const std::array modeNames{
         tr("Off"), tr("Noise cancellation"), tr("Transparency"), tr("Adaptive")};
-    _menuListeningMode->setTitle(tr("Noise control"));
-    _menuPressAndHold->setTitle(tr("Press and hold"));
-    _menuAudio->setTitle(tr("Audio"));
+    _menuAudio->setTitle(tr("Listening"));
     for (size_t i = 0; i < modeNames.size(); ++i) {
         _actionListeningMode[i]->setText(modeNames[i]);
         _actionPressAndHold[i]->setText(modeNames[i]);
@@ -241,12 +266,18 @@ void TrayIcon::UpdateAapMenus()
     const Core::Aap::Controls controls =
         _airPodsState.has_value() ? _airPodsState->controls : Core::Aap::Controls{};
 
+    // A submenu shows its current value in grey after the tab.
     const auto mode = controls.listeningMode;
     _menuListeningMode->menuAction()->setVisible(mode.has_value());
+    _menuListeningMode->setTitle(tr("Noise control"));
+    TrayMenu::SetIcon(_menuListeningMode->menuAction(), SettingsUi::Icons::kModes[1], "0 0 20 20");
     if (mode.has_value()) {
         const auto index = static_cast<size_t>(*mode) - 1;
         if (index < _actionListeningMode.size()) {
             _actionListeningMode[index]->setChecked(true);
+            _menuListeningMode->setTitle(tr("Noise control") + '\t' + modeNames[index]);
+            TrayMenu::SetIcon(
+                _menuListeningMode->menuAction(), SettingsUi::Icons::kModes[index], "0 0 20 20");
         }
     }
 
@@ -259,10 +290,17 @@ void TrayIcon::UpdateAapMenus()
     }
     const uint8_t shown = hold.value_or(_pendingPressAndHold);
     _menuPressAndHold->menuAction()->setVisible(mode.has_value() || hold.has_value());
+    QStringList held;
     for (size_t i = 0; i < _actionPressAndHold.size(); ++i) {
         const auto bit = Core::Aap::ModeBit(static_cast<Core::Aap::ListeningMode>(i + 1));
         _actionPressAndHold[i]->setChecked((shown & bit) != 0);
+        if (hold.has_value() && (shown & bit) != 0) {
+            held.push_back(modeNames[i]);
+        }
     }
+    _menuPressAndHold->setTitle(
+        held.isEmpty() ? tr("Press and hold")
+                       : tr("Press and hold") + '\t' + held.join(QStringLiteral(" · ")));
 
     const auto setToggle = [](QAction *action, const std::optional<bool> &value) {
         action->setVisible(value.has_value());
@@ -322,10 +360,19 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
     _status = Status::Updating;
     _airPodsState = state;
     _settingsWindow.UpdateState(state);
-    if (const auto level = _lowBatteryAlert.Update(state)) {
+    if (const auto level = _lowBatteryAlert.Update(state);
+        level.has_value() && Core::Settings::GetCurrent().low_battery_notification)
+    {
         ShowMessage(tr("Low battery"), tr("Your AirPods are at %1%.").arg(*level));
     }
     Repaint();
+}
+
+void TrayIcon::SetBoundDeviceName(const QString &name)
+{
+    _boundName = name;
+    UpdateHeader();
+    _settingsWindow.SetBoundDeviceName(name);
 }
 
 void TrayIcon::Unavailable()
@@ -363,6 +410,7 @@ void TrayIcon::Unbind()
 void TrayIcon::VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo)
 {
     _updateReleaseInfo = releaseInfo;
+    _actionNewVersion->setText(tr("Update to %1").arg(releaseInfo.version.toString()));
     _actionNewVersion->setVisible(true);
     Repaint();
 }
@@ -428,9 +476,43 @@ void TrayIcon::ShowContextMenu(const QPoint &position)
     _menu->popup(position);
 }
 
+void TrayIcon::UpdateHeader()
+{
+    if (_status == Status::Updating && _airPodsState.has_value()) {
+        const auto &state = *_airPodsState;
+        const auto percent = [](const Core::AirPods::Battery &battery) {
+            return battery.Available() ? QStringLiteral("%1%").arg(battery.Value())
+                                       : QStringLiteral("—");
+        };
+        QString detail;
+        if (Core::AirPods::HasSingleBattery(state.model)) {
+            detail = percent(state.pods.left.battery);
+        }
+        else {
+            detail = QStringLiteral("%1 %2 · %3 %4 · %5 %6")
+                         .arg(
+                             tr("Left"), percent(state.pods.left.battery), tr("Right"),
+                             percent(state.pods.right.battery), tr("Case"),
+                             percent(state.caseBox.battery));
+        }
+        _header->SetTexts(
+            state.displayName.isEmpty() ? QStringLiteral("AirPods") : state.displayName, detail,
+            true);
+    }
+    else {
+        // Away AirPods come back when the case opens or they are put on.
+        _header->SetTexts(
+            _boundName.isEmpty() ? QStringLiteral("AirPods") : _boundName,
+            _status == Status::Disconnected ? tr("Open the case or put on your AirPods")
+                                            : DisplayableStatus(_status),
+            false);
+    }
+}
+
 void TrayIcon::Repaint()
 {
     UpdateAapMenus();
+    UpdateHeader();
 
     QString toolTipContent;
     Core::AirPods::Battery minBattery;

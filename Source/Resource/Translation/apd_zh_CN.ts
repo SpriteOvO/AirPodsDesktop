@@ -85,24 +85,12 @@ Enjoy it all.</source>
         <translation>|</translation>
     </message>
     <message>
-        <source>Translation Contributors:</source>
-        <translation>翻译贡献者：</translation>
-    </message>
-    <message>
-        <source>Third-Party Libraries:</source>
-        <translation>第三方库：</translation>
-    </message>
-    <message>
         <source>Saved device (not available)</source>
         <translation>已保存的设备（当前不可用）</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Press and hold</source>
-        <translation>按住 AirPods</translation>
     </message>
     <message>
         <source>Listening</source>
@@ -137,10 +125,6 @@ Enjoy it all.</source>
         <translation>至少要保留两种模式。</translation>
     </message>
     <message>
-        <source>Press and hold switches: %1</source>
-        <translation>按住时依次切换：%1</translation>
-    </message>
-    <message>
         <source>Adaptive strength %1</source>
         <translation>自适应强度 %1</translation>
     </message>
@@ -149,20 +133,8 @@ Enjoy it all.</source>
         <translation>提示音量 %1%</translation>
     </message>
     <message>
-        <source>Ear detection is on</source>
-        <translation>入耳检测已开启</translation>
-    </message>
-    <message>
-        <source>Ear detection is off</source>
-        <translation>入耳检测已关闭</translation>
-    </message>
-    <message>
         <source>Taskbar: %1</source>
         <translation>任务栏：%1</translation>
-    </message>
-    <message>
-        <source>Click the tray icon to connect</source>
-        <translation>单击托盘图标即连接</translation>
     </message>
     <message>
         <source>Quick connect is off</source>
@@ -219,14 +191,6 @@ Enjoy it all.</source>
     <message>
         <source>Open the case or put on your AirPods to see their battery.</source>
         <translation>打开充电盒盖或戴上 AirPods，电量就会显示。</translation>
-    </message>
-    <message>
-        <source>Switch between these modes</source>
-        <translation>在这些模式间循环</translation>
-    </message>
-    <message>
-        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
-        <translation>按住任一只 AirPods 的柄，会依次切换勾选的模式。至少选两种。</translation>
     </message>
     <message>
         <source>No noise processing</source>
@@ -313,10 +277,6 @@ Enjoy it all.</source>
         <translation>提示音音量</translation>
     </message>
     <message>
-        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
-        <translation>AirPods 播放的提示音，例如切换模式或电量不足时。</translation>
-    </message>
-    <message>
         <source>Automatic ear detection</source>
         <translation>自动入耳检测</translation>
     </message>
@@ -325,56 +285,12 @@ Enjoy it all.</source>
         <translation>低音频延迟</translation>
     </message>
     <message>
-        <source>Display battery on taskbar</source>
-        <translation>在任务栏上显示电量</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>禁用</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>以文本显示</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>以图标显示</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>在系统托盘图标上显示电量</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>电量不足时</translation>
-    </message>
-    <message>
         <source>Always</source>
         <translation>始终</translation>
     </message>
     <message>
         <source>Show battery when the case opens</source>
         <translation>打开电池仓时显示电量</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>设备</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>单击系统托盘图标时连接选定的设备</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>音频开始播放时自动连接</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>蓝牙最大接收范围</translation>
-    </message>
-    <message>
-        <source>The farther it reaches, the easier it picks up other AirPods.</source>
-        <translation>范围越远，越容易收到旁人的 AirPods。</translation>
     </message>
     <message>
         <source>Nearer</source>
@@ -389,10 +305,6 @@ Enjoy it all.</source>
         <translation>外观</translation>
     </message>
     <message>
-        <source>Use system setting</source>
-        <translation>跟随系统</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>浅色</translation>
     </message>
@@ -405,20 +317,12 @@ Enjoy it all.</source>
         <translation>语言</translation>
     </message>
     <message>
-        <source>Launch when system starts</source>
-        <translation>开机时启动</translation>
-    </message>
-    <message>
         <source>Troubleshooting</source>
         <translation>疑难解答</translation>
     </message>
     <message>
         <source>Log files</source>
         <translation>日志文件</translation>
-    </message>
-    <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>报告问题时，日志文件能提供帮助。</translation>
     </message>
     <message>
         <source>Open folder</source>
@@ -429,10 +333,6 @@ Enjoy it all.</source>
         <translation>恢复默认设置</translation>
     </message>
     <message>
-        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
-        <translation>只恢复这台电脑上的设置，AirPods 本身的设置不受影响。</translation>
-    </message>
-    <message>
         <source>Restore</source>
         <translation>恢复</translation>
     </message>
@@ -441,35 +341,213 @@ Enjoy it all.</source>
         <translation>解绑 AirPods</translation>
     </message>
     <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>解除当前绑定的 AirPods，以便绑定另一副。</translation>
-    </message>
-    <message>
         <source>Unbind</source>
         <translation>解除绑定</translation>
     </message>
     <message>
-        <source>Source code on GitHub</source>
-        <translation>GitHub 上的源代码</translation>
+        <source>Press and hold AirPods</source>
+        <translation>按住 AirPods</translation>
     </message>
     <message>
-        <source>License (GPLv3)</source>
-        <translation>许可证（GPLv3）</translation>
+        <source>On</source>
+        <comment>switch state</comment>
+        <translation>开</translation>
     </message>
     <message>
-        <source>Credits</source>
-        <translation>致谢</translation>
+        <source>Off</source>
+        <comment>switch state</comment>
+        <translation>关</translation>
+    </message>
+    <message>
+        <source>Remove from the cycle</source>
+        <translation>从循环中移除</translation>
+    </message>
+    <message>
+        <source>Add to the cycle</source>
+        <translation>加入循环</translation>
+    </message>
+    <message>
+        <source>When held:</source>
+        <translation>按住时：</translation>
+    </message>
+    <message>
+        <source>Keep at least two</source>
+        <translation>至少要保留两种</translation>
+    </message>
+    <message>
+        <source>%1 · Hold %2</source>
+        <translation>%1 · 按住%2</translation>
+    </message>
+    <message>
+        <source>Ear detection: %1</source>
+        <translation>入耳检测：%1</translation>
+    </message>
+    <message>
+        <source>Not shown on the taskbar</source>
+        <translation>任务栏不显示</translation>
+    </message>
+    <message>
+        <source>Click the icon to connect</source>
+        <translation>单击图标即连接</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Cycle through these modes</source>
+        <translation>在这些模式间循环</translation>
+    </message>
+    <message>
+        <source>Press and hold either stem to go through the modes you check (at least two).</source>
+        <translation>按住任一耳机柄，会依次切换勾选的模式（至少两种）</translation>
+    </message>
+    <message>
+        <source>Sounds for switching modes, connecting and low battery.</source>
+        <translation>切换模式、连接或电量不足时的提示音</translation>
+    </message>
+    <message>
+        <source>Pauses or resumes playback as you take them out or put them in.</source>
+        <translation>取出或戴上时自动暂停或继续播放</translation>
+    </message>
+    <message>
+        <source>Short sounds play at once; may add a slight hiss.</source>
+        <translation>短音效立即播放；可能有轻微嘶嘶声</translation>
+    </message>
+    <message>
+        <source>Taskbar</source>
+        <translation>任务栏</translation>
+    </message>
+    <message>
+        <source>Don&apos;t show</source>
+        <translation>不显示</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>文字</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>图标</translation>
+    </message>
+    <message>
+        <source>Tray icon</source>
+        <translation>托盘图标</translation>
+    </message>
+    <message>
+        <source>When low</source>
+        <translation>电量不足时</translation>
+    </message>
+    <message>
+        <source>Doesn&apos;t take focus from the app you&apos;re using.</source>
+        <translation>不会抢走当前应用程序的焦点</translation>
+    </message>
+    <message>
+        <source>Low battery notifications</source>
+        <translation>电量不足通知</translation>
+    </message>
+    <message>
+        <source>Once at 20% and once at 10%.</source>
+        <translation>降到 20% 和 10% 时各通知一次</translation>
+    </message>
+    <message>
+        <source>Quick connect device</source>
+        <translation>快速连接的设备</translation>
+    </message>
+    <message>
+        <source>Connect on a tray icon click</source>
+        <translation>单击托盘图标时连接</translation>
+    </message>
+    <message>
+        <source>Shows the battery when already connected.</source>
+        <translation>已连接时则显示电量</translation>
+    </message>
+    <message>
+        <source>Connect when audio starts playing</source>
+        <translation>播放音频时自动连接</translation>
+    </message>
+    <message>
+        <source>After a failure, wait 30 seconds and play again to retry.</source>
+        <translation>失败后等待 30 秒再播放即可重试</translation>
+    </message>
+    <message>
+        <source>Bluetooth receiving range</source>
+        <translation>蓝牙接收范围</translation>
+    </message>
+    <message>
+        <source>The farther, the more likely it picks up other people&apos;s AirPods.</source>
+        <translation>越远越容易收到旁人的 AirPods</translation>
+    </message>
+    <message>
+        <source>Use Windows setting</source>
+        <translation>跟随 Windows</translation>
+    </message>
+    <message>
+        <source>Launch at startup</source>
+        <translation>开机时启动</translation>
+    </message>
+    <message>
+        <source>Restore…</source>
+        <translation>还原…</translation>
+    </message>
+    <message>
+        <source>Unbind…</source>
+        <translation>解除…</translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation>源代码</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>许可证</translation>
+    </message>
+    <message>
+        <source>Third-party libraries</source>
+        <translation>第三方库</translation>
+    </message>
+    <message>
+        <source>Translation: %1</source>
+        <translation>翻译：%1</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>正在检查…</translation>
+    </message>
+    <message>
+        <source>You&apos;re up to date</source>
+        <translation>已是最新版本</translation>
+    </message>
+    <message>
+        <source>Restore this PC&apos;s settings to their defaults?</source>
+        <translation>要将这台电脑上的设置还原为默认值吗？</translation>
+    </message>
+    <message>
+        <source>The AirPods&apos; own settings stay as they are.</source>
+        <translation>AirPods 本身的设置不受影响。</translation>
+    </message>
+    <message>
+        <source>Unbind these AirPods?</source>
+        <translation>要解除这副 AirPods 的绑定吗？</translation>
+    </message>
+    <message>
+        <source>Another pair can then be bound from the popup.</source>
+        <translation>之后可以从电量窗口绑定另一副。</translation>
     </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
     <message>
         <source>Left</source>
-        <translation>左</translation>
+        <translation>左耳</translation>
     </message>
     <message>
         <source>Right</source>
-        <translation>右</translation>
+        <translation>右耳</translation>
     </message>
     <message>
         <source>Case</source>
@@ -497,7 +575,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Low audio latency (may cause hiss)</source>
-        <translation>低音频延迟（可能产生嘶嘶声）</translation>
+        <translation>低音频延迟</translation>
     </message>
     <message>
         <source>Quick connection is disabled.</source>
@@ -541,7 +619,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Transparency</source>
-        <translation>通透模式</translation>
+        <translation>通透</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -554,10 +632,6 @@ Enjoy it all.</source>
     <message>
         <source>Press and hold</source>
         <translation>按住 AirPods</translation>
-    </message>
-    <message>
-        <source>Audio</source>
-        <translation>音频</translation>
     </message>
     <message>
         <source>Personalized volume</source>
@@ -663,32 +737,24 @@ Enjoy it all.</source>
         <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
         <translation>请查看 bridge 日志文件夹中的 repair.log。再运行一次 Install-Takeover.ps1 也能修复。</translation>
     </message>
+    <message>
+        <source>Listening</source>
+        <translation>聆听</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>更新至 %1</translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods</source>
+        <translation>打开充电盒盖或戴上 AirPods</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
     <message>
-        <source>Ready to install. You are using %1.</source>
-        <translation>已准备好安装，当前版本 %1</translation>
-    </message>
-    <message>
-        <source>Downloading update</source>
-        <translation>正在下载更新</translation>
-    </message>
-    <message>
         <source>Unable to update</source>
         <translation>无法完成更新</translation>
-    </message>
-    <message>
-        <source>The automatic update was stopped</source>
-        <translation>自动更新已中止</translation>
-    </message>
-    <message>
-        <source>Release type</source>
-        <translation>发布类型</translation>
-    </message>
-    <message>
-        <source>New version</source>
-        <translation>新版本</translation>
     </message>
     <message>
         <source>Preview release</source>
@@ -704,7 +770,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>无法完成自动更新。请手动下载并安装新版本，或关闭此窗口以继续使用 AirPodsDesktop。</translation>
+        <translation>自动更新已中止。你可以手动下载并安装新版本，或关闭窗口，继续使用当前版本。</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -719,12 +785,60 @@ Enjoy it all.</source>
         <translation>正在准备安装…</translation>
     </message>
     <message>
-        <source>Downloading...</source>
-        <translation>正在下载…</translation>
-    </message>
-    <message>
         <source>%1% - %2 of %3</source>
         <translation>%1% · %2 / %3</translation>
+    </message>
+    <message>
+        <source>Software Update</source>
+        <translation>软件更新</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>A new version is available</source>
+        <translation>有新版本可以更新</translation>
+    </message>
+    <message>
+        <source>What&apos;s new</source>
+        <translation>这一版的新功能</translation>
+    </message>
+    <message>
+        <source>View release</source>
+        <translation>在 GitHub 查看</translation>
+    </message>
+    <message>
+        <source>Update now</source>
+        <translation>立即更新</translation>
+    </message>
+    <message>
+        <source>Remind me later</source>
+        <translation>稍后提醒我</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>跳过此版本</translation>
+    </message>
+    <message>
+        <source>Download Manually</source>
+        <translation>手动下载</translation>
+    </message>
+    <message>
+        <source>Downloading %1</source>
+        <translation>正在下载 %1</translation>
+    </message>
+    <message>
+        <source>Switch to manual download</source>
+        <translation>改为手动下载</translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop will close; download the update in your browser instead.</source>
+        <translation>AirPodsDesktop 会先关闭，改用浏览器下载</translation>
+    </message>
+    <message>
+        <source>Installs when the download finishes</source>
+        <translation>下载完成后会开始安装</translation>
     </message>
 </context>
 <context>
@@ -783,45 +897,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Select</source>
         <translation>选择</translation>
-    </message>
-</context>
-<context>
-    <name>UpdateWindow</name>
-    <message>
-        <source>Software Update</source>
-        <translation>软件更新</translation>
-    </message>
-    <message>
-        <source>View release</source>
-        <translation>查看发行说明</translation>
-    </message>
-    <message>
-        <source>Skip this version</source>
-        <translation>跳过此版本</translation>
-    </message>
-    <message>
-        <source>Remind me later</source>
-        <translation>稍后提醒我</translation>
-    </message>
-    <message>
-        <source>Update now</source>
-        <translation>立即更新</translation>
-    </message>
-    <message>
-        <source>Download Manually</source>
-        <translation>手动下载</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>如果下载缓慢，您可以改为手动下载。切换到手动下载时，AirPodsDesktop 将会关闭。</translation>
-    </message>
-    <message>
-        <source>What&apos;s new</source>
-        <translation>更新内容</translation>
     </message>
 </context>
 </TS>

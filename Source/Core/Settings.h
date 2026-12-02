@@ -100,6 +100,7 @@ void SetRepository(std::unique_ptr<Repository> repository);
         Impl::Sensitive{})                                                                          \
     callback(TaskbarStatusBehavior, battery_on_taskbar, {TaskbarStatusBehavior::Disable},          \
         Impl::OnApply(&OnApply_battery_on_taskbar))                                                \
+    callback(bool, low_battery_notification, {true})                                               \
     callback(bool, popup_on_lid_open, {true},                                                      \
         Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.")}) \
     /* The press-and-hold modes last set over AAP (Core::Aap::ModeBit bits; 0 = never set). */ \

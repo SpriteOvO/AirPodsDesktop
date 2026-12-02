@@ -159,12 +159,14 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
     _requestedDeviceAddress = address;
     _boundDevice.reset();
     _boundModel = Model::Unknown;
+    _deviceName.clear();
     _deviceConnected = false;
     _lastAdvertisedState.reset();
     _stateMgr.Disconnect();
     _lidTracker.Reset();
     _earDetection.Reset();
     emit DeviceConnectionChanged(false);
+    emit BoundDeviceNameChanged({});
     QMetaObject::invokeMethod(this, [this] { StopScanner(); }, Qt::QueuedConnection);
 
     if (address == 0) {
@@ -212,6 +214,10 @@ void Manager::CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetoot
         auto name = _boundDevice->GetName();
         return name.find("Bluetooth") != std::string::npos ? std::string{} : name;
     }());
+    emit BoundDeviceNameChanged(
+        _deviceName.isEmpty() && _boundModel == Model::Unknown
+            ? QString{}
+            : Details::ResolveDisplayName(_deviceName, _boundModel));
 
     _boundDevice->CbConnectionStatusChanged() += [this](auto &&...args) {
         std::lock_guard<std::mutex> lock{_mutex};

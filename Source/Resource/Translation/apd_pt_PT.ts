@@ -85,24 +85,12 @@ Aproveite.</translation>
         <translation>Francisco Carmo</translation>
     </message>
     <message>
-        <source>Translation Contributors:</source>
-        <translation>Colaboradores de tradução:</translation>
-    </message>
-    <message>
-        <source>Third-Party Libraries:</source>
-        <translation>Bibliotecas de terceiros:</translation>
-    </message>
-    <message>
         <source>Saved device (not available)</source>
         <translation>Dispositivo guardado (indisponível)</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Fechar</translation>
-    </message>
-    <message>
-        <source>Press and hold</source>
-        <translation>Manter premido</translation>
     </message>
     <message>
         <source>Listening</source>
@@ -137,10 +125,6 @@ Aproveite.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Press and hold switches: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Adaptive strength %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -149,19 +133,7 @@ Aproveite.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ear detection is on</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Ear detection is off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Taskbar: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Click the tray icon to connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -218,14 +190,6 @@ Aproveite.</translation>
     </message>
     <message>
         <source>Open the case or put on your AirPods to see their battery.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Switch between these modes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Press and hold the stem of either AirPod to go to the next mode you select. Select at least two.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -313,10 +277,6 @@ Aproveite.</translation>
         <translation>Volume dos sons</translation>
     </message>
     <message>
-        <source>The sounds the AirPods play, such as when switching modes or when the battery is low.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Automatic ear detection</source>
         <translation>Detecção automática de ouvidos</translation>
     </message>
@@ -325,56 +285,12 @@ Aproveite.</translation>
         <translation>Baixa latência de áudio</translation>
     </message>
     <message>
-        <source>Display battery on taskbar</source>
-        <translation>Mostar a bateria na barra de tarefas</translation>
-    </message>
-    <message>
-        <source>Disable</source>
-        <translation>Desativar</translation>
-    </message>
-    <message>
-        <source>As text</source>
-        <translation>Como texto</translation>
-    </message>
-    <message>
-        <source>As icon</source>
-        <translation>Como ícone</translation>
-    </message>
-    <message>
-        <source>Display battery on tray icon</source>
-        <translation>Exibir bateria no ícone da barra</translation>
-    </message>
-    <message>
-        <source>When low battery</source>
-        <translation>Quando a bateria está fraca</translation>
-    </message>
-    <message>
         <source>Always</source>
         <translation>Sempre</translation>
     </message>
     <message>
         <source>Show battery when the case opens</source>
         <translation>Mostrar bateria ao abrir a caixa</translation>
-    </message>
-    <message>
-        <source>Device</source>
-        <translation>Dispositivo</translation>
-    </message>
-    <message>
-        <source>Connect the selected device on a tray icon click</source>
-        <translation>Ligar o dispositivo selecionado ao clicar no ícone da área de notificação</translation>
-    </message>
-    <message>
-        <source>Connect automatically when audio starts playing</source>
-        <translation>Ligar automaticamente ao iniciar a reprodução de áudio</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>Alcance máximo de receção Bluetooth</translation>
-    </message>
-    <message>
-        <source>The farther it reaches, the easier it picks up other AirPods.</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Nearer</source>
@@ -389,10 +305,6 @@ Aproveite.</translation>
         <translation>Aparência</translation>
     </message>
     <message>
-        <source>Use system setting</source>
-        <translation>Utilizar definição do sistema</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Claro</translation>
     </message>
@@ -405,10 +317,6 @@ Aproveite.</translation>
         <translation>Idioma</translation>
     </message>
     <message>
-        <source>Launch when system starts</source>
-        <translation>Iniciar quando o sistema inicia</translation>
-    </message>
-    <message>
         <source>Troubleshooting</source>
         <translation type="unfinished"></translation>
     </message>
@@ -417,19 +325,11 @@ Aproveite.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Log files help when reporting an issue.</source>
-        <translation>Os ficheiros de registo ajudam ao comunicar um problema.</translation>
-    </message>
-    <message>
         <source>Open folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Restore defaults</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Restores this PC&apos;s settings. The AirPods&apos; own stay as they are.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -441,23 +341,201 @@ Aproveite.</translation>
         <translation>Desconectar AirPods</translation>
     </message>
     <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>Remova os AirPods associados para poder associar outro par.</translation>
-    </message>
-    <message>
         <source>Unbind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Source code on GitHub</source>
+        <source>Press and hold AirPods</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>License (GPLv3)</source>
+        <source>On</source>
+        <comment>switch state</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Credits</source>
+        <source>Off</source>
+        <comment>switch state</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove from the cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add to the cycle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>When held:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep at least two</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · Hold %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ear detection: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not shown on the taskbar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the icon to connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cycle through these modes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press and hold either stem to go through the modes you check (at least two).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sounds for switching modes, connecting and low battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pauses or resumes playback as you take them out or put them in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Short sounds play at once; may add a slight hiss.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Taskbar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Don&apos;t show</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tray icon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>When low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Doesn&apos;t take focus from the app you&apos;re using.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low battery notifications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Once at 20% and once at 10%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect on a tray icon click</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the battery when already connected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect when audio starts playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>After a failure, wait 30 seconds and play again to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth receiving range</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The farther, the more likely it picks up other people&apos;s AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Windows setting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Launch at startup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Third-party libraries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Translation: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You&apos;re up to date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore this PC&apos;s settings to their defaults?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The AirPods&apos; own settings stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unbind these AirPods?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another pair can then be bound from the popup.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -554,10 +632,6 @@ Aproveite.</translation>
     <message>
         <source>Press and hold</source>
         <translation>Manter premido</translation>
-    </message>
-    <message>
-        <source>Audio</source>
-        <translation>Áudio</translation>
     </message>
     <message>
         <source>Personalized volume</source>
@@ -663,32 +737,24 @@ Aproveite.</translation>
         <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open the case or put on your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
     <message>
-        <source>Ready to install. You are using %1.</source>
-        <translation>Pronto para instalar. Está a utilizar a versão %1.</translation>
-    </message>
-    <message>
-        <source>Downloading update</source>
-        <translation>A descarregar a atualização</translation>
-    </message>
-    <message>
         <source>Unable to update</source>
         <translation>Não é possível atualizar</translation>
-    </message>
-    <message>
-        <source>The automatic update was stopped</source>
-        <translation>A atualização automática foi interrompida</translation>
-    </message>
-    <message>
-        <source>Release type</source>
-        <translation>Tipo de versão</translation>
-    </message>
-    <message>
-        <source>New version</source>
-        <translation>Nova versão</translation>
     </message>
     <message>
         <source>Preview release</source>
@@ -719,12 +785,60 @@ Aproveite.</translation>
         <translation>A preparar a instalação...</translation>
     </message>
     <message>
-        <source>Downloading...</source>
-        <translation>A descarregar...</translation>
-    </message>
-    <message>
         <source>%1% - %2 of %3</source>
         <translation>%1% - %2 de %3</translation>
+    </message>
+    <message>
+        <source>Software Update</source>
+        <translation>Atualização de software</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>A new version is available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What&apos;s new</source>
+        <translation>Novidades</translation>
+    </message>
+    <message>
+        <source>View release</source>
+        <translation>Ver versão</translation>
+    </message>
+    <message>
+        <source>Update now</source>
+        <translation>Atualizar agora</translation>
+    </message>
+    <message>
+        <source>Remind me later</source>
+        <translation>Lembrar-me mais tarde</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>Saltar esta versão</translation>
+    </message>
+    <message>
+        <source>Download Manually</source>
+        <translation>Descarregue manualmente</translation>
+    </message>
+    <message>
+        <source>Downloading %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch to manual download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop will close; download the update in your browser instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installs when the download finishes</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -783,45 +897,6 @@ Precisa primeiro de emparelhar os seus AirPods nas definições de Bluetooth do 
     <message>
         <source>Select</source>
         <translation>Selecionar</translation>
-    </message>
-</context>
-<context>
-    <name>UpdateWindow</name>
-    <message>
-        <source>Software Update</source>
-        <translation>Atualização de software</translation>
-    </message>
-    <message>
-        <source>View release</source>
-        <translation>Ver versão</translation>
-    </message>
-    <message>
-        <source>Skip this version</source>
-        <translation>Saltar esta versão</translation>
-    </message>
-    <message>
-        <source>Remind me later</source>
-        <translation>Lembrar-me mais tarde</translation>
-    </message>
-    <message>
-        <source>Update now</source>
-        <translation>Atualizar agora</translation>
-    </message>
-    <message>
-        <source>Download Manually</source>
-        <translation>Descarregue manualmente</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Fechar</translation>
-    </message>
-    <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Se a transferência estiver lenta, pode descarregar a atualização manualmente. O AirPodsDesktop será fechado quando mudar para a transferência manual.</translation>
-    </message>
-    <message>
-        <source>What&apos;s new</source>
-        <translation>Novidades</translation>
     </message>
 </context>
 </TS>

@@ -329,6 +329,8 @@ Q_SIGNALS:
     void LidToggled(bool opened);
     void ScannerAvailabilityChanged(bool available);
     void DeviceConnectionChanged(bool connected);
+    // The bound AirPods' display name, known before they advertise; empty when none is bound.
+    void BoundDeviceNameChanged(const QString &name);
     // The route C bridge reports that another driver took its radio (or no longer does).
     void AapRadioTakenChanged(bool taken);
     void AapRepairFinished(Core::Aap::RepairResult result);

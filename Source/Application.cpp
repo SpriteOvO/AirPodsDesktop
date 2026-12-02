@@ -259,6 +259,9 @@ void ApdApplication::ConnectAirPodsManager()
     connect(
         manager, &Core::AirPods::Manager::StateUpdated, _trayIcon.get(),
         &Gui::TrayIcon::UpdateState);
+    connect(
+        manager, &Core::AirPods::Manager::BoundDeviceNameChanged, _trayIcon.get(),
+        &Gui::TrayIcon::SetBoundDeviceName);
     // Both live on the GUI thread; the request goes to the route C bridge's AAP channel.
     connect(
         _trayIcon.get(), &Gui::TrayIcon::ListeningModeRequested, manager,
