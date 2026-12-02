@@ -1597,6 +1597,18 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 - 使用者實機確認：切換列顯示正常，點選後模式會跟著切換。
 
 
+### 8.32 改名與裝置資訊（2026-12-02）
+
+**來源（只用事實）：** 改名依 LinuxPods 的 `aap/rename.md`（GPL-3.0）[P18]：`04 00 04 00 1A 00 01 [長度] 00 [UTF-8 名稱]`，長度是位元組數、不含結尾；AirPods 最多保存 127 byte，更長會在位元組處截斷；改名後 AirPods 不回任何封包，下一次 AAP session 的 0x001D 會帶新名稱。只在 AirPods Pro 3 實測過。裝置資訊依 LibrePods 的 `device-info.md` 與 AAP Definitions [P4] [P1]：以 null 結尾的 UTF-8 字串，依序為名稱、型號、製造商（固定 "Apple Inc."）、序號、版本 1、版本 2，之後是左右耳序號與加密資料；名稱之前的位元組沒有文件。
+
+| 元件 | 內容 |
+|---|---|
+| bridge | app 可以送改名：格式逐位元組檢查，名稱 1–127 byte、合法 UTF-8、沒有控制字元（含 C1）。0x001D 只轉送名稱、型號、兩個版本，以「Apple Inc.」為錨點找出字串、丟掉未知的開頭、序號與加密資料後重組；改名被接受時，replay 快取裡的 0x001D 名稱一起更新 |
+| app | `Core::Aap::DeviceInfo`、`EncodeRename`（上限 64 byte）。名稱以 AirPods 自己保存的為優先顯示；設定視窗新增「AirPods 資訊」頁（名稱與「重新命名」、型號、版本） |
+| 測試 | bridge 7 組、domain 74 項全過；UI 16 組 CTest 全過 |
+
+**實機（AirPods 5，17:08）：** 重新部署 bridge 後，app 在 AirPods 連上的同時收到裝置資訊：型號 `A3440`，兩個版本字串都是 `91.3431046004000000.29`，看起來不是 iOS 顯示的韌體版本格式（例如 `8A356`），待與 iPhone 上顯示的版本對照。改名在 AirPods 5 上是否有效，尚未實測。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview
