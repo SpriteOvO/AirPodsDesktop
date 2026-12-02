@@ -94,6 +94,7 @@ TrayIcon::TrayIcon(
     connect(
         &_settingsWindow, &SettingsWindow::ToneVolumeRequested, this,
         &TrayIcon::ToneVolumeRequested);
+    connect(&_settingsWindow, &SettingsWindow::RenameRequested, this, &TrayIcon::RenameRequested);
     // "Check for updates" on the About page asks like the tray's own update action does.
     connect(
         &_settingsWindow, &SettingsWindow::UpdateAvailable, this, &TrayIcon::UserUpdateRequested);

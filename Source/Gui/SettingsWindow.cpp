@@ -28,6 +28,7 @@
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -259,7 +260,8 @@ SettingsWindow::SettingsWindow(
     _pages->setObjectName("pages");
     for (auto *page :
          {BuildPressAndHold(), BuildListening(), BuildAccessibility(), BuildPlayback(),
-          BuildBatteryDisplay(), BuildConnection(), BuildGeneral(), BuildAbout()})
+          BuildBatteryDisplay(), BuildConnection(), BuildGeneral(), BuildAbout(),
+          BuildAirPodsInfo()})
     {
         _pages->addWidget(page);
         // Only the open page counts toward the stack's size (see ShowPage).
@@ -348,15 +350,17 @@ void SettingsWindow::BuildHome(QWidget *home)
     });
 
     const std::array icons{
-        Icons::kPress,   Icons::kListening,  Icons::kAccessibility, Icons::kPlayback,
-        Icons::kBattery, Icons::kConnection, Icons::kGeneral,       Icons::kAbout,
+        Icons::kPress,    Icons::kListening, Icons::kAccessibility,
+        Icons::kPlayback, Icons::kBattery,   Icons::kConnection,
+        Icons::kGeneral,  Icons::kAbout,     Icons::kEarbuds,
     };
     for (size_t i = 0; i < _nav.size(); ++i) {
         _nav[i] = new NavRow{icons[i], home};
     }
 
     // Groups: a 13px title 6px above its card, 14px between groups.
-    const auto addGroup = [&](QLabel **title, size_t first, size_t last) {
+    const auto addGroup = [&](QLabel **title, std::initializer_list<size_t> rows) {
+        const size_t first = *rows.begin(), last = *(rows.end() - 1);
         layout->addSpacing(10);
         if (title != nullptr) {
             *title = MakeLabel("sectionTitle", home);
@@ -364,8 +368,8 @@ void SettingsWindow::BuildHome(QWidget *home)
             layout->addSpacing(2);
         }
         auto *card = MakeCard(home);
-        for (size_t i = first; i <= last; ++i) {
-            if (i > first) {
+        for (const size_t i : rows) {
+            if (i != first) {
                 card->layout()->addWidget(MakeDivider(card));
             }
             card->layout()->addWidget(_nav[i]);
@@ -375,9 +379,9 @@ void SettingsWindow::BuildHome(QWidget *home)
         }
         layout->addWidget(card);
     };
-    addGroup(&_groupAirPods, 0, 2);
-    addGroup(&_groupThisPc, 3, 6);
-    addGroup(nullptr, 7, 7);
+    addGroup(&_groupAirPods, {0, 1, 2, 8});
+    addGroup(&_groupThisPc, {3, 4, 5, 6});
+    addGroup(nullptr, {7});
     layout->addStretch(1);
 }
 
@@ -723,6 +727,73 @@ QWidget *SettingsWindow::BuildGeneral()
     return page;
 }
 
+QWidget *SettingsWindow::BuildAirPodsInfo()
+{
+    QVBoxLayout *layout{nullptr};
+    auto *page = MakePage(layout);
+    auto *card = MakeCard(page);
+    card->setObjectName("cardAirPodsInfo");
+
+    // The name: title and hint, then the field with its button, as the slider rows are laid out.
+    auto *nameRow = new QWidget{card};
+    auto *nameLayout = new QVBoxLayout{nameRow};
+    nameLayout->setContentsMargins(16, 14, 16, 14);
+    nameLayout->setSpacing(6);
+    auto *texts = new QVBoxLayout;
+    texts->setSpacing(1);
+    _nameTitle = MakeLabel(nullptr, nameRow, "lbAirPodsName");
+    _nameHint = MakeHint(nameRow, "lbDescAirPodsName");
+    texts->addWidget(_nameTitle);
+    texts->addWidget(_nameHint);
+    nameLayout->addLayout(texts);
+    auto *field = new QHBoxLayout;
+    field->setSpacing(8);
+    _nameEdit = new QLineEdit{nameRow};
+    _nameEdit->setObjectName("leAirPodsName");
+    field->addWidget(_nameEdit, 1);
+    _renameButton = new Button{nameRow};
+    _renameButton->setObjectName("pbRename");
+    _renameButton->SetKind(Button::Kind::Accent);
+    field->addWidget(_renameButton);
+    nameLayout->addLayout(field);
+    card->layout()->addWidget(nameRow);
+
+    card->layout()->addWidget(MakeDivider(card));
+    _modelValue = MakeLabel("secondary", nullptr, "lbAirPodsModel");
+    _modelValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    card->layout()->addWidget(MakeRow(card, _modelTitle, nullptr, _modelValue));
+    card->layout()->addWidget(MakeDivider(card));
+    _firmwareValue = MakeLabel("secondary", nullptr, "lbAirPodsFirmware");
+    _firmwareValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    card->layout()->addWidget(MakeRow(card, _firmwareTitle, nullptr, _firmwareValue));
+    layout->addWidget(card);
+    layout->addStretch(1);
+
+    const auto rename = [this] {
+        if (_renameButton->isEnabled()) {
+            emit RenameRequested(_nameEdit->text().trimmed());
+            _nameEdit->clearFocus();
+        }
+    };
+    connect(_nameEdit, &QLineEdit::textChanged, this, [this] { UpdateRenameButton(); });
+    connect(_nameEdit, &QLineEdit::returnPressed, this, rename);
+    connect(_renameButton, &QPushButton::clicked, this, rename);
+    return page;
+}
+
+void SettingsWindow::UpdateRenameButton()
+{
+    // The AirPods keep the name as UTF-8 bytes (Core::Aap::kMaxNameBytes).
+    const auto name = _nameEdit->text().trimmed();
+    const auto current = _state.has_value() && _state->deviceInfo.has_value()
+                             ? QString::fromStdString(_state->deviceInfo->name)
+                             : QString{};
+    const auto bytes = name.toUtf8().size();
+    _renameButton->setEnabled(
+        !name.isEmpty() && name != current &&
+        bytes <= static_cast<qsizetype>(Core::Aap::kMaxNameBytes));
+}
+
 QWidget *SettingsWindow::BuildAbout()
 {
     QVBoxLayout *layout{nullptr};
@@ -939,6 +1010,8 @@ QString SettingsWindow::PageTitle(Page page) const
         return tr("General");
     case Page::About:
         return tr("About");
+    case Page::AirPodsInfo:
+        return tr("AirPods info");
     default:
         return QStringLiteral("AirPods");
     }
@@ -1054,13 +1127,25 @@ void SettingsWindow::UpdateAirPods()
     _nav[0]->setEnabled(pressVisible);
     _nav[1]->setEnabled(listeningVisible);
     _nav[2]->setEnabled(accessVisible);
-    const bool anyAirPods = pressVisible || listeningVisible || accessVisible;
+    // AirPods info: the AirPods' own device information over AAP.
+    const auto info = _state.has_value() ? _state->deviceInfo : std::nullopt;
+    _nav[8]->setEnabled(info.has_value());
+    if (info.has_value()) {
+        const auto name = QString::fromStdString(info->name);
+        if (!_nameEdit->hasFocus()) {
+            _nameEdit->setText(name);
+        }
+        _modelValue->setText(QString::fromStdString(info->modelNumber));
+        _firmwareValue->setText(QString::fromStdString(info->firmwareVersion));
+    }
+    UpdateRenameButton();
+    const bool anyAirPods = pressVisible || listeningVisible || accessVisible || info.has_value();
     _groupAirPods->setProperty("cssClass", anyAirPods ? "sectionTitle" : "sectionTitleDim");
     _groupAirPods->style()->unpolish(_groupAirPods);
     _groupAirPods->style()->polish(_groupAirPods);
 
-    const bool onAirPodsPage =
-        _page == Page::PressAndHold || _page == Page::Listening || _page == Page::Accessibility;
+    const bool onAirPodsPage = _page == Page::PressAndHold || _page == Page::Listening ||
+                               _page == Page::Accessibility || _page == Page::AirPodsInfo;
     if (onAirPodsPage && !_nav[static_cast<int>(_page) - 1]->isEnabled()) {
         ShowPage(Page::Home, isVisible());
     }
@@ -1136,6 +1221,11 @@ void SettingsWindow::UpdateSummaries()
     _nav[6]->SetSummary(
         QString{"%1 · %2"}.arg(_cbAppearanceMode->currentText(), _cbLanguages->currentText()));
     _nav[7]->SetSummary(tr("Version %1").arg(CONFIG_VERSION_STRING));
+    const auto info = _state.has_value() ? _state->deviceInfo : std::nullopt;
+    _nav[8]->SetSummary(
+        info.has_value() && !info->firmwareVersion.empty()
+            ? tr("Firmware %1").arg(QString::fromStdString(info->firmwareVersion))
+            : QString{});
 }
 
 void SettingsWindow::Retranslate()
@@ -1159,6 +1249,15 @@ void SettingsWindow::Retranslate()
     _deviceCard->SetTexts(
         tr("Left"), tr("Right"), tr("Case"),
         tr("Open the case or put on your AirPods to see their battery."));
+
+    // AirPods info
+    _nameTitle->setText(tr("Name"));
+    _nameHint->setText(
+        tr("Saved on the AirPods. Windows shows the new name after they reconnect."));
+    _nameEdit->setAccessibleName(tr("Name"));
+    _renameButton->setText(tr("Rename"));
+    _modelTitle->setText(tr("Model number"));
+    _firmwareTitle->setText(tr("Firmware version"));
 
     // Press and hold
     _cycleTitle->setText(tr("Cycle through these modes"));

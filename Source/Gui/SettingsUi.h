@@ -88,6 +88,7 @@ extern const char *const kBattery, *const kConnection, *const kGeneral, *const k
 extern const char *const kChevron, *const kBack, *const kCheck, *const kAirPods, *const kBolt;
 extern const char *const kFolder, *const kRestore, *const kUnlink, *const kUpdate, *const kDone;
 extern const char *const kArrow, *const kLoop, *const kSpeaker, *const kSpeakerLoud;
+extern const char *const kEarbuds;
 extern const std::array<const char *, 4> kModes; // Core::Aap::ListeningMode order, 20 x 20
 extern const std::array<const char *, 3> kParts; // left pod, right pod, case
 } // namespace Icons

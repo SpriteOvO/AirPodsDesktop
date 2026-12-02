@@ -85,6 +85,9 @@ struct State {
     // Known only while the route C bridge has an AAP channel to the AirPods, and each only once
     // they reported it; empty otherwise (the advertisement carries none of them).
     Aap::Controls controls;
+    // The AirPods' own device information over AAP (route C): their name as they keep it, model
+    // number and firmware version. Empty without the bridge.
+    std::optional<Aap::DeviceInfo> deviceInfo;
 
     bool operator==(const State &rhs) const = default;
 };
@@ -257,6 +260,8 @@ public:
     void SetConversationAwareness(bool enabled);
     void SetPersonalizedVolume(bool enabled);
     void SetPressAndHoldModes(uint8_t modeBits); // Aap::ModeBit() bits, at least two
+    // Renames the AirPods over AAP. False when the name cannot be sent (see Aap::EncodeRename).
+    bool Rename(const QString &name);
     void SetOneBudNoiseCancellation(bool enabled);
     void SetAdaptiveStrength(uint8_t level); // 0-100
     void SetSleepDetection(bool enabled);
@@ -271,6 +276,7 @@ private:
         Aap::Controls controls;
         std::optional<Aap::EarState> ear;
         std::optional<Aap::PrimaryPod> primary;
+        std::optional<Aap::DeviceInfo> info;
         // The press-and-hold modes the app last set, for AirPods that never report them.
         std::optional<uint8_t> savedPressAndHold;
     };

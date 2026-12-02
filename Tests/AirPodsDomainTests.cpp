@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <QtTest>
+#include <cstring>
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
@@ -232,6 +233,8 @@ private Q_SLOTS:
     void MapsAapEarStateToSides();
     void AppliesAapControlSettings();
     void EncodesAapControlSettings();
+    void ParsesAapDeviceInfo();
+    void EncodesAapRename();
     void AlertsOnLowBattery();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
@@ -2143,6 +2146,61 @@ void AirPodsDomainTests::AppliesAapControlSettings()
     QCOMPARE(ModeBit(ListeningMode::NoiseCancellation), uint8_t{0x02});
     QCOMPARE(ModeBit(ListeningMode::Transparency), uint8_t{0x04});
     QCOMPARE(ModeBit(ListeningMode::Adaptive), uint8_t{0x08});
+}
+
+void AirPodsDomainTests::ParsesAapDeviceInfo()
+{
+    using namespace Core::Aap;
+    const auto strings = [](std::vector<uint8_t> sdu, std::initializer_list<const char *> fields) {
+        for (const char *field : fields) {
+            sdu.insert(sdu.end(), field, field + std::strlen(field));
+            sdu.push_back(0x00);
+        }
+        return sdu;
+    };
+    const DeviceInfo expected{"AirPods", "A3053", "8A356", "8A356"};
+    // As the AirPods send it (header bytes as in LibrePods' example), and as the bridge passes it
+    // on (no header, no serial numbers).
+    for (const auto &sdu :
+         {strings(
+              {0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 0x00, 0x02, 0xD5, 0x00, 0x04, 0x00},
+              {"AirPods", "A3053", "Apple Inc.", "SERIAL", "8A356", "8A356", "1.0.0"}),
+          strings(
+              {0x04, 0x00, 0x04, 0x00, 0x1D, 0x00},
+              {"AirPods", "A3053", "Apple Inc.", "", "8A356", "8A356"})})
+    {
+        const auto packet = Parse(sdu);
+        QVERIFY(packet.has_value());
+        const auto *info = std::get_if<DeviceInfo>(&*packet);
+        QVERIFY(info != nullptr);
+        QCOMPARE(*info, expected);
+    }
+    // A name in UTF-8 comes through as it is.
+    const auto cjk = Parse(strings(
+        {0x04, 0x00, 0x04, 0x00, 0x1D, 0x00},
+        {"湊あくあ", "A3053", "Apple Inc.", "", "8A356", ""}));
+    QVERIFY(cjk.has_value());
+    QCOMPARE(
+        QString::fromStdString(std::get<DeviceInfo>(*cjk).name), QString::fromUtf8("湊あくあ"));
+    // No manufacturer, nothing to place the strings by.
+    QVERIFY(!Parse(strings({0x04, 0x00, 0x04, 0x00, 0x1D, 0x00}, {"AirPods", "A3053"})));
+}
+
+void AirPodsDomainTests::EncodesAapRename()
+{
+    using namespace Core::Aap;
+    QCOMPARE(
+        EncodeRename("Test Pods"), (std::optional<std::vector<uint8_t>>{std::vector<uint8_t>{
+                                       0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, 0x09, 0x00, 'T',
+                                       'e', 's', 't', ' ', 'P', 'o', 'd', 's'}}));
+    // The length counts UTF-8 bytes.
+    const auto cjk = EncodeRename("湊");
+    QVERIFY(cjk.has_value());
+    QCOMPARE((*cjk)[7], uint8_t{3});
+    QVERIFY(!EncodeRename(""));
+    QVERIFY(!EncodeRename(std::string(kMaxNameBytes + 1, 'a')));
+    QVERIFY(EncodeRename(std::string(kMaxNameBytes, 'a')).has_value());
+    QVERIFY(!EncodeRename(std::string{"a"} + char{0x0A} + "b"));
 }
 
 void AirPodsDomainTests::EncodesAapControlSettings()

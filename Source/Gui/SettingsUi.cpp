@@ -306,6 +306,15 @@ QPushButton[cssClass="linkRow"] {
 QPushButton[cssClass="linkRow"]:hover { background: @rowHover; }
 QPushButton[cssClass="linkRow"]:pressed { background: @rowPressed; }
 
+QLineEdit {
+    min-height: 30px; max-height: 30px; padding: 0 10px; border-radius: 4px;
+    border: 1px solid @buttonBorder; border-bottom-color: @buttonBorderBottom;
+    background: @comboFill; color: @text; selection-background-color: @accent;
+}
+QLineEdit:hover { background: @comboHover; }
+QLineEdit:focus { background: @card; border-bottom: 2px solid @accent; }
+QLineEdit:disabled { color: @textTertiary; }
+
 QComboBox {
     min-height: 30px; max-height: 30px;
     padding: 0 0 0 11px; /* the 34px arrow (::drop-down) ends the padding box */
@@ -379,6 +388,7 @@ const char *const kDone = R"(<path d="M3 8.5l3.2 3.2L13 4.8"/>)";
 const char *const kArrow = R"(<path d="M1 4h9.5M7.5 1L10.5 4 7.5 7"/>)";
 const char *const kLoop = R"(<path d="M2.8 8a5.2 5.2 0 1 0 1.6-3.8"/><path d="M2.5 1.8v2.8h2.8"/>)";
 const char *const kSpeaker = R"(<path d="M2 6h2.5L8 3v10L4.5 10H2z"/>)";
+const char *const kEarbuds = R"(<circle cx="4.8" cy="4.6" r="2.6"/><path d="M4.8 7.2v6.3"/><circle cx="11.2" cy="4.6" r="2.6"/><path d="M11.2 7.2v6.3"/>)";
 const char *const kSpeakerLoud = R"(<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M13.5 3.5a6.5 6.5 0 0 1 0 9"/>)";
 // Listening modes after Control Center on iOS: a person, alone (off), inside a solid ring that
 // keeps sound out (noise cancellation), a dotted one that lets it in (transparency), or a ring

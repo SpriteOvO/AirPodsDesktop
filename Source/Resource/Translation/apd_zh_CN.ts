@@ -538,6 +538,34 @@ Enjoy it all.</source>
         <source>Another pair can then be bound from the popup.</source>
         <translation>之后可以从电量窗口绑定另一副。</translation>
     </message>
+    <message>
+        <source>AirPods info</source>
+        <translation>AirPods 信息</translation>
+    </message>
+    <message>
+        <source>Firmware %1</source>
+        <translation>固件 %1</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Saved on the AirPods. Windows shows the new name after they reconnect.</source>
+        <translation>名称存储在 AirPods 上，Windows 重新连接后才会更新。</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Model number</source>
+        <translation>型号</translation>
+    </message>
+    <message>
+        <source>Firmware version</source>
+        <translation>固件版本</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>

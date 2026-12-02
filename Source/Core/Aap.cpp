@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <bit>
 #include <iterator>
+#include <string>
 
 namespace Core::Aap {
 
@@ -79,6 +80,54 @@ std::optional<BatteryReport> ParseBattery(std::span<const uint8_t> sdu)
     return report;
 }
 
+// Null-terminated strings around the manufacturer, which is always "Apple Inc." (see DeviceInfo).
+std::optional<DeviceInfo> ParseDeviceInfo(std::span<const uint8_t> sdu)
+{
+    const std::string body(sdu.begin() + 6, sdu.end());
+    static const std::string kManufacturer{"Apple Inc.", 11}; // with its terminator
+    const auto maker = body.find(kManufacturer);
+    if (maker == std::string::npos || maker < 2 || body[maker - 1] != '\0') {
+        return std::nullopt;
+    }
+    // The string that ends at the terminator at body[end].
+    const auto before = [&body](size_t end) -> std::optional<std::pair<size_t, size_t>> {
+        if (end == 0) {
+            return std::nullopt;
+        }
+        const auto zero = body.rfind('\0', end - 1);
+        const size_t start = zero == std::string::npos ? 0 : zero + 1;
+        if (start >= end) {
+            return std::nullopt;
+        }
+        return std::pair{start, end};
+    };
+    const auto model = before(maker - 1);
+    if (!model || model->first < 1) {
+        return std::nullopt;
+    }
+    const auto name = before(model->first - 1);
+    if (!name) {
+        return std::nullopt;
+    }
+    // After the manufacturer: the serial number (the bridge leaves it empty), then the version.
+    const size_t serialEnd = body.find('\0', maker + kManufacturer.size());
+    if (serialEnd == std::string::npos) {
+        return std::nullopt;
+    }
+    const size_t versionEnd = body.find('\0', serialEnd + 1);
+    if (versionEnd == std::string::npos) {
+        return std::nullopt;
+    }
+    DeviceInfo info;
+    info.name = body.substr(name->first, name->second - name->first);
+    info.modelNumber = body.substr(model->first, model->second - model->first);
+    info.firmwareVersion = body.substr(serialEnd + 1, versionEnd - serialEnd - 1);
+    if (const size_t secondEnd = body.find('\0', versionEnd + 1); secondEnd != std::string::npos) {
+        info.secondVersion = body.substr(versionEnd + 1, secondEnd - versionEnd - 1);
+    }
+    return info;
+}
+
 } // namespace
 
 std::optional<Packet> Parse(std::span<const uint8_t> sdu)
@@ -109,6 +158,11 @@ std::optional<Packet> Parse(std::span<const uint8_t> sdu)
     case 0x0009:
         if (sdu.size() == 11) {
             return Packet{ControlSetting{sdu[6], {sdu[7], sdu[8], sdu[9], sdu[10]}}};
+        }
+        break;
+    case 0x001D:
+        if (auto info = ParseDeviceInfo(sdu)) {
+            return Packet{std::move(*info)};
         }
         break;
     default:
@@ -228,6 +282,23 @@ std::optional<std::vector<uint8_t>> EncodeSetAdaptiveStrength(uint8_t level)
         return std::nullopt;
     }
     return Control(0x2E, level);
+}
+
+std::optional<std::vector<uint8_t>> EncodeRename(std::string_view utf8Name)
+{
+    if (utf8Name.empty() || utf8Name.size() > kMaxNameBytes) {
+        return std::nullopt;
+    }
+    for (const char c : utf8Name) {
+        const auto b = static_cast<uint8_t>(c);
+        if (b < 0x20 || b == 0x7F) {
+            return std::nullopt;
+        }
+    }
+    std::vector<uint8_t> sdu{
+        0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, static_cast<uint8_t>(utf8Name.size()), 0x00};
+    sdu.insert(sdu.end(), utf8Name.begin(), utf8Name.end());
+    return sdu;
 }
 
 std::vector<uint8_t> EncodeSetSleepDetection(bool enabled)
