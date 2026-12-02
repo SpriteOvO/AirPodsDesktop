@@ -2405,14 +2405,21 @@ protected:
     {
         QPainter painter{this};
         painter.fillRect(rect(), Fluent::Current().window);
-        // Both travel the full width on OutQuint; the arriving one fades in from a third of the
-        // way, as the prototype's track does.
-        const qreal travel = QEasingCurve{QEasingCurve::OutQuint}.valueForProgress(_progress);
+        // The prototype's timing: the track travels 320ms on cubic-bezier(0.1, 0.9, 0.2, 1); the
+        // arriving page fades in over 250ms from 80ms on (_progress spans 370ms).
+        static const QEasingCurve kTrack = [] {
+            QEasingCurve curve{QEasingCurve::BezierSpline};
+            curve.addCubicBezierSegment(QPointF{0.1, 0.9}, QPointF{0.2, 1}, QPointF{1, 1});
+            return curve;
+        }();
+        const qreal ms = _progress * 370;
+        const qreal travel = kTrack.valueForProgress(std::min(1.0, ms / 320));
+        const qreal fade = std::clamp((ms - 80) / 250, 0.0, 1.0);
         const qreal w = width();
         const qreal leavingX = (_forward ? -w : w) * travel;
         const qreal arrivingX = (_forward ? w : -w) * (1 - travel);
         painter.drawPixmap(QPointF{std::round(leavingX), 0}, _leaving);
-        painter.setOpacity(std::clamp((_progress * 370.0 / 320.0 - 0.32) / 0.68, 0.0, 1.0));
+        painter.setOpacity(QEasingCurve{QEasingCurve::InOutQuad}.valueForProgress(fade));
         painter.drawPixmap(QPointF{std::round(arrivingX), 0}, _arriving);
     }
 
@@ -2423,19 +2430,24 @@ private:
 };
 
 SlideView::SlideView(QWidget *home, QWidget *page, QWidget *parent)
-    : QWidget{parent}, _home{home}, _page{page}, _stage{new Stage{this}},
-      _animation{new QVariantAnimation{this}}
+    : QWidget{parent}, _home{home}, _page{page}, _stage{new Stage{this}}, _ticker{new QTimer{this}}
 {
     _home->setParent(this);
     _page->setParent(this);
     _page->hide();
-    _animation->setStartValue(0.0);
-    _animation->setEndValue(1.0);
-    _animation->setDuration(370);
-    connect(_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        _stage->SetProgress(value.toReal());
+    // Qt's animation timer steps every 16ms on Windows' ~15.6ms clock, so frames land 10 and
+    // 21ms apart and the slide stutters. A precise, faster tick that places each frame by the
+    // time actually elapsed keeps the motion even, whenever a frame arrives.
+    _ticker->setTimerType(Qt::PreciseTimer);
+    _ticker->setInterval(7);
+    connect(_ticker, &QTimer::timeout, this, [this] {
+        const qreal progress = std::min(1.0, _clock.nsecsElapsed() / (kDuration * 1e6));
+        _stage->SetProgress(progress);
+        if (progress >= 1.0) {
+            _ticker->stop();
+            Finish();
+        }
     });
-    connect(_animation, &QVariantAnimation::finished, this, &SlideView::Finish);
 }
 
 bool SlideView::ShowsPage() const
@@ -2445,8 +2457,8 @@ bool SlideView::ShowsPage() const
 
 void SlideView::Slide(bool toPage, bool animated)
 {
-    const bool wasRunning = _animation->state() == QAbstractAnimation::Running;
-    _animation->stop();
+    const bool wasRunning = _ticker->isActive();
+    _ticker->stop();
     _stage->End();
     QWidget *leaving = _showsPage ? _page : _home;
     _showsPage = toPage;
@@ -2461,7 +2473,8 @@ void SlideView::Slide(bool toPage, bool animated)
     QWidget *arriving = toPage ? _page : _home;
     const QPixmap arrivingShot = arriving->grab();
     _stage->Begin(leavingShot, arrivingShot, toPage);
-    _animation->start();
+    _clock.start();
+    _ticker->start();
 }
 
 void SlideView::Finish()
@@ -2471,8 +2484,8 @@ void SlideView::Finish()
 
 void SlideView::resizeEvent(QResizeEvent *)
 {
-    if (_animation->state() == QAbstractAnimation::Running) {
-        _animation->stop();
+    if (_ticker->isActive()) {
+        _ticker->stop();
         _stage->End();
     }
     Place();

@@ -25,6 +25,7 @@
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QColor>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QPushButton>
 #include <QScrollBar>
@@ -479,10 +480,13 @@ private:
     void Place();
     void Finish();
 
+    static constexpr qreal kDuration = 370; // ms
+
     QWidget *_home, *_page;
     Stage *_stage;
     bool _showsPage{false};
-    QVariantAnimation *_animation;
+    QTimer *_ticker;
+    QElapsedTimer _clock;
 };
 
 } // namespace Gui::SettingsUi
