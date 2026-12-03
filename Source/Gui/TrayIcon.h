@@ -77,7 +77,6 @@ Q_SIGNALS:
     void SleepDetectionRequested(bool enabled);
     void PressAndHoldDurationRequested(uint8_t duration);
     void ToneVolumeRequested(uint8_t level);
-    void RenameRequested(const QString &name);
 
 private:
     struct IconRenderState {

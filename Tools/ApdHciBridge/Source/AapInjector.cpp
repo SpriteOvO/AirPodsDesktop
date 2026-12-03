@@ -235,70 +235,8 @@ std::vector<std::vector<uint8_t>> AapInjector::TakeRxSdus()
     return out;
 }
 
-bool AapInjector::AppRenameAllowed(std::span<const uint8_t> sdu)
-{
-    // 04 00 04 00 1A 00 01 [length] 00 [UTF-8 name] (LinuxPods aap/rename.md). The AirPods keep
-    // up to 127 bytes and cut longer names mid-character, so nothing longer goes. The name must be
-    // well-formed UTF-8 with no control characters.
-    if (sdu.size() < 10 || sdu.size() > 9 + 127 || sdu[0] != 0x04 || sdu[1] != 0x00 ||
-        sdu[2] != 0x04 || sdu[3] != 0x00 || sdu[4] != 0x1A || sdu[5] != 0x00 || sdu[6] != 0x01 ||
-        sdu[7] != sdu.size() - 9 || sdu[8] != 0x00)
-    {
-        return false;
-    }
-    const auto name = sdu.subspan(9);
-    for (size_t i = 0; i < name.size();) {
-        const uint8_t c = name[i];
-        size_t extra = 0;
-        uint32_t cp = 0;
-        if (c < 0x80) {
-            if (c < 0x20 || c == 0x7F) {
-                return false;
-            }
-            ++i;
-            continue;
-        }
-        if ((c & 0xE0) == 0xC0) {
-            extra = 1;
-            cp = c & 0x1F;
-        }
-        else if ((c & 0xF0) == 0xE0) {
-            extra = 2;
-            cp = c & 0x0F;
-        }
-        else if ((c & 0xF8) == 0xF0) {
-            extra = 3;
-            cp = c & 0x07;
-        }
-        else {
-            return false;
-        }
-        if (i + extra >= name.size()) { // the sequence runs past the end
-            return false;
-        }
-        for (size_t k = 1; k <= extra; ++k) {
-            if ((name[i + k] & 0xC0) != 0x80) {
-                return false;
-            }
-            cp = (cp << 6) | (name[i + k] & 0x3F);
-        }
-        // Overlong forms, surrogates, beyond U+10FFFF and the C1 controls are not names.
-        const uint32_t least = extra == 1 ? 0x80 : (extra == 2 ? 0x800 : 0x10000);
-        if (cp < least || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF ||
-            (cp >= 0x80 && cp <= 0x9F))
-        {
-            return false;
-        }
-        i += extra + 1;
-    }
-    return true;
-}
-
 bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
 {
-    if (AppRenameAllowed(sdu)) {
-        return true;
-    }
     // 04 00 04 00 09 00 [id] [d1] [d2] 00 00 (3.1, control command 0x09). Only what the app uses,
     // with the values 3.1 and 8.30 document for it. d2 is 0, except for the tone volume.
     if (sdu.size() != 11 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00 ||
@@ -346,12 +284,7 @@ bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
         return false;
     }
     QueueData(sdu);
-    if (sdu[4] == 0x1A) {
-        Log(std::format("app renamed the AirPods ({} bytes)", sdu.size() - 9));
-    }
-    else {
-        Log(std::format("app sent setting 0x{:02X} = {:02X} {:02X}", sdu[6], sdu[7], sdu[8]));
-    }
+    Log(std::format("app sent setting 0x{:02X} = {:02X} {:02X}", sdu[6], sdu[7], sdu[8]));
     return true;
 }
 

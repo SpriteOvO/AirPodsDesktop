@@ -234,7 +234,6 @@ private Q_SLOTS:
     void AppliesAapControlSettings();
     void EncodesAapControlSettings();
     void ParsesAapDeviceInfo();
-    void EncodesAapRename();
     void AlertsOnLowBattery();
     void RejectsMalformedPackets();
     void RecognizesAirPods5();
@@ -2184,23 +2183,6 @@ void AirPodsDomainTests::ParsesAapDeviceInfo()
         QString::fromStdString(std::get<DeviceInfo>(*cjk).name), QString::fromUtf8("湊あくあ"));
     // No manufacturer, nothing to place the strings by.
     QVERIFY(!Parse(strings({0x04, 0x00, 0x04, 0x00, 0x1D, 0x00}, {"AirPods", "A3053"})));
-}
-
-void AirPodsDomainTests::EncodesAapRename()
-{
-    using namespace Core::Aap;
-    QCOMPARE(
-        EncodeRename("Test Pods"), (std::optional<std::vector<uint8_t>>{std::vector<uint8_t>{
-                                       0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, 0x09, 0x00, 'T',
-                                       'e', 's', 't', ' ', 'P', 'o', 'd', 's'}}));
-    // The length counts UTF-8 bytes.
-    const auto cjk = EncodeRename("湊");
-    QVERIFY(cjk.has_value());
-    QCOMPARE((*cjk)[7], uint8_t{3});
-    QVERIFY(!EncodeRename(""));
-    QVERIFY(!EncodeRename(std::string(kMaxNameBytes + 1, 'a')));
-    QVERIFY(EncodeRename(std::string(kMaxNameBytes, 'a')).has_value());
-    QVERIFY(!EncodeRename(std::string{"a"} + char{0x0A} + "b"));
 }
 
 void AirPodsDomainTests::EncodesAapControlSettings()

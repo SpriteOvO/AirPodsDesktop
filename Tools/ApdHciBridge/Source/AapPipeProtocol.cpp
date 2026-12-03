@@ -127,18 +127,6 @@ std::vector<uint8_t> EncodeDeviceInfo(const DeviceInfo &info)
     return out;
 }
 
-std::optional<std::string> RenamedTo(std::span<const uint8_t> sdu)
-{
-    // 04 00 04 00 1A 00 01 [length] 00 [UTF-8 name] (LinuxPods aap/rename.md).
-    if (sdu.size() < 10 || sdu[0] != 0x04 || sdu[1] != 0x00 || sdu[2] != 0x04 || sdu[3] != 0x00 ||
-        sdu[4] != 0x1A || sdu[5] != 0x00 || sdu[6] != 0x01 || sdu[8] != 0x00 ||
-        sdu[7] != sdu.size() - 9)
-    {
-        return std::nullopt;
-    }
-    return std::string(sdu.begin() + 9, sdu.end());
-}
-
 std::optional<std::vector<uint8_t>> ForApp(std::span<const uint8_t> sdu)
 {
     // 04 00 04 00 [opcode lo] [opcode hi] ...
@@ -164,16 +152,6 @@ bool ForwardToApp(std::span<const uint8_t> sdu)
 
 void ReplayCache::Put(std::span<const uint8_t> sdu)
 {
-    if (const auto name = RenamedTo(sdu)) {
-        const auto kept = _latest.find(0x001Du << 8);
-        if (kept != _latest.end()) {
-            if (auto info = ParseDeviceInfo(kept->second)) {
-                info->name = *name;
-                kept->second = EncodeDeviceInfo(*info);
-            }
-        }
-        return;
-    }
     const auto forApp = ForApp(sdu);
     if (!forApp) {
         return;

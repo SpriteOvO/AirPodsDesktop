@@ -79,12 +79,8 @@ struct DeviceInfo {
 std::optional<DeviceInfo> ParseDeviceInfo(std::span<const uint8_t> sdu);
 std::vector<uint8_t> EncodeDeviceInfo(const DeviceInfo &info);
 
-// A rename the app sent (opcode 0x001A, AapInjector::AppSduAllowed checked it): the new name.
-std::optional<std::string> RenamedTo(std::span<const uint8_t> sdu);
-
 // The latest AAP packet per kind (only ForApp ones, as ForApp gives them): per opcode, and for
-// control (0x0009) per setting id. A rename the app sent updates the kept device information,
-// since the AirPods do not answer one.
+// control (0x0009) per setting id.
 class ReplayCache
 {
 public:

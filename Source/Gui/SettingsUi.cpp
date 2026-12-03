@@ -306,15 +306,6 @@ QPushButton[cssClass="linkRow"] {
 QPushButton[cssClass="linkRow"]:hover { background: @rowHover; }
 QPushButton[cssClass="linkRow"]:pressed { background: @rowPressed; }
 
-QLineEdit {
-    min-height: 30px; max-height: 30px; padding: 0 10px; border-radius: 4px;
-    border: 1px solid @buttonBorder; border-bottom-color: @buttonBorderBottom;
-    background: @comboFill; color: @text; selection-background-color: @accent;
-}
-QLineEdit:hover { background: @comboHover; }
-QLineEdit:focus { background: @card; border-bottom: 2px solid @accent; }
-QLineEdit:disabled { color: @textTertiary; }
-
 QComboBox {
     min-height: 30px; max-height: 30px;
     padding: 0 0 0 11px; /* the 34px arrow (::drop-down) ends the padding box */

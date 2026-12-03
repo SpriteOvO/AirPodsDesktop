@@ -11,7 +11,8 @@
 #      Files, and the script still refuses a link or a folder not owned by SYSTEM/administrators.
 #   3. Registers the scheduled task "ApdHciBridge" (at startup, SYSTEM, restarted on failure)
 #      and starts it. If another bridge still holds the radio, the task's bridge waits for it.
-#   4. "usbip port --stash": the currently attached devices become persistent devices.
+#   4. "usbip port --stash": the currently attached devices become persistent devices. Refused
+#      unless the radio is attached on exactly one port.
 #   5. Puts Repair-Takeover.ps1, DeviceDriver.psm1 and takeover.json (the radio and the takeover
 #      package from Install-Takeover.ps1's state file) next to the bridge, so the app can repair
 #      the takeover elevated after another driver took the radio (8.24, 8.25).
@@ -44,6 +45,13 @@ $logDir = Join-Path $binDir 'logs'
 $usbip = 'C:\Program Files\USBip\usbip.exe'
 $taskName = 'ApdHciBridge'
 
+$exportUrl = '127.0.0.1:3240/1-1' # the bridge's default --busid on loopback
+
+# How many usbip ports hold the radio. One bridge serves one; a second is a leftover.
+function Get-RadioPortCount {
+    @((& $usbip port) -match [regex]::Escape($radioProfile.UsbIp)).Count
+}
+
 Start-Transcript -Path (Join-Path $backup 'bridge-task-install.log') -Force | Out-Null
 try {
     if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -52,12 +60,32 @@ try {
     if (-not (Test-Path $source)) { throw "Missing $source; build the bridge first." }
     if (-not (Test-Path $usbip)) { throw "Missing $usbip" }
 
-    # Re-running replaces the installed bridge, so stop the running copy first.
+    # Re-running replaces the installed bridge, so stop the running copy first, and wait until
+    # Windows has let go of the virtual radio it served. Killed with the radio attached, that port
+    # stayed for 25 s (2026-12-03, 8.32); the new bridge's attach then landed on a second port,
+    # BTHUSB refused a second adapter (System event 6, code 31), and both ports were stashed.
+    # Detach while the old bridge can still answer, so the session ends cleanly; usbip cannot
+    # detach a port whose bridge is gone or busy, so never wait on it for long.
+    # Only for an installed bridge: a first install takes the radio over from one run by hand.
+    $installed = @(Get-Process ApdHciBridge -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$binDir*" })
+    if ($installed.Count -gt 0 -and (Get-RadioPortCount) -gt 0) {
+        $detach = Start-Process $usbip -ArgumentList 'detach', '--all' -NoNewWindow -PassThru
+        if (-not $detach.WaitForExit(15000)) { 'usbip detach did not finish in 15 s; going on' }
+    }
     if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
         Stop-ScheduledTask -TaskName $taskName
     }
     Get-Process ApdHciBridge -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -like "$binDir*" } | Stop-Process -Force
+    if ($installed.Count -gt 0) {
+        # With no bridge listening, usbip's own retries fail instead of adding a port.
+        $deadline = (Get-Date).AddSeconds(60)
+        while ((Get-RadioPortCount) -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+        if ((Get-RadioPortCount) -gt 0) {
+            & $usbip port
+            throw 'The old virtual radio is still attached after 60 s. Restart Windows (the task starts the installed bridge at boot), then run this script again.'
+        }
+    }
     Start-Sleep 1
 
     # SYSTEM runs the exe and appends to the log: both folders must be real folders owned by
@@ -139,13 +167,19 @@ try {
     # "port --stash" stashes what is imported right now, so wait until the radio is attached
     # (it may be in the middle of moving from another bridge to the task's).
     $deadline = (Get-Date).AddSeconds(90)
-    while (-not ((& $usbip port) -match $radioProfile.UsbIp) -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+    while ((Get-RadioPortCount) -eq 0 -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
     "Imported devices now:"
     & $usbip port
-    if (-not ((& $usbip port) -match $radioProfile.UsbIp)) { throw 'The radio is not attached; nothing to stash. Run usbip attach -r 127.0.0.1 -b 1-1, then this script again.' }
+    $ports = Get-RadioPortCount
+    if ($ports -eq 0) { throw 'The radio is not attached; nothing to stash. Run usbip attach -r 127.0.0.1 -b 1-1, then this script again.' }
+    # Stashing two ports would attach the radio twice at every boot.
+    if ($ports -gt 1) { throw "The radio is attached on $ports ports; not stashing. Run usbip detach --all, restart the task, then this script again." }
     & $usbip port --stash
     "Persistent (stashed) devices:"
-    & $usbip list --stashed
+    $stashed = @(& $usbip list --stashed)
+    $stashed
+    $entries = @($stashed -match [regex]::Escape($exportUrl)).Count
+    if ($entries -ne 1) { throw "The stash holds $entries entries for $exportUrl, not 1." }
     'DONE'
 } catch {
     "FAILED: $($_.Exception.Message)"

@@ -95,7 +95,6 @@ public:
     // The app's AAP packets: only control commands (0x0009, 11 bytes, 3.1), only while the
     // channel is subscribed. Returns false when refused.
     static bool AppSduAllowed(std::span<const uint8_t> sdu);
-    static bool AppRenameAllowed(std::span<const uint8_t> sdu);
     bool SendAppSdu(std::span<const uint8_t> sdu);
 
     // An ACL link to the peer exists (it may not be encrypted yet).

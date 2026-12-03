@@ -149,14 +149,6 @@ std::optional<std::vector<uint8_t>> EncodeSetToneVolume(uint8_t level);
 // Nothing when the modes are fewer than two: press-and-hold needs two to switch between.
 std::optional<std::vector<uint8_t>> EncodeSetPressAndHoldModes(uint8_t modeBits);
 
-// The longest name the app gives the AirPods, in UTF-8 bytes. They keep 127 and cut a longer
-// one mid-character (LinuxPods aap/rename.md); 64 leaves room in Windows' and other hosts' lists.
-constexpr size_t kMaxNameBytes = 64;
-// Renames the AirPods: 04 00 04 00 1A 00 01 [length] 00 [UTF-8 name] (LinuxPods aap/rename.md,
-// tested there on AirPods Pro 3). Nothing for an empty or too long name, or one with control
-// characters. The AirPods do not answer; their next device information carries the name.
-std::optional<std::vector<uint8_t>> EncodeRename(std::string_view utf8Name);
-
 // The packets to send, in order. Off needs "allow off" (setting 0x34) first on several models
 // (Pro 3, Pro 2 USB-C), and the other models accept it too (3.1).
 std::vector<std::vector<uint8_t>> EncodeSetListeningMode(ListeningMode mode);

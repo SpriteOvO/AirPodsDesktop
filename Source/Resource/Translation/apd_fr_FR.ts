@@ -551,14 +551,6 @@ Profitez bien de tout ça.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Saved on the AirPods. Windows shows the new name after they reconnect.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Model number</source>
         <translation type="unfinished"></translation>
     </message>

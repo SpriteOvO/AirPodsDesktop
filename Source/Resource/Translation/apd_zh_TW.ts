@@ -551,14 +551,6 @@ Enjoy it all.</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <source>Saved on the AirPods. Windows shows the new name after they reconnect.</source>
-        <translation>名稱存在 AirPods 上，Windows 重新連線後才會更新。</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>重新命名</translation>
-    </message>
-    <message>
         <source>Model number</source>
         <translation>型號</translation>
     </message>

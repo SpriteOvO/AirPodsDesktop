@@ -284,23 +284,6 @@ std::optional<std::vector<uint8_t>> EncodeSetAdaptiveStrength(uint8_t level)
     return Control(0x2E, level);
 }
 
-std::optional<std::vector<uint8_t>> EncodeRename(std::string_view utf8Name)
-{
-    if (utf8Name.empty() || utf8Name.size() > kMaxNameBytes) {
-        return std::nullopt;
-    }
-    for (const char c : utf8Name) {
-        const auto b = static_cast<uint8_t>(c);
-        if (b < 0x20 || b == 0x7F) {
-            return std::nullopt;
-        }
-    }
-    std::vector<uint8_t> sdu{
-        0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, static_cast<uint8_t>(utf8Name.size()), 0x00};
-    sdu.insert(sdu.end(), utf8Name.begin(), utf8Name.end());
-    return sdu;
-}
-
 std::vector<uint8_t> EncodeSetSleepDetection(bool enabled)
 {
     return Control(0x35, enabled ? 0x01 : 0x02);

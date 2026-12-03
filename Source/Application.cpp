@@ -277,9 +277,6 @@ void ApdApplication::ConnectAirPodsManager()
         manager, &Core::AirPods::Manager::AapRepairFinished, _trayIcon.get(),
         &Gui::TrayIcon::AapRepairFinished);
     connect(
-        _trayIcon.get(), &Gui::TrayIcon::RenameRequested, manager,
-        [manager](const QString &name) { manager->Rename(name); });
-    connect(
         _trayIcon.get(), &Gui::TrayIcon::ConversationAwarenessRequested, manager,
         &Core::AirPods::Manager::SetConversationAwareness);
     connect(

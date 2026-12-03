@@ -37,7 +37,6 @@ class QCheckBox;
 class QComboBox;
 class QFrame;
 class QLabel;
-class QLineEdit;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
@@ -114,7 +113,6 @@ Q_SIGNALS:
     void SleepDetectionRequested(bool enabled);
     void OneBudNoiseCancellationRequested(bool enabled);
     void ToneVolumeRequested(uint8_t level);
-    void RenameRequested(const QString &name);
     // "Check for updates" on the About page found a newer release.
     void UpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
 
@@ -154,10 +152,8 @@ private:
     std::array<SettingsUi::NavRow *, 9> _nav{}; // Page order, without Home
 
     // AirPods info
-    QLabel *_nameTitle{nullptr}, *_nameHint{nullptr}, *_modelTitle{nullptr}, *_modelValue{nullptr},
+    QLabel *_nameTitle{nullptr}, *_nameValue{nullptr}, *_modelTitle{nullptr}, *_modelValue{nullptr},
         *_firmwareTitle{nullptr}, *_firmwareValue{nullptr};
-    QLineEdit *_nameEdit{nullptr};
-    SettingsUi::Button *_renameButton{nullptr};
 
     // Press and hold
     QLabel *_cycleTitle{nullptr}, *_cycleDescription{nullptr};
@@ -237,7 +233,6 @@ private:
     QWidget *BuildGeneral();
     QWidget *BuildAbout();
     QWidget *BuildAirPodsInfo();
-    void UpdateRenameButton();
     void ConnectSettings();
 
     void Retranslate();

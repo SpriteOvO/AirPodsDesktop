@@ -340,24 +340,6 @@ void Manager::SendAndRecordSetting(const std::vector<uint8_t> &sdu)
     }
 }
 
-bool Manager::Rename(const QString &name)
-{
-    const auto utf8 = name.trimmed().toStdString();
-    const auto sdu = Aap::EncodeRename(utf8);
-    if (!sdu.has_value()) {
-        return false;
-    }
-    LOG(Info, "AAP: rename the AirPods ({} bytes).", utf8.size());
-    SendAap(*sdu);
-    // The AirPods do not answer a rename; their next device information carries the name.
-    std::lock_guard<std::mutex> lock{_mutex};
-    if (_aap.channelUp && _aap.info.has_value()) {
-        _aap.info->name = utf8;
-        ReemitWithAapLocked();
-    }
-    return true;
-}
-
 void Manager::SetConversationAwareness(bool enabled)
 {
     LOG(Info, "AAP: set conversation awareness {}.", enabled);
@@ -522,8 +504,7 @@ State Manager::WithAap(State state) const
         place(state.pods.right, placement.right);
     }
     state.controls = _aap.controls;
-    // The name the AirPods keep: Windows shows the one it paired with until it reconnects, but a
-    // rename here reaches the AirPods at once.
+    // The name the AirPods keep, which an iPhone changes; Windows keeps the one it paired with.
     state.deviceInfo = _aap.info;
     if (_aap.info.has_value() && !_aap.info->name.empty()) {
         state.displayName = QString::fromStdString(_aap.info->name);

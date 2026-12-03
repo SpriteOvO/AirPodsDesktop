@@ -260,8 +260,6 @@ public:
     void SetConversationAwareness(bool enabled);
     void SetPersonalizedVolume(bool enabled);
     void SetPressAndHoldModes(uint8_t modeBits); // Aap::ModeBit() bits, at least two
-    // Renames the AirPods over AAP. False when the name cannot be sent (see Aap::EncodeRename).
-    bool Rename(const QString &name);
     void SetOneBudNoiseCancellation(bool enabled);
     void SetAdaptiveStrength(uint8_t level); // 0-100
     void SetSleepDetection(bool enabled);

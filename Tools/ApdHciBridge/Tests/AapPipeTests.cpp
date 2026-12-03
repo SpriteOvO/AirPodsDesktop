@@ -123,15 +123,14 @@ void FiltersDeviceInfo()
     Bytes noMaker{0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 'A', 0x00, 'B', 0x00};
     CHECK(!AapPipe::ForApp(noMaker));
 
-    // A rename the app sent replaces the kept name; the AirPods do not answer one.
+    // The cache keeps the device information as ForApp gives it; a rename is not kept.
     AapPipe::ReplayCache cache;
     cache.Put(DeviceInfoFromAirPods());
-    Bytes rename{0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, 0x04, 0x00, 'N', 'e', 'w', '!'};
-    cache.Put(rename);
+    cache.Put(Bytes{0x04, 0x00, 0x04, 0x00, 0x1A, 0x00, 0x01, 0x04, 0x00, 'N', 'e', 'w', '!'});
     const auto all = cache.All();
     CHECK(all.size() == 1);
-    const auto renamed = all.empty() ? std::nullopt : AapPipe::ParseDeviceInfo(all[0]);
-    CHECK(renamed && renamed->name == "New!" && renamed->modelNumber == "A3053");
+    const auto kept = all.empty() ? std::nullopt : AapPipe::ParseDeviceInfo(all[0]);
+    CHECK(kept && kept->name == "AirPods" && kept->modelNumber == "A3053");
     CHECK(!all.empty() && !Contains(all[0], "SERIAL"));
 }
 

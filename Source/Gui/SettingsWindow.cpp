@@ -28,7 +28,6 @@
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -734,30 +733,9 @@ QWidget *SettingsWindow::BuildAirPodsInfo()
     auto *card = MakeCard(page);
     card->setObjectName("cardAirPodsInfo");
 
-    // The name: title and hint, then the field with its button, as the slider rows are laid out.
-    auto *nameRow = new QWidget{card};
-    auto *nameLayout = new QVBoxLayout{nameRow};
-    nameLayout->setContentsMargins(16, 14, 16, 14);
-    nameLayout->setSpacing(6);
-    auto *texts = new QVBoxLayout;
-    texts->setSpacing(1);
-    _nameTitle = MakeLabel(nullptr, nameRow, "lbAirPodsName");
-    _nameHint = MakeHint(nameRow, "lbDescAirPodsName");
-    texts->addWidget(_nameTitle);
-    texts->addWidget(_nameHint);
-    nameLayout->addLayout(texts);
-    auto *field = new QHBoxLayout;
-    field->setSpacing(8);
-    _nameEdit = new QLineEdit{nameRow};
-    _nameEdit->setObjectName("leAirPodsName");
-    field->addWidget(_nameEdit, 1);
-    _renameButton = new Button{nameRow};
-    _renameButton->setObjectName("pbRename");
-    _renameButton->SetKind(Button::Kind::Accent);
-    field->addWidget(_renameButton);
-    nameLayout->addLayout(field);
-    card->layout()->addWidget(nameRow);
-
+    _nameValue = MakeLabel("secondary", nullptr, "lbAirPodsName");
+    _nameValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    card->layout()->addWidget(MakeRow(card, _nameTitle, nullptr, _nameValue));
     card->layout()->addWidget(MakeDivider(card));
     _modelValue = MakeLabel("secondary", nullptr, "lbAirPodsModel");
     _modelValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -768,30 +746,7 @@ QWidget *SettingsWindow::BuildAirPodsInfo()
     card->layout()->addWidget(MakeRow(card, _firmwareTitle, nullptr, _firmwareValue));
     layout->addWidget(card);
     layout->addStretch(1);
-
-    const auto rename = [this] {
-        if (_renameButton->isEnabled()) {
-            emit RenameRequested(_nameEdit->text().trimmed());
-            _nameEdit->clearFocus();
-        }
-    };
-    connect(_nameEdit, &QLineEdit::textChanged, this, [this] { UpdateRenameButton(); });
-    connect(_nameEdit, &QLineEdit::returnPressed, this, rename);
-    connect(_renameButton, &QPushButton::clicked, this, rename);
     return page;
-}
-
-void SettingsWindow::UpdateRenameButton()
-{
-    // The AirPods keep the name as UTF-8 bytes (Core::Aap::kMaxNameBytes).
-    const auto name = _nameEdit->text().trimmed();
-    const auto current = _state.has_value() && _state->deviceInfo.has_value()
-                             ? QString::fromStdString(_state->deviceInfo->name)
-                             : QString{};
-    const auto bytes = name.toUtf8().size();
-    _renameButton->setEnabled(
-        !name.isEmpty() && name != current &&
-        bytes <= static_cast<qsizetype>(Core::Aap::kMaxNameBytes));
 }
 
 QWidget *SettingsWindow::BuildAbout()
@@ -1131,14 +1086,10 @@ void SettingsWindow::UpdateAirPods()
     const auto info = _state.has_value() ? _state->deviceInfo : std::nullopt;
     _nav[8]->setEnabled(info.has_value());
     if (info.has_value()) {
-        const auto name = QString::fromStdString(info->name);
-        if (!_nameEdit->hasFocus()) {
-            _nameEdit->setText(name);
-        }
+        _nameValue->setText(QString::fromStdString(info->name));
         _modelValue->setText(QString::fromStdString(info->modelNumber));
         _firmwareValue->setText(QString::fromStdString(info->firmwareVersion));
     }
-    UpdateRenameButton();
     const bool anyAirPods = pressVisible || listeningVisible || accessVisible || info.has_value();
     _groupAirPods->setProperty("cssClass", anyAirPods ? "sectionTitle" : "sectionTitleDim");
     _groupAirPods->style()->unpolish(_groupAirPods);
@@ -1252,10 +1203,6 @@ void SettingsWindow::Retranslate()
 
     // AirPods info
     _nameTitle->setText(tr("Name"));
-    _nameHint->setText(
-        tr("Saved on the AirPods. Windows shows the new name after they reconnect."));
-    _nameEdit->setAccessibleName(tr("Name"));
-    _renameButton->setText(tr("Rename"));
     _modelTitle->setText(tr("Model number"));
     _firmwareTitle->setText(tr("Firmware version"));
 

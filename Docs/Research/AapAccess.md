@@ -1603,11 +1603,27 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 
 | 元件 | 內容 |
 |---|---|
-| bridge | app 可以送改名：格式逐位元組檢查，名稱 1–127 byte、合法 UTF-8、沒有控制字元（含 C1）。0x001D 只轉送名稱、型號、兩個版本，以「Apple Inc.」為錨點找出字串、丟掉未知的開頭、序號與加密資料後重組；改名被接受時，replay 快取裡的 0x001D 名稱一起更新 |
-| app | `Core::Aap::DeviceInfo`、`EncodeRename`（上限 64 byte）。名稱以 AirPods 自己保存的為優先顯示；設定視窗新增「AirPods 資訊」頁（名稱與「重新命名」、型號、版本） |
+| bridge | 0x001D 只轉送名稱、型號、兩個版本，以「Apple Inc.」為錨點找出字串、丟掉未知的開頭、序號與加密資料後重組 |
+| app | `Core::Aap::DeviceInfo`。名稱以 AirPods 自己保存的為優先顯示；設定視窗新增「AirPods 資訊」頁（名稱、型號、版本） |
 | 測試 | bridge 7 組、domain 74 項全過；UI 16 組 CTest 全過 |
 
-**實機（AirPods 5，17:08）：** 重新部署 bridge 後，app 在 AirPods 連上的同時收到裝置資訊：型號 `A3440`，兩個版本字串都是 `91.3431046004000000.29`，看起來不是 iOS 顯示的韌體版本格式（例如 `8A356`），待與 iPhone 上顯示的版本對照。改名在 AirPods 5 上是否有效，尚未實測。
+**實機（AirPods 5，17:08）：** 重新部署 bridge 後，app 在 AirPods 連上的同時收到裝置資訊：型號 `A3440`，兩個版本字串都是 `91.3431046004000000.29`，看起來不是 iOS 顯示的韌體版本格式（例如 `8A356`），待與 iPhone 上顯示的版本對照。
+
+**改名實測（AirPods 5，12-02 17:39 ～ 12-03 09:12）：** app 把名稱從「湊あくあ 的 AirPods」（24 byte）改成「結城昨日奈 的 AirPods」（27 byte），bridge 記錄 `app renamed the AirPods (27 bytes)`。隔天重新連線時 0x001D 從 253 byte 變成 256 byte，正好多 3 byte，表示 AirPods 已保存新名稱；之後 AirPods 切到 iPhone 再連回 Windows，0x001D 仍是 256 byte，iPhone 沒有把名稱寫回去。但各端顯示不跟著變：
+
+- Windows 重新連線時會送 Remote_Name_Request，只有作用中的 `BTHENUM\DEV_<位址>` 裝置節點名稱更新成新名稱；`BTHPORT\Parameters\Devices\<位址>\Name`、音訊端點（「耳機 (…)」）、Hands-Free、AVRCP 等配對時建立的項目都維持舊名。09:54 虛擬 radio 重新 attach（整個藍牙 stack 重新啟動）之後，`BTHPORT` 的 `Name`、MEDIA、音訊端點、Hands-Free、AVRCP 都換成新名稱，只剩一個舊的 Find My Hands-Free 端點維持舊名。所以 Windows 會跟上，但要等藍牙 stack 重新啟動（例如重新開機），只重新連線不夠（推論，未單獨以重開機驗證）。
+- iOS 仍顯示舊名稱。推測 Apple 裝置顯示的是跟 Apple 帳號同步的名稱，不讀 AirPods 保存的名稱（未證實）。要在 Apple 裝置上也改掉，得在 iPhone 改名。
+
+**結論：拿掉改名（12-03）。** 改名只改到 AirPods 自己：iPhone 繼續顯示舊名稱，Windows 要等藍牙 stack 重新啟動才換，使用者看到的效果是只做了一半。app 移除了改名的介面與 `EncodeRename`，「AirPods 資訊」頁的名稱只顯示、不能改；bridge 不再接受 app 送的 0x001A（測試確認會被拒絕），replay 快取也不再處理改名。上面的封包格式與實測結果留作紀錄。
+
+**重新部署後藍牙消失（12-03 09:37–09:55）：** 以 `Install-BridgeTask.ps1 -InjectAap` 換上新 bridge 後，Windows 沒有藍牙。經過：
+
+1. 部署前作用中的虛擬 radio 在 usbip Port 2。腳本直接結束舊 bridge，Port 2 卻又留了約 25 秒（Kernel-PnP 1010 在 09:37:58 才移除它與 42 個子裝置）。
+2. 新 bridge 09:37:33 開始 listen，usbip-win2 的 persistent attach 0.3 秒後就接上，落在 Port 1。BTHUSB 記下 System 事件 6「一次只支援一個使用中的藍牙介面卡」，Port 1 的虛擬 radio 停在錯誤代碼 31，bridge 一個 URB 都沒收到。
+3. 舊 Port 2 移除後 usbip 立刻重接 Port 2。bridge 一次只服務一條連線，這條的 OP_REQ_IMPORT 留在 backlog 沒人回，Port 2 變成 `USB\VID_0000&PID_0005`（裝置描述元驗證失敗）；`usbip detach --all` 也卡在它上面。
+4. 腳本最後的 `usbip port --stash` 正好在兩個 Port 都在時執行，stash 裡因此有兩筆 `127.0.0.1:3240/1-1`，下次開機會 attach 兩次。
+
+復原：停 bridge 後 `detach --all` 才跑完，再啟動工作，只剩一個 Port，09:54:52 收到 HCI Reset，AirPods 與 AAP 恢復。stash 仍有兩筆，要在只剩一個 Port 時以系統管理員再跑一次 `usbip port --stash`。修正 `Install-BridgeTask.ps1`：換掉已安裝的 bridge 前，先趁它還在時 `detach --all`（最多等 15 秒），結束它之後等到 `usbip port` 不再列出 radio（最多 60 秒，否則要求重開機、不換 bridge）；stash 前要求 radio 恰好在一個 Port 上，stash 後要求恰好一筆。bridge 對第二條連線不回應這點尚未修改。
 
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
