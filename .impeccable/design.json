@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T00:00:00Z",
+  "title": "Design System: AirPodsDesktop",
+  "extensions": {
+    "colorMeta": {
+      "accent-fallback": { "role": "primary", "displayName": "System Accent (fallback)", "canonical": "#0067C0", "tonalRamp": ["#001A33", "#002E5C", "#004585", "#0067C0", "#3A8AD6", "#79B1E6", "#B5D5F3", "#E3EEF8"] },
+      "accent-light-sample": { "role": "primary", "displayName": "Windows Default Accent, Light", "canonical": "#005FB8", "tonalRamp": ["#00182F", "#002C55", "#00427F", "#005FB8", "#1A6FC0", "#5C9AD6", "#A6C8EA", "#E3EEF8"] },
+      "accent-dark-sample": { "role": "primary", "displayName": "Windows Default Accent, Dark", "canonical": "#60CDFF", "tonalRamp": ["#003049", "#004D73", "#006E9F", "#1A9FD9", "#60CDFF", "#7AD5FF", "#B3E7FF", "#E6F7FF"] },
+      "success": { "role": "tertiary", "displayName": "Battery Green", "canonical": "#0F7B0F", "tonalRamp": ["#052905", "#0A4A0A", "#0F7B0F", "#2E9A2E", "#6CCB5F", "#A8E8A8", "#C8F5C0", "#ECFBE8"] },
+      "critical": { "role": "tertiary", "displayName": "Critical Red", "canonical": "#C42B1C", "tonalRamp": ["#3B0D08", "#6B1A11", "#9E2316", "#C42B1C", "#E0594C", "#FF99A4", "#FBE3E5", "#FDF1F2"] },
+      "notice": { "role": "tertiary", "displayName": "Notice Amber", "canonical": "#FFF4CE", "tonalRamp": ["#2B2208", "#433519", "#5C4A22", "#6B4B00", "#B08A1E", "#F2DC8F", "#FFF4CE", "#FFFBEB"] },
+      "window": { "role": "neutral", "displayName": "Window Ground", "canonical": "#F3F3F3", "tonalRamp": ["#1A1A1A", "#202020", "#2B2B2B", "#5F5F5F", "#8A8A8A", "#E5E5E5", "#F3F3F3", "#FDFDFD"] },
+      "card": { "role": "neutral", "displayName": "Card Surface", "canonical": "#FDFDFD" },
+      "card-border": { "role": "neutral", "displayName": "Card Hairline", "canonical": "#E5E5E5" },
+      "text": { "role": "neutral", "displayName": "Ink", "canonical": "#1A1A1A" },
+      "text-secondary": { "role": "neutral", "displayName": "Secondary Ink", "canonical": "#5F5F5F" },
+      "text-tertiary": { "role": "neutral", "displayName": "Tertiary Ink", "canonical": "#8A8A8A" },
+      "segment-track": { "role": "neutral", "displayName": "Segment Track", "canonical": "#F3F3F3" },
+      "battery-track": { "role": "neutral", "displayName": "Battery Track", "canonical": "#E0E0E0" },
+      "toggle-off": { "role": "neutral", "displayName": "Toggle Off", "canonical": "#E6E6E6" },
+      "sheet-surface": { "role": "neutral", "displayName": "iOS Sheet Surface", "canonical": "#FFFFFF" },
+      "sheet-battery": { "role": "tertiary", "displayName": "iOS Battery Green", "canonical": "#34C759" },
+      "sheet-battery-alarm": { "role": "tertiary", "displayName": "iOS Battery Red", "canonical": "#FF3B30" }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page Title", "purpose": "Settings window breadcrumb." },
+      "title": { "displayName": "Title", "purpose": "A popup's device name, one line, ellipsized." },
+      "body": { "displayName": "Body", "purpose": "Stylesheet default for every widget." },
+      "section": { "displayName": "Section", "purpose": "Card and section headings." },
+      "label": { "displayName": "Label", "purpose": "Status lines, ring labels, mode and toggle names, hints, on/off values." },
+      "figure": { "displayName": "Figure", "purpose": "Battery percentages, tabular numerals." }
+    },
+    "shadows": [
+      { "name": "popup", "value": "0 16px 40px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.08)", "purpose": "Control Center, overflow menu, toasts. Dark: .5 / .3." },
+      { "name": "thumb", "value": "0 1px 3px rgba(0,0,0,.14)", "purpose": "The noise control's sliding thumb." }
+    ],
+    "motion": [
+      { "name": "ring-fill", "value": "360ms cubic-bezier(.16,1,.3,1)", "purpose": "Battery rings fill from empty when the popup opens." },
+      { "name": "segment-slide", "value": "220ms cubic-bezier(.16,1,.3,1)", "purpose": "Noise control thumb in the Control Center (settings window: 300ms OutBack)." },
+      { "name": "popup-open", "value": "180ms cubic-bezier(.16,1,.3,1), translateY(8px) and opacity", "purpose": "Control Center open and close." },
+      { "name": "charge-sweep", "value": "2.8s linear infinite", "purpose": "Lighter-green sweep inside a charging ring." },
+      { "name": "flyout-reveal", "value": "170ms OutCubic, settles 6px", "purpose": "Combo box flyouts." },
+      { "name": "page-slide", "value": "320ms cubic-bezier(0.1,0.9,0.2,1); fade 250ms from 80ms", "purpose": "Settings window page navigation." },
+      { "name": "sheet-in", "value": "500ms OutExpo", "purpose": "iOS device popup slides in; out 250ms InCubic; scene cross-fade 500ms InOutSine." }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Standard Button",
+      "kind": "button",
+      "refersTo": "button-standard",
+      "description": "Quiet Fluent button with a darker bottom edge.",
+      "html": "<button class=\"ds-btn\">Quick connect</button>",
+      "css": ".ds-btn { background: #FBFBFB; color: #1A1A1A; border: 1px solid #E5E5E5; border-bottom-color: #CCCCCC; border-radius: 6px; height: 32px; padding: 0 12px; font: 13px 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; } .ds-btn:hover { background: #F6F6F6; } .ds-btn:active { background: #EDEDED; color: #5F5F5F; } .ds-btn:focus-visible { outline: 2px solid #005FB8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Accent Button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "The single forward action, filled with the system accent.",
+      "html": "<button class=\"ds-btn-accent\">Connect</button>",
+      "css": ".ds-btn-accent { background: #005FB8; color: #FFFFFF; border: 1px solid #005FB8; border-radius: 6px; height: 32px; padding: 0 12px; font: 13px 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; } .ds-btn-accent:hover { background: #1A6FC0; } .ds-btn-accent:active { background: color-mix(in srgb, #005FB8 80%, #F3F3F3); } .ds-btn-accent:focus-visible { outline: 2px solid #005FB8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Link Row",
+      "kind": "nav",
+      "refersTo": "link-row",
+      "description": "48px settings row inside a card, chevron at the end.",
+      "html": "<div class=\"ds-card-6\"><button class=\"ds-row\"><span>Noise control</span><svg viewBox=\"0 0 12 12\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 2l4 4-4 4\"/></svg></button></div>",
+      "css": ".ds-card-6 { background: #FDFDFD; border: 1px solid #E5E5E5; border-radius: 6px; overflow: hidden; width: 320px; } .ds-row { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0 16px; background: transparent; border: 0; color: #1A1A1A; font: 14px 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; } .ds-row:hover { background: #F6F6F6; } .ds-row:active { background: #EDEDED; } .ds-row svg { color: #5F5F5F; }"
+    },
+    {
+      "name": "Battery Ring",
+      "kind": "custom",
+      "refersTo": "battery-ring",
+      "description": "76px ring, green arc (red at 20% or below), percentage in tabular figures, label below; Apple's still sits inside.",
+      "html": "<div class=\"ds-pod\"><svg viewBox=\"0 0 76 76\" width=\"76\" height=\"76\"><circle cx=\"38\" cy=\"38\" r=\"32\" fill=\"none\" stroke=\"#E0E0E0\" stroke-width=\"6\"/><circle cx=\"38\" cy=\"38\" r=\"32\" fill=\"none\" stroke=\"#0F7B0F\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-dasharray=\"201.06\" stroke-dashoffset=\"44.2\" transform=\"rotate(-90 38 38)\"/></svg><div class=\"ds-pct\">78%</div><div class=\"ds-lbl\">Left</div></div>",
+      "css": ".ds-pod { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; } .ds-pct { font: 600 15px/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif; font-variant-numeric: tabular-nums; color: #1A1A1A; } .ds-lbl { font: 12px/1.3 'Segoe UI Variable Text','Segoe UI',sans-serif; color: #5F5F5F; }"
+    },
+    {
+      "name": "Noise Control",
+      "kind": "custom",
+      "refersTo": "noise-segment-track",
+      "description": "Four-way segmented control; chosen mode's icon in an accent disc, thumb slides.",
+      "html": "<div class=\"ds-seg\"><button><span class=\"ds-ico\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\"><circle cx=\"10\" cy=\"7.3\" r=\"2.75\" fill=\"currentColor\"/><path d=\"M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z\" fill=\"currentColor\"/></svg></span>Off</button><button><span class=\"ds-ico\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\"><circle cx=\"10\" cy=\"7.6\" r=\"2.4\" fill=\"currentColor\"/><path d=\"M5.6 14.8c0-2.7 2-4.5 4.4-4.5s4.4 1.8 4.4 4.5\" fill=\"currentColor\"/><circle cx=\"10\" cy=\"10\" r=\"9.1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\"/></svg></span>Noise cancellation</button><button aria-checked=\"true\"><span class=\"ds-ico\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\"><circle cx=\"10\" cy=\"7.6\" r=\"2.4\" fill=\"currentColor\"/><path d=\"M5.6 14.8c0-2.7 2-4.5 4.4-4.5s4.4 1.8 4.4 4.5\" fill=\"currentColor\"/><circle cx=\"10\" cy=\"10\" r=\"9.1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-dasharray=\"0.1 2.85\"/></svg></span>Transparency</button></div>",
+      "css": ".ds-seg { display: grid; grid-template-columns: repeat(3, 1fr); background: #F3F3F3; border-radius: 12px; padding: 3px; width: 320px; } .ds-seg button { border: 0; background: transparent; color: #5F5F5F; font: 12px/1.25 'Segoe UI Variable Text','Segoe UI',sans-serif; padding: 8px 2px 7px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 9px; cursor: pointer; } .ds-seg button:hover { color: #1A1A1A; } .ds-seg button:active { background: #EDEDED; } .ds-seg button[aria-checked=true] { background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,.14); color: #1A1A1A; font-weight: 600; } .ds-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; } .ds-seg button[aria-checked=true] .ds-ico { background: #005FB8; color: #FFFFFF; } .ds-seg button:focus-visible { outline: 2px solid #005FB8; }"
+    },
+    {
+      "name": "Round Toggle",
+      "kind": "custom",
+      "refersTo": "round-toggle-on",
+      "description": "48px disc toggle, accent when on, name and value below.",
+      "html": "<button class=\"ds-tg\" aria-pressed=\"true\"><span class=\"ds-disc\"><svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 10h2.5l2-5 3 10 2.5-7 1.5 2H18\"/></svg></span><span>Low audio latency</span><span class=\"ds-s\">On</span></button>",
+      "css": ".ds-tg { border: 0; background: transparent; color: #1A1A1A; display: inline-flex; flex-direction: column; align-items: center; gap: 6px; font: 12px/1.3 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; width: 100px; } .ds-disc { width: 48px; height: 48px; border-radius: 50%; background: #E6E6E6; display: grid; place-items: center; transition: background .15s, transform .1s; } .ds-tg:hover .ds-disc { background: #DCDCDC; } .ds-tg[aria-pressed=true] .ds-disc { background: #005FB8; color: #FFFFFF; } .ds-tg[aria-pressed=true]:hover .ds-disc { background: #1A6FC0; } .ds-tg:active .ds-disc { transform: scale(.96); } .ds-s { color: #5F5F5F; margin-top: -6px; } .ds-tg:focus-visible { outline: 2px solid #005FB8; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "card",
+      "refersTo": "notice",
+      "description": "Inline banner when the AAP channel does not respond, with a fix.",
+      "html": "<div class=\"ds-notice\"><p>Can't read AirPods settings: the control channel isn't responding.</p><button class=\"ds-btn\">Repair</button></div>",
+      "css": ".ds-notice { display: flex; gap: 10px; align-items: center; background: #FFF4CE; border: 1px solid #F2DC8F; color: #6B4B00; border-radius: 10px; padding: 9px 10px; font: 12px 'Segoe UI Variable Text','Segoe UI',sans-serif; width: 330px; } .ds-notice p { margin: 0; flex: 1; } .ds-btn { background: #FBFBFB; color: #1A1A1A; border: 1px solid #E5E5E5; border-bottom-color: #CCCCCC; border-radius: 6px; height: 32px; padding: 0 12px; font: 13px 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; } .ds-btn:hover { background: #F6F6F6; }"
+    },
+    {
+      "name": "Combo Box",
+      "kind": "input",
+      "refersTo": "combo-box",
+      "description": "30px Fluent combo with bevel border and drawn chevron.",
+      "html": "<button class=\"ds-combo\"><span>Follow system</span><svg viewBox=\"0 0 12 12\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 4.5l4 4 4-4\"/></svg></button>",
+      "css": ".ds-combo { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 180px; height: 30px; padding: 0 11px; border-radius: 4px; border: 1px solid #E5E5E5; border-bottom-color: #CCCCCC; background: #FBFBFB; color: #1A1A1A; font: 14px 'Segoe UI Variable Text','Segoe UI',sans-serif; cursor: pointer; } .ds-combo:hover { background: #F6F6F6; } .ds-combo:active { background: #F5F5F5; color: #5F5F5F; } .ds-combo:focus-visible { outline: 2px solid #005FB8; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The iPhone's Sheet, Living Like a Windows Window",
+    "overview": "AirPodsDesktop wears the Windows 11 Fluent system the shell already wears: a light-grey or near-black window ground, near-white or charcoal cards drawn with a single hairline, Segoe UI Variable with the locale's own CJK UI face, and the user's system accent as the only chromatic voice. Inside that frame it shows what an iPhone shows about AirPods: Apple's own renders and stills, battery as rings and pills in green and red, listening modes as a person inside a solid, dotted or half-and-half ring. The Windows half decides how windows, cards, buttons and type behave; the iPhone half decides what the AirPods' state looks like.\n\nSurfaces are small, glanced at mid-task from the notification area, and dismissed. Density is compact Windows density (32px buttons, 48px rows, 12-14px labels), and the AirPods' state always leads before any control. Every surface holds connected, disconnected, partial (one pod in the case), charging, low-battery and AAP-unavailable states, in light and dark, with translated strings that run longer than English.\n\nOne surface stays deliberately iOS: the case-open device popup (`MainWindow`) is a 32px-radius sheet on Apple's own system greys, with iOS battery pills and an iOS segmented control. It is recorded as it is; new tray surfaces join the Fluent side.",
+    "keyCharacteristics": [
+      "Fluent window and card layering; one hairline per card, no heavy chrome.",
+      "System accent is the only chromatic UI color; green and red belong to battery only.",
+      "Apple's own AirPods artwork, unedited, sits inside the battery read-outs.",
+      "Tabular numerals on every percentage.",
+      "Unavailable capabilities stay visible, dimmed, with a reason."
+    ],
+    "rules": [
+      { "name": "The Borrowed Accent Rule", "body": "The app owns no brand color. Any accent fill is the user's Windows accent, read at runtime; a hard-coded blue is a fallback, never a choice.", "section": "colors" },
+      { "name": "The Battery Owns Green Rule", "body": "Green and red mean charge level. A toggle, a success message or a mode never borrows them.", "section": "colors" },
+      { "name": "The No Broken Word Rule", "body": "CJK labels use `word-break: keep-all` and break only at authored points (zero-width spaces in Japanese strings); a label that cannot fit changes the layout, it is never cut mid-word.", "section": "typography" },
+      { "name": "The Float Earns Shadow Rule", "body": "Only a surface above other windows, or the one moving thumb, casts a shadow. Cards never do.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do take every chromatic UI fill from the system accent, with its contrast foreground, and mix it 10% / 20% toward the window ground for hover / pressed.",
+      "Do read tokens from `Fluent::Current()` in Qt; a new surface reuses the window, card, hairline, ink and row tokens rather than inventing greys.",
+      "Do keep an unavailable AAP setting on screen, dimmed to 45% with an em-dash value, and say why with the notice and a way to fix it.",
+      "Do put Apple's own renders and stills, unedited, wherever a pod or case is pictured.",
+      "Do use tabular numerals for every percentage, and let CJK labels wrap at authored break points, re-laying a control (4-up to 2x2) before breaking a word.",
+      "Do give every pressable element a pressed state, and a 2px accent focus outline."
+    ],
+    "donts": [
+      "Don't use battery green or critical red for anything but charge level and the danger action.",
+      "Don't hide a control because the AirPods, the bridge or AAP is missing.",
+      "Don't depend on Windows 11-only effects (Mica, acrylic) for a surface to work; the ground is a flat token.",
+      "Don't put shadows on cards; only floating surfaces and the segment thumb cast them.",
+      "Don't carry the iOS sheet's 32px radius and Apple greys into new tray or settings surfaces; those join the Fluent side."
+    ]
+  }
+}
