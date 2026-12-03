@@ -295,9 +295,6 @@ private:
     std::optional<Core::AirPods::State> _state;
     std::array<QString, 3> _names;
     QString _disconnected, _boundName, _low;
-    // The model's own still (Apple's case picture) for the header, as the popup shows it (F28).
-    QString _stillPath;
-    QPixmap _still;
 };
 
 //

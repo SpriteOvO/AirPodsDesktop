@@ -167,7 +167,7 @@ components:
 
 **Creative North Star: "The iPhone's Sheet, Living Like a Windows Window"**
 
-AirPodsDesktop wears the Windows 11 Fluent system the shell already wears: a light-grey or near-black window ground, near-white or charcoal cards drawn with a single hairline, Segoe UI Variable with the locale's own CJK UI face, and the user's system accent as the only chromatic voice. Inside that frame it shows what an iPhone shows about AirPods: Apple's own renders and stills, battery as rings and pills in green and red, listening modes as a person inside a solid, dotted or half-and-half ring. The Windows half decides how windows, cards, buttons and type behave; the iPhone half decides what the AirPods' state looks like.
+AirPodsDesktop wears the Windows 11 Fluent system the shell already wears: a light-grey or near-black window ground, near-white or charcoal cards drawn with a single hairline, Segoe UI Variable with the locale's own CJK UI face, and the user's system accent as the only chromatic voice. Inside that frame it shows what an iPhone shows about AirPods: Apple's own renders and stills as the popup's scene, drawn glyphs wherever a pod or case is an icon, battery as rings and pills in green and red, listening modes as a person inside a solid, dotted or half-and-half ring. The Windows half decides how windows, cards, buttons and type behave; the iPhone half decides what the AirPods' state looks like.
 
 Surfaces are small, glanced at mid-task from the notification area, and dismissed. Density is compact Windows density (32px buttons, 48px rows, 12-14px labels), and the AirPods' state always leads before any control. Every surface holds connected, disconnected, partial (one pod in the case), charging, low-battery and AAP-unavailable states, in light and dark, with translated strings that run longer than English.
 
@@ -273,7 +273,7 @@ Quiet Windows buttons; the accent appears only on the single forward action.
 - **Switch:** Fluent toggle switch, 11.5px-radius track; off is outlined (`#9A9A9A`) with a 14px knob, on fills with accent and a 16px knob.
 
 ### Battery Rings (signature)
-The iPhone battery widget, drawn in Fluent ink. Three 76px rings (left, right, case) with the model's own Apple still centered inside (46px pods, 34px case), percentage below in Figure type, label below that. Arc in battery green, red at 20% or below when not charging, with the label extended ("Case · Low"). Charging adds a bolt before the percentage and a slow 2.8s sweep of a lighter green inside the filled arc. A pod in the case says so in its label. Disconnected: dashed track, em-dash figure, still at 35% opacity in greyscale. Rings fill from empty when the popup opens: 360ms, `cubic-bezier(.16,1,.3,1)`.
+The iPhone battery widget, drawn in Fluent ink. Three 76px rings (left, right, case) with a drawn pod or case glyph centered inside (never Apple's pictures) and the percentage below in Figure type; no label, the glyph names the part. Arc in battery green, red at 20% or below when not charging; the accessible name carries "Low". Charging adds a bolt before the percentage and a slow 2.8s sweep of a lighter green inside the filled arc. Disconnected: dashed track, em-dash figure, glyph at 35% opacity. Rings fill from empty when the popup opens: 360ms, `cubic-bezier(.16,1,.3,1)`.
 
 **Which battery drawing where.** Rings belong to the glance surfaces, the device popup and the Control Center, where the battery is the point of the surface. The settings window's device card uses a slim 3px bar under each figure, because there the battery is a header above settings, not the subject. Every drawing follows one rule: green, red at 20% or below when not charging, the word "Low" (or a "!" mark where there is no room for the word) next to a low figure, a bolt while charging.
 
@@ -298,7 +298,7 @@ The card that reports quick connect beside the tray belongs to the device popup'
 - **Do** take every chromatic UI fill from the system accent, with its contrast foreground, and mix it 10% / 20% toward the window ground for hover / pressed.
 - **Do** read tokens from `Fluent::Current()` in Qt; a new surface reuses the window, card, hairline, ink and row tokens rather than inventing greys.
 - **Do** keep an unavailable AAP setting on screen, dimmed to 45% with an em-dash value, and say why with the notice and a way to fix it.
-- **Do** put Apple's own renders and stills, unedited, wherever a pod or case is pictured.
+- **Do** put Apple's own renders and stills, unedited, in the popup's scene, where the AirPods are the subject. Anywhere a pod or case is an icon (the Control Center rings, the settings device card), draw a glyph instead.
 - **Do** use tabular numerals for every percentage, and let CJK labels wrap at authored break points, re-laying a control (4-up to 2x2) before breaking a word.
 - **Do** give every pressable element a pressed state, and a 2px accent focus outline.
 

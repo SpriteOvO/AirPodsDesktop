@@ -1138,18 +1138,6 @@ DeviceCard::DeviceCard(QWidget *parent) : QFrame{parent}
 void DeviceCard::SetState(const std::optional<Core::AirPods::State> &state)
 {
     _state = state;
-    QString path;
-    if (_state.has_value() && _state->model != Core::AirPods::Model::Unknown) {
-        const auto directory =
-            GetAnimationPresentation(_state->model, _state->color).StillDirectory();
-        if (!directory.isEmpty()) {
-            path = directory + QStringLiteral("/Case.png");
-        }
-    }
-    if (path != _stillPath) {
-        _stillPath = path;
-        _still = path.isEmpty() ? QPixmap{} : QPixmap{path};
-    }
     Relayout();
     update();
 }
@@ -1232,21 +1220,10 @@ void DeviceCard::paintEvent(QPaintEvent *event)
     const QFontMetricsF nameMetrics{nameFont};
     const qreal nameWidth = std::min<qreal>(nameMetrics.horizontalAdvance(name), width() - 80);
     const qreal headerLeft = (width() - (34 + 10 + nameWidth)) / 2;
-    if (!_still.isNull()) {
-        // Apple's still, fitted to the glyph's box.
-        const QSizeF size = QSizeF{_still.size()}.scaled(QSizeF{34, 29}, Qt::KeepAspectRatio);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(
-            QRectF{
-                headerLeft + (34 - size.width()) / 2, 14 + (29 - size.height()) / 2, size.width(),
-                size.height()},
-            _still, QRectF{_still.rect()});
-    }
-    else {
-        PaintSvg(
-            painter, QRectF{headerLeft, 14, 34, 29}, Icons::kAirPods, "0 0 40 34", f.textTertiary,
-            1.3, f.card);
-    }
+    // A drawn glyph, like the rest of the window's icons; Apple's pictures stay in the popup.
+    PaintSvg(
+        painter, QRectF{headerLeft, 14, 34, 29}, Icons::kAirPods, "0 0 40 34", f.textTertiary, 1.3,
+        f.card);
     painter.setFont(nameFont);
     painter.setPen(f.text);
     painter.drawText(
