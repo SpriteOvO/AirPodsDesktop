@@ -56,8 +56,9 @@ public:
     void Disconnect();
     void Unbind();
     void VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
-    // Route C: another driver took the bridge's radio (or gave it back); offers the repair.
-    void SetAapRadioTaken(bool taken);
+    // Route C: whether the AirPods' own settings can be used, and why not; offers the repair
+    // when another driver took the bridge's radio.
+    void SetAapAvailability(Core::Aap::Availability availability);
     void AapRepairFinished(Core::Aap::RepairResult result);
     void ShowContextMenu(const QPoint &position);
 
@@ -104,6 +105,7 @@ private:
     QMenu *_menuPressAndHold = new TrayMenu{this};
     std::array<QAction *, 4> _actionPressAndHold{}; // in Core::Aap::ListeningMode order
     uint8_t _pendingPressAndHold{0}; // picks while the setting is unknown, until there are two
+    Core::Aap::Availability _aapAvailability{Core::Aap::Availability::NoBridge};
     QMenu *_menuAudio = new TrayMenu{this};
     QAction *_actionPersonalizedVolume = new QAction{this};
     QAction *_actionConversationAwareness = new QAction{this};

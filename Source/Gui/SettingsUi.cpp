@@ -201,6 +201,8 @@ Fluent Fluent::Current()
         f.segmentDotHover = QColor{"#E4E4E4"};
         f.batteryTrack = QColor{"#E0E0E0"};
         f.success = QColor{"#0F7B0F"};
+        f.cautionFill = QColor{"#FFF4CE"};
+        f.cautionBorder = QColor{"#F0DFA6"};
         f.critical = QColor{"#C42B1C"};
         f.captionHover = QColor{0, 0, 0, 15};
         f.windowBorder = QColor{"#CFCFCF"};
@@ -256,6 +258,8 @@ Fluent Fluent::Current()
         f.segmentDotHover = QColor{"#3A3A3A"};
         f.batteryTrack = QColor{"#3A3A3A"};
         f.success = QColor{"#6CCB5F"};
+        f.cautionFill = QColor{"#433519"};
+        f.cautionBorder = QColor{"#5C4A22"};
         f.critical = QColor{"#FF99A4"};
         f.captionHover = QColor{255, 255, 255, 15};
         f.windowBorder = QColor{"#3A3A3A"};
@@ -285,6 +289,8 @@ QFrame[cssClass="fluentDivider"] {
 }
 QLabel { background: transparent; color: @text; }
 QLabel[cssClass="rowHint"], QLabel[cssClass="secondary"] { font-size: 12px; color: @textSecondary; }
+QFrame[cssClass="aapNotice"] { background: @cautionFill; border: 1px solid @cautionBorder; border-radius: 6px; }
+QFrame[cssClass="aapNotice"] QLabel { font-size: 13px; color: @text; background: transparent; border: none; }
 QLabel[cssClass="sectionTitle"] { font-size: 13px; font-weight: 600; padding: 0 2px; }
 QLabel[cssClass="sectionTitleDim"] {
     font-size: 13px; font-weight: 600; padding: 0 2px; color: @textTertiary;
@@ -344,6 +350,8 @@ QComboBox QAbstractItemView, QWidget#apdComboPopup QAbstractItemView {
         {"@comboFill", f.comboFill},
         {"@comboHover", f.comboHover},
         {"@comboPressed", f.comboPressed},
+        {"@cautionFill", f.cautionFill},
+        {"@cautionBorder", f.cautionBorder},
     };
     for (const auto &[token, color] : tokens) {
         sheet.replace(QString::fromLatin1(token), Css(color));
@@ -386,8 +394,8 @@ const char *const kSpeakerLoud = R"(<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d
 // that is half of each (adaptive).
 const std::array<const char *, 4> kModes{
     R"svg(<g transform="translate(10 10) scale(1.32) translate(-10 -10.8)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g>)svg",
-    R"svg(<g transform="translate(10 10.2) scale(0.94) translate(-10 -10.4)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g><circle cx="10" cy="10" r="9.1" stroke-width="1.3"/>)svg",
-    R"svg(<g transform="translate(10 10.2) scale(0.94) translate(-10 -10.4)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g><circle cx="10" cy="10" r="9.1" stroke-width="1.5" stroke-dasharray="0.1 2.85"/>)svg",
+    R"svg(<g transform="translate(10 10.2) scale(0.94) translate(-10 -10.4)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g><circle cx="10" cy="10" r="8.9" stroke-width="1.8"/>)svg",
+    R"svg(<g transform="translate(10 10.2) scale(0.94) translate(-10 -10.4)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g><circle cx="10" cy="10" r="9" stroke-width="2.1" stroke-dasharray="0.1 3.4"/>)svg",
     R"svg(<g transform="translate(10 10.2) scale(0.94) translate(-10 -10.4)"><circle cx="10" cy="7.3" r="2.75" fill="currentColor" stroke="none"/><path d="M4.9 15.4c0-3 2.3-5 5.1-5s5.1 2 5.1 5c0 .6-.4 1-1 1H5.9c-.6 0-1-.4-1-1z" fill="currentColor" stroke="none"/></g><path d="M10 .9a9.1 9.1 0 0 0 0 18.2" stroke-width="1.3"/><path d="M10 .9a9.1 9.1 0 0 1 0 18.2" stroke-width="1.5" stroke-dasharray="0.1 2.85"/>)svg",
 };
 const std::array<const char *, 3> kParts{
@@ -987,16 +995,35 @@ CycleFooter::CycleFooter(QWidget *parent) : QWidget{parent}
 }
 
 void CycleFooter::SetContent(
-    const QString &prefix, const QStringList &modes, const QString &warning)
+    const QString &prefix, const QStringList &modes, const QString &note, bool warning)
 {
     _prefix = prefix;
     _modes = modes;
-    _warning = warning;
+    _warning = note;
+    _noteIsWarning = warning;
     QStringList spoken{prefix};
     spoken.push_back(modes.join(QStringLiteral(", ")));
     setAccessibleName(spoken.join(QLatin1Char(' ')));
+    HoldWrappedHeight();
     updateGeometry();
     update();
+}
+
+void CycleFooter::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    HoldWrappedHeight();
+}
+
+void CycleFooter::HoldWrappedHeight()
+{
+    if (width() <= 0) {
+        return;
+    }
+    const int needed = heightForWidth(width());
+    if (minimumHeight() != needed) {
+        setMinimumHeight(needed);
+    }
 }
 
 std::vector<CycleFooter::Item> CycleFooter::Layout(int width) const
@@ -1080,7 +1107,7 @@ void CycleFooter::paintEvent(QPaintEvent *)
                 Icons::kLoop, "0 0 16 16", f.textTertiary, 1.4);
             break;
         case 4:
-            painter.setPen(f.critical);
+            painter.setPen(_noteIsWarning ? f.critical : f.textSecondary);
             painter.drawText(
                 item.rect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextDontClip, item.text);
             break;
@@ -1109,6 +1136,12 @@ void DeviceCard::SetState(const std::optional<Core::AirPods::State> &state)
 void DeviceCard::SetBoundName(QString name)
 {
     _boundName = std::move(name);
+    update();
+}
+
+void DeviceCard::SetLowText(QString low)
+{
+    _low = std::move(low);
     update();
 }
 
@@ -1164,9 +1197,17 @@ void DeviceCard::paintEvent(QPaintEvent *event)
 
     // Header: the AirPods and their name, centred.
     const QFont nameFont = SizedFont(font(), 16, QFont::DemiBold);
-    const QString name = _state.has_value() && !_state->displayName.isEmpty()
-                             ? _state->displayName
-                             : (_boundName.isEmpty() ? QStringLiteral("AirPods") : _boundName);
+    // The AirPods' own name, else the bound one, else at least the model, as the popup shows.
+    QString name = _state.has_value() ? _state->displayName : QString{};
+    if (name.isEmpty()) {
+        name = _boundName;
+    }
+    if (name.isEmpty() && _state.has_value() && _state->model != Core::AirPods::Model::Unknown) {
+        name = Helper::ToString(_state->model);
+    }
+    if (name.isEmpty()) {
+        name = QStringLiteral("AirPods");
+    }
     const QFontMetricsF nameMetrics{nameFont};
     const qreal nameWidth = std::min<qreal>(nameMetrics.horizontalAdvance(name), width() - 80);
     const qreal headerLeft = (width() - (34 + 10 + nameWidth)) / 2;
@@ -1240,16 +1281,20 @@ void DeviceCard::paintEvent(QPaintEvent *event)
         painter.setBrush(f.batteryTrack);
         painter.drawRoundedRect(bar, 1.5, 1.5);
         if (available) {
-            painter.setBrush(charging ? f.success : (low ? f.critical : f.accent));
+            // One rule with the popup and the Control Center: green, red when low.
+            painter.setBrush(low ? f.critical : f.success);
             painter.drawRoundedRect(
                 QRectF{bar.left(), bar.top(), bar.width() * value / 100.0, bar.height()}, 1.5, 1.5);
         }
 
         painter.setFont(SizedFont(font(), 11.5));
-        painter.setPen(f.textSecondary);
+        painter.setPen(low ? f.critical : f.textSecondary);
+        const QString label = low && !_low.isEmpty()
+                                  ? _names[item.part] + QStringLiteral(" · ") + _low
+                                  : _names[item.part];
         painter.drawText(
             QRectF{x - 8, kTop + 33, kItemWidth + 16, 17},
-            Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip, _names[item.part]);
+            Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip, label);
         x += kItemWidth + kGap;
     }
 }
@@ -1279,6 +1324,7 @@ NoiseControl::NoiseControl(QWidget *parent)
 void NoiseControl::SetItems(const QStringList &items)
 {
     _items = items;
+    updateGeometry(); // a longer label may need a second line
     update();
 }
 
@@ -1308,7 +1354,32 @@ void NoiseControl::SetSelected(std::optional<int> index)
 
 QSize NoiseControl::sizeHint() const
 {
-    return QSize{300, 52};
+    return QSize{300, heightForWidth(300)};
+}
+
+QFont NoiseControl::LabelFont(bool active) const
+{
+    return SizedFont(font(), 11.5, active ? QFont::DemiBold : QFont::Normal);
+}
+
+int NoiseControl::LabelLines(qreal segmentWidth) const
+{
+    // Measured in the bold face: the selected label is the widest a label gets.
+    const QFontMetricsF metrics{LabelFont(true)};
+    for (const auto &item : _items) {
+        if (metrics.horizontalAdvance(item) > segmentWidth - 6) {
+            return 2;
+        }
+    }
+    return 1;
+}
+
+int NoiseControl::heightForWidth(int width) const
+{
+    const qreal segment = (width - 4.0) / std::max<qsizetype>(1, _items.size());
+    const int extra =
+        LabelLines(segment) > 1 ? static_cast<int>(std::ceil(LineHeight(LabelFont(true)))) : 0;
+    return 52 + extra;
 }
 
 QRectF NoiseControl::SegmentRect(int index) const
@@ -1332,6 +1403,9 @@ void NoiseControl::paintEvent(QPaintEvent *)
     const auto f = Fluent::Current();
     QPainter painter{this};
     painter.setRenderHint(QPainter::Antialiasing);
+    if (!isEnabled()) {
+        painter.setOpacity(0.45); // unavailable: the notice above says why
+    }
     painter.setPen(Qt::NoPen);
     painter.setBrush(f.segmentTrack);
     painter.drawRoundedRect(QRectF{rect()}, 7, 7);
@@ -1358,9 +1432,9 @@ void NoiseControl::paintEvent(QPaintEvent *)
         const bool active = _selected == i;
         const bool hovered = _hovered == i && !active;
         const qreal scale = active ? 1 : (hovered ? 1.04 : 0.92);
-        const QFont label = SizedFont(font(), 11.5, active ? QFont::DemiBold : QFont::Normal);
-        const QFontMetricsF metrics{label};
-        const qreal labelHeight = LineHeight(label);
+        const QFont label = LabelFont(active);
+        const qreal lineHeight = LineHeight(label);
+        const qreal labelHeight = lineHeight * LabelLines(segment.width());
         const qreal block = 24 + 3 + labelHeight;
         const qreal top = segment.top() + (segment.height() - block) / 2;
         const QPointF center{segment.center().x(), top + 12};
@@ -1384,9 +1458,8 @@ void NoiseControl::paintEvent(QPaintEvent *)
         painter.setFont(label);
         painter.setPen(active ? f.text : f.textSecondary);
         painter.drawText(
-            QRectF{segment.left(), top + 27, segment.width(), labelHeight},
-            Qt::AlignHCenter | Qt::AlignTop | Qt::TextDontClip,
-            metrics.elidedText(_items[i], Qt::ElideRight, segment.width() - 4));
+            QRectF{segment.left() + 3, top + 27, segment.width() - 6, labelHeight},
+            Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, _items[i]);
     }
 }
 
@@ -2499,6 +2572,105 @@ void SlideView::Place()
     _page->setGeometry(QRect{QPoint{_showsPage ? 0 : size.width(), 0}, size});
     _home->setVisible(!_showsPage);
     _page->setVisible(_showsPage);
+}
+
+//////////////////////////////////////////////////
+// Keyboard focus frame
+//
+
+KeyboardFocusFrame *KeyboardFocusFrame::Attach(QWidget *window)
+{
+    return new KeyboardFocusFrame{window};
+}
+
+KeyboardFocusFrame::KeyboardFocusFrame(QWidget *window) : QWidget{window}, _window{window}
+{
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setAttribute(Qt::WA_NoSystemBackground);
+    setFocusPolicy(Qt::NoFocus);
+    hide();
+    qApp->installEventFilter(this);
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        if (_keyboard && now != nullptr && now != _window && now->window() == _window) {
+            Follow(now);
+        }
+        else if (now == nullptr || now->window() == _window) {
+            Follow(nullptr);
+        }
+    });
+}
+
+bool KeyboardFocusFrame::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type()) {
+    case QEvent::KeyPress: {
+        const auto key = static_cast<QKeyEvent *>(event)->key();
+        const bool moves = key == Qt::Key_Tab || key == Qt::Key_Backtab || key == Qt::Key_Left ||
+                           key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down;
+        if (moves && QApplication::activeWindow() == _window) {
+            _keyboard = true;
+            // The first Tab after a click may not move focus; show where it already is.
+            if (auto *focus = QApplication::focusWidget();
+                focus != nullptr && focus != _window && focus->window() == _window)
+            {
+                Follow(focus);
+            }
+        }
+        break;
+    }
+    case QEvent::MouseButtonPress:
+        _keyboard = false;
+        Follow(nullptr);
+        break;
+    case QEvent::Move:
+    case QEvent::Resize:
+    case QEvent::Show:
+    case QEvent::Hide:
+        for (const auto &each : _watched) {
+            if (each == watched) {
+                Reposition();
+                break;
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void KeyboardFocusFrame::Follow(QWidget *target)
+{
+    _target = target;
+    _watched.clear();
+    for (QWidget *each = target; each != nullptr && each != _window; each = each->parentWidget()) {
+        _watched.emplace_back(each); // an ancestor scrolling moves the target with it
+    }
+    Reposition();
+}
+
+void KeyboardFocusFrame::Reposition()
+{
+    if (_target == nullptr || !_target->isVisible()) {
+        hide();
+        return;
+    }
+    const QPoint origin = _target->mapTo(_window, QPoint{0, 0});
+    setGeometry(QRect{origin, _target->size()}.adjusted(-3, -3, 3, 3));
+    raise();
+    show();
+    update();
+}
+
+void KeyboardFocusFrame::paintEvent(QPaintEvent *)
+{
+    const auto f = Fluent::Current();
+    QPainter painter{this};
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Windows 11: a 2px stroke in the text colour, just outside the control.
+    painter.setPen(QPen{f.text, 2});
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(QRectF{rect()}.adjusted(1, 1, -1, -1), 7, 7);
 }
 
 } // namespace Gui::SettingsUi

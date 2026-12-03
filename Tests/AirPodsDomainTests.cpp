@@ -1351,23 +1351,23 @@ void AirPodsDomainTests::PresentsMainWindowLifecycleStates()
     Gui::MainWindowViewModel viewModel;
 
     auto presentation = viewModel.Present();
-    QCOMPARE(presentation.title, QString{"Unavailable"});
+    QCOMPARE(presentation.title, QString{"Bluetooth is off. Turn it on to see your AirPods."});
     QCOMPARE(presentation.buttonAction, Gui::ButtonAction::NoButton);
     QVERIFY(!presentation.animationModel.has_value());
 
     viewModel.Available();
-    QCOMPARE(viewModel.Present().title, QString{"Disconnected"});
+    QCOMPARE(viewModel.Present().title, QString{"AirPods not nearby. Open the case near this PC."});
 
     viewModel.Unbind();
     presentation = viewModel.Present();
-    QCOMPARE(presentation.title, QString{"Waiting for Binding"});
+    QCOMPARE(presentation.title, QString{"Choose your AirPods to get started."});
     QCOMPARE(presentation.buttonAction, Gui::ButtonAction::Bind);
 
     viewModel.Disconnect();
     QCOMPARE(viewModel.Present(), presentation);
 
     viewModel.Bind();
-    QCOMPARE(viewModel.Present().title, QString{"Disconnected"});
+    QCOMPARE(viewModel.Present().title, QString{"AirPods not nearby. Open the case near this PC."});
 }
 
 void AirPodsDomainTests::PresentsMainWindowDeviceState()

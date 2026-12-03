@@ -88,6 +88,9 @@ struct State {
     // The AirPods' own device information over AAP (route C): their name as they keep it, model
     // number and firmware version. Empty without the bridge.
     std::optional<Aap::DeviceInfo> deviceInfo;
+    // Whether `controls` can be read and changed now, and why not: surfaces explain a missing
+    // setting with it instead of hiding the setting.
+    Aap::Availability aap{Aap::Availability::NoBridge};
 
     bool operator==(const State &rhs) const = default;
 };
@@ -298,6 +301,7 @@ private:
     std::optional<State> _lastAdvertisedState;
     AapView _aap;
     bool _aapRadioTaken{false};
+    Aap::Availability _aapAvailability{Aap::Availability::NoBridge};
     std::atomic<bool> _aapRepairing{false};
     std::jthread _aapRepairThread;
 
@@ -338,7 +342,9 @@ Q_SIGNALS:
     // The bound AirPods' display name, known before they advertise; empty when none is bound.
     void BoundDeviceNameChanged(const QString &name);
     // The route C bridge reports that another driver took its radio (or no longer does).
-    void AapRadioTakenChanged(bool taken);
+    // Whether the AirPods' own settings can be used now, and why not (Aap::Availability). Also
+    // emitted while no AirPods are seen, so surfaces can explain before the first state.
+    void AapAvailabilityChanged(Core::Aap::Availability availability);
     void AapRepairFinished(Core::Aap::RepairResult result);
 };
 

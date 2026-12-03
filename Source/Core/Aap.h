@@ -213,4 +213,16 @@ private:
 
 } // namespace Pipe
 
+// Whether the AirPods' own settings can be read and changed now, and if not, why: what the
+// surfaces tell the user instead of hiding the settings (PRODUCT.md, principle 3).
+enum class Availability : uint8_t {
+    NoBridge,          // no route C bridge serving a radio (not installed, or not running)
+    RadioTaken,        // the bridge's radio was taken by another driver; the repair fixes it
+    WaitingForAirPods, // the bridge serves, the AirPods are not connected to it
+    Connecting,        // the AirPods are connected, the AAP channel is not up yet
+    Ready,             // the AAP channel is up
+};
+
+Availability GetAvailability(const Pipe::Status &status);
+
 } // namespace Core::Aap

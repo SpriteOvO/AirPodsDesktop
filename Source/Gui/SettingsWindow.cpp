@@ -17,6 +17,7 @@
 //
 
 #include "SettingsWindow.h"
+#include "AapStatus.h"
 
 #include <bit>
 #include <cmath>
@@ -139,6 +140,21 @@ QWidget *MakeSliderRow(
         layout->addLayout(ends);
     }
     return row;
+}
+
+// The General page's dropdowns and buttons share one width, so their left edges line up.
+constexpr int kTrailingWidth = 150;
+
+// The receiving range in words: the RSSI floor is a dBm figure people cannot place.
+QString DistanceName(int value)
+{
+    if (value <= 62) {
+        return QCoreApplication::translate("Gui::SettingsWindow", "Near");
+    }
+    if (value <= 80) {
+        return QCoreApplication::translate("Gui::SettingsWindow", "Medium");
+    }
+    return QCoreApplication::translate("Gui::SettingsWindow", "Far");
 }
 
 QWidget *MakePage(QVBoxLayout *&layout)
@@ -311,6 +327,7 @@ SettingsWindow::SettingsWindow(
 
     ApplyTheme();
     Retranslate();
+    KeyboardFocusFrame::Attach(this);
     connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, [this] { ApplyTheme(); });
 
     connect(&_quickConnect, &Core::QuickConnect::Controller::DevicesChanged, this, [this] {
@@ -324,6 +341,32 @@ SettingsWindow::SettingsWindow(
 
 SettingsWindow::~SettingsWindow() = default;
 
+void SettingsWindow::AddAapNotice(QVBoxLayout *layout, QWidget *parent)
+{
+    AapNotice notice;
+    notice.frame = new QFrame{parent};
+    notice.frame->setProperty("cssClass", "aapNotice");
+    notice.frame->setObjectName("aapNotice");
+    auto *row = new QHBoxLayout{notice.frame};
+    row->setContentsMargins(14, 10, 10, 10);
+    row->setSpacing(12);
+    notice.text = new QLabel{notice.frame};
+    notice.text->setWordWrap(true);
+    row->addWidget(notice.text, 1);
+    notice.repair = new Button{notice.frame};
+    notice.repair->SetKind(Button::Kind::Accent);
+    row->addWidget(notice.repair, 0, Qt::AlignVCenter);
+    connect(notice.repair, &QPushButton::clicked, this, [this] {
+        for (auto &each : _aapNotices) {
+            each.repair->setEnabled(false);
+        }
+        emit AapRepairRequested();
+    });
+    notice.frame->hide();
+    layout->addWidget(notice.frame);
+    _aapNotices.push_back(notice);
+}
+
 void SettingsWindow::BuildHome(QWidget *home)
 {
     auto *layout = new QVBoxLayout{home};
@@ -332,6 +375,7 @@ void SettingsWindow::BuildHome(QWidget *home)
 
     _deviceCard = new DeviceCard{home};
     layout->addWidget(_deviceCard);
+    AddAapNotice(layout, home);
 
     _noiseCard = MakeCard(home);
     _noiseCard->setObjectName("noiseControlCard");
@@ -343,6 +387,8 @@ void SettingsWindow::BuildHome(QWidget *home)
     _noiseControl = new NoiseControl{_noiseCard};
     _noiseControl->setObjectName("noiseControl");
     noiseLayout->addWidget(_noiseControl);
+    _noiseHint = MakeHint(_noiseCard, "lbNoiseControlHint");
+    noiseLayout->addWidget(_noiseHint);
     layout->addWidget(_noiseCard);
     connect(_noiseControl, &NoiseControl::Activated, this, [this](int index) {
         emit ListeningModeRequested(static_cast<Core::Aap::ListeningMode>(index + 1));
@@ -388,6 +434,7 @@ QWidget *SettingsWindow::BuildPressAndHold()
 {
     QVBoxLayout *layout{nullptr};
     auto *page = MakePage(layout);
+    AddAapNotice(layout, page);
 
     auto *card = MakeCard(page);
     card->setObjectName("cardPressAndHold");
@@ -424,7 +471,7 @@ QWidget *SettingsWindow::BuildPressAndHold()
     }
     _durationCard = MakeCard(page);
     _durationCard->layout()->addWidget(
-        MakeRow(_durationCard, _durationTitle, nullptr, _durationBox));
+        MakeRow(_durationCard, _durationTitle, &_durationDescription, _durationBox));
     layout->addWidget(_durationCard);
     connect(_durationBox, qOverload<int>(&QComboBox::activated), this, [this](int index) {
         emit PressAndHoldDurationRequested(static_cast<uint8_t>(index));
@@ -439,6 +486,7 @@ QWidget *SettingsWindow::BuildListening()
 {
     QVBoxLayout *layout{nullptr};
     auto *page = MakePage(layout);
+    AddAapNotice(layout, page);
     _listeningCard = MakeCard(page);
 
     _strengthSlider = new Slider;
@@ -498,6 +546,7 @@ QWidget *SettingsWindow::BuildAccessibility()
 {
     QVBoxLayout *layout{nullptr};
     auto *page = MakePage(layout);
+    AddAapNotice(layout, page);
     _accessCard = MakeCard(page);
 
     _oneBudSwitch = new Toggle;
@@ -644,7 +693,7 @@ QWidget *SettingsWindow::BuildConnection()
     _hsMaxReceivingRange = new Slider;
     _hsMaxReceivingRange->setObjectName("hsMaxReceivingRange");
     _hsMaxReceivingRange->setRange(50, 100);
-    _hsMaxReceivingRange->SetFormatter([](int value) { return QString{"−%1 dBm"}.arg(value); });
+    _hsMaxReceivingRange->SetFormatter([](int value) { return DistanceName(value); });
     card->layout()->addWidget(MakeSliderRow(
         card, _hsMaxReceivingRange, _lbRange, _lbDescRange, _lbRangeValue, &_lbRangeNear,
         &_lbRangeFar));
@@ -660,7 +709,7 @@ QWidget *SettingsWindow::BuildGeneral()
     auto *card = MakeCard(page);
     _cbAppearanceMode = new QComboBox;
     _cbAppearanceMode->setObjectName("cbAppearanceMode");
-    MakeDropdown(_cbAppearanceMode, 140);
+    MakeDropdown(_cbAppearanceMode, kTrailingWidth);
     // The prototype's order: Light, Dark, then the system's; the data is the AppearanceMode.
     for (const auto mode : {AppearanceMode::Light, AppearanceMode::Dark, AppearanceMode::System}) {
         _cbAppearanceMode->addItem({}, static_cast<int>(mode));
@@ -670,7 +719,7 @@ QWidget *SettingsWindow::BuildGeneral()
     card->layout()->addWidget(MakeDivider(card));
     _cbLanguages = new QComboBox;
     _cbLanguages->setObjectName("cbLanguages");
-    MakeDropdown(_cbLanguages, 140);
+    MakeDropdown(_cbLanguages, kTrailingWidth);
     card->layout()->addWidget(MakeRow(card, _lbLanguage, nullptr, _cbLanguages, "lbLanguage"));
     card->layout()->addWidget(MakeDivider(card));
     _cbAutoRun = new Toggle;
@@ -688,6 +737,8 @@ QWidget *SettingsWindow::BuildGeneral()
         button->setObjectName(name);
         button->SetIcon(icon);
         button->SetKind(kind);
+        // One width for the page's trailing controls, so their left edges line up.
+        button->setMinimumWidth(kTrailingWidth);
         return button;
     };
     _pbOpenLogsDirectory =
@@ -700,7 +751,8 @@ QWidget *SettingsWindow::BuildGeneral()
     trouble->layout()->addWidget(
         MakeRow(trouble, _lbRestore, nullptr, _pbRestoreDefaults, "lbRestore"));
     trouble->layout()->addWidget(MakeDivider(trouble));
-    trouble->layout()->addWidget(MakeRow(trouble, _lbUnbind, nullptr, _pbUnbind, "lbUnbind"));
+    trouble->layout()->addWidget(
+        MakeRow(trouble, _lbUnbind, &_lbDescUnbind, _pbUnbind, "lbUnbind", "lbDescUnbind"));
     layout->addWidget(trouble);
 
 #if defined APD_DEBUG
@@ -730,6 +782,7 @@ QWidget *SettingsWindow::BuildAirPodsInfo()
 {
     QVBoxLayout *layout{nullptr};
     auto *page = MakePage(layout);
+    AddAapNotice(layout, page);
     auto *card = MakeCard(page);
     card->setObjectName("cardAirPodsInfo");
 
@@ -901,7 +954,7 @@ void SettingsWindow::ConnectSettings()
             }
         });
     connect(_hsMaxReceivingRange, &QSlider::valueChanged, this, [this](int value) {
-        _lbRangeValue->setText(QString{"−%1 dBm"}.arg(value));
+        _lbRangeValue->setText(DistanceName(value));
         if (_trigger) {
             ModifiableAccess()->rssi_min = -value;
         }
@@ -1006,14 +1059,45 @@ void SettingsWindow::SetBoundDeviceName(const QString &name)
     _deviceCard->SetBoundName(name);
 }
 
+void SettingsWindow::SetAapAvailability(Core::Aap::Availability availability)
+{
+    _aapAvailability = availability;
+    for (auto &notice : _aapNotices) {
+        notice.repair->setEnabled(true);
+    }
+    UpdateAirPods();
+}
+
+void SettingsWindow::AapRepairFinished()
+{
+    for (auto &notice : _aapNotices) {
+        notice.repair->setEnabled(true);
+    }
+}
+
 void SettingsWindow::UpdateAirPods()
 {
     _deviceCard->SetState(_state);
     const Core::Aap::Controls controls =
         _state.has_value() ? _state->controls : Core::Aap::Controls{};
 
+    // The AirPods' own settings stay listed. Unknown ones are dimmed: the notice says why while
+    // the channel is not up, and a row says "not reported" when it is (PRODUCT.md, principle 3).
+    const bool ready = _aapAvailability == Core::Aap::Availability::Ready;
+    for (auto &notice : _aapNotices) {
+        notice.frame->setVisible(!ready);
+        notice.text->setText(AapStatus::Reason(_aapAvailability));
+        notice.repair->setVisible(AapStatus::CanRepair(_aapAvailability));
+    }
+    const auto describe = [ready](QLabel *description, bool known) {
+        const auto base = description->property("apdBase").toString();
+        description->setText(known || !ready ? base : AapStatus::NotReported());
+    };
+
     const auto mode = controls.listeningMode;
-    _noiseCard->setVisible(mode.has_value());
+    _noiseControl->setEnabled(mode.has_value());
+    _noiseHint->setText(AapStatus::NotReported());
+    _noiseHint->setVisible(ready && !mode.has_value());
     _noiseControl->SetSelected(
         mode.has_value() ? std::optional<int>{static_cast<int>(*mode) - 1} : std::nullopt);
 
@@ -1024,12 +1108,17 @@ void SettingsWindow::UpdateAirPods()
     if (hold.has_value()) {
         _pendingPressAndHold = 0;
     }
-    const uint8_t shown = hold.value_or(_pendingPressAndHold);
+    if (_requestedPressAndHold.has_value() && (hold == _requestedPressAndHold || !ready)) {
+        _requestedPressAndHold.reset();
+    }
+    // One source for the checks and the chain: what was sent, else what the AirPods report.
+    const uint8_t shown = _requestedPressAndHold.value_or(hold.value_or(_pendingPressAndHold));
     const bool pressVisible = mode.has_value() || hold.has_value();
     for (size_t i = 0; i < _cycleModes.size(); ++i) {
         const auto bit = Core::Aap::ModeBit(static_cast<Core::Aap::ListeningMode>(i + 1));
         const bool on = (shown & bit) != 0;
         _cycleModes[i]->setChecked(on);
+        _cycleModes[i]->setEnabled(pressVisible);
         const bool locked = on && std::popcount(shown) <= 2 && hold.has_value();
         _cycleModes[i]->SetLocked(locked);
         _cycleModes[i]->setToolTip(
@@ -1038,7 +1127,8 @@ void SettingsWindow::UpdateAirPods()
     }
     UpdateCycleOrder();
     const auto duration = controls.pressAndHoldDuration;
-    _durationCard->setVisible(duration.has_value());
+    _durationCard->setEnabled(duration.has_value());
+    describe(_durationDescription, duration.has_value());
     if (duration.has_value() && *duration < 3) {
         _durationBox->setCurrentIndex(*duration);
     }
@@ -1047,20 +1137,28 @@ void SettingsWindow::UpdateAirPods()
     const auto previousTrigger = _trigger;
     _trigger = false;
     const auto strength = controls.adaptiveStrength;
-    _strengthRow->setVisible(strength.has_value());
+    _strengthRow->setEnabled(strength.has_value());
+    describe(_strengthDescription, strength.has_value());
     if (strength.has_value() && !_strengthSlider->isSliderDown()) {
         _strengthSlider->setValue(*strength);
         _strengthValue->setText(QString::number(*strength));
     }
-    const auto setToggle = [](AapRow &row, Toggle *toggle, const std::optional<bool> &value) {
-        row.row->setVisible(value.has_value());
+    const auto setToggle = [&describe](
+                               AapRow &row, QLabel *description, Toggle *toggle,
+                               const std::optional<bool> &value) {
+        row.row->setEnabled(value.has_value());
+        describe(description, value.has_value());
         if (value.has_value() && toggle->isChecked() != *value) {
             toggle->setChecked(*value);
         }
     };
-    setToggle(_personalizedRow, _personalizedSwitch, controls.personalizedVolume);
-    setToggle(_conversationRow, _conversationSwitch, controls.conversationAwareness);
-    setToggle(_sleepRow, _sleepSwitch, controls.sleepDetection);
+    setToggle(
+        _personalizedRow, _personalizedDescription, _personalizedSwitch,
+        controls.personalizedVolume);
+    setToggle(
+        _conversationRow, _conversationDescription, _conversationSwitch,
+        controls.conversationAwareness);
+    setToggle(_sleepRow, _sleepDescription, _sleepSwitch, controls.sleepDetection);
     RelayoutSeparators(
         {{_strengthRow, nullptr},
          {_personalizedRow.row, _personalizedRow.separator},
@@ -1071,9 +1169,10 @@ void SettingsWindow::UpdateAirPods()
                                   controls.sleepDetection.has_value();
 
     // Accessibility
-    setToggle(_oneBudRow, _oneBudSwitch, controls.oneBudNoiseCancellation);
+    setToggle(_oneBudRow, _oneBudDescription, _oneBudSwitch, controls.oneBudNoiseCancellation);
     const auto tone = controls.toneVolume;
-    _toneRow.row->setVisible(tone.has_value());
+    _toneRow.row->setEnabled(tone.has_value());
+    describe(_toneDescription, tone.has_value());
     if (tone.has_value() && !_toneSlider->isSliderDown()) {
         _toneSlider->setValue(std::max<int>(20, *tone));
         _toneValue->setText(QString{"%1%"}.arg(*tone));
@@ -1082,28 +1181,16 @@ void SettingsWindow::UpdateAirPods()
     const bool accessVisible = controls.oneBudNoiseCancellation.has_value() || tone.has_value();
     _trigger = previousTrigger;
 
-    // The AirPods' own categories stay listed, dimmed until the AirPods report them (prototype).
-    _nav[0]->setEnabled(pressVisible);
-    _nav[1]->setEnabled(listeningVisible);
-    _nav[2]->setEnabled(accessVisible);
+    // The AirPods' own pages stay open; each says why its settings are dimmed.
     // AirPods info: the AirPods' own device information over AAP.
     const auto info = _state.has_value() ? _state->deviceInfo : std::nullopt;
-    _nav[8]->setEnabled(info.has_value());
-    if (info.has_value()) {
-        _nameValue->setText(QString::fromStdString(info->name));
-        _modelValue->setText(QString::fromStdString(info->modelNumber));
-        _firmwareValue->setText(QString::fromStdString(info->firmwareVersion));
-    }
-    const bool anyAirPods = pressVisible || listeningVisible || accessVisible || info.has_value();
-    _groupAirPods->setProperty("cssClass", anyAirPods ? "sectionTitle" : "sectionTitleDim");
-    _groupAirPods->style()->unpolish(_groupAirPods);
-    _groupAirPods->style()->polish(_groupAirPods);
-
-    const bool onAirPodsPage = _page == Page::PressAndHold || _page == Page::Listening ||
-                               _page == Page::Accessibility || _page == Page::AirPodsInfo;
-    if (onAirPodsPage && !_nav[static_cast<int>(_page) - 1]->isEnabled()) {
-        ShowPage(Page::Home, isVisible());
-    }
+    const QString unknown = QStringLiteral("—");
+    _nameValue->setText(info.has_value() ? QString::fromStdString(info->name) : unknown);
+    _modelValue->setText(info.has_value() ? QString::fromStdString(info->modelNumber) : unknown);
+    _firmwareValue->setText(
+        info.has_value() ? QString::fromStdString(info->firmwareVersion) : unknown);
+    (void)listeningVisible;
+    (void)accessVisible;
     UpdateSummaries();
 }
 
@@ -1116,7 +1203,11 @@ void SettingsWindow::UpdateCycleOrder()
         }
     }
     _cycleFooter->SetContent(
-        tr("When held:"), names, _cycleWarning ? tr("Keep at least two") : QString{});
+        tr("When held:"), names,
+        _cycleWarning                        ? tr("Keep at least two")
+        : _requestedPressAndHold.has_value() ? tr("Sending to your AirPods…")
+                                             : QString{},
+        _cycleWarning);
 }
 
 void SettingsWindow::OnCycleModeToggled(Core::Aap::ListeningMode mode, bool checked)
@@ -1137,10 +1228,17 @@ void SettingsWindow::OnCycleModeToggled(Core::Aap::ListeningMode mode, bool chec
     }
     _cycleWarning = false;
     _pendingPressAndHold = 0;
+    _requestedPressAndHold = next;
+    const int serial = ++_requestSerial;
     emit PressAndHoldModesRequested(next);
-    // Shown as picked until the AirPods report back.
-    UpdateCycleOrder();
-    UpdateSummaries();
+    // Shown as sent until the AirPods report back; if they never do, what they last reported.
+    QTimer::singleShot(4000, this, [this, serial] {
+        if (serial == _requestSerial && _requestedPressAndHold.has_value()) {
+            _requestedPressAndHold.reset();
+            UpdateAirPods();
+        }
+    });
+    UpdateAirPods();
 }
 
 void SettingsWindow::UpdateSummaries()
@@ -1153,18 +1251,22 @@ void SettingsWindow::UpdateSummaries()
             cycle.push_back(row->text());
         }
     }
+    const bool ready = _aapAvailability == Core::Aap::Availability::Ready;
+    const QString why = AapStatus::Short(_aapAvailability);
     QString press = cycle.join(QStringLiteral(" → "));
     if (controls.pressAndHoldDuration.has_value() && !press.isEmpty()) {
         press = tr("%1 · Hold %2").arg(press, _durationBox->currentText());
     }
-    _nav[0]->SetSummary(press);
+    _nav[0]->SetSummary(ready ? press : why);
     _nav[1]->SetSummary(
-        controls.adaptiveStrength.has_value()
+        !ready ? why
+        : controls.adaptiveStrength.has_value()
             ? tr("Adaptive strength %1").arg(*controls.adaptiveStrength)
             : QString{});
     _nav[2]->SetSummary(
-        controls.toneVolume.has_value() ? tr("Tone volume %1%").arg(*controls.toneVolume)
-                                        : QString{});
+        !ready                            ? why
+        : controls.toneVolume.has_value() ? tr("Tone volume %1%").arg(*controls.toneVolume)
+                                          : QString{});
     _nav[3]->SetSummary(tr("Ear detection: %1").arg(SwitchState(_cbAutoEarDetection->isChecked())));
     const auto taskbar = _cbTaskbarBattery->currentIndex();
     _nav[4]->SetSummary(
@@ -1178,7 +1280,8 @@ void SettingsWindow::UpdateSummaries()
     _nav[7]->SetSummary(tr("Version %1").arg(CONFIG_VERSION_STRING));
     const auto info = _state.has_value() ? _state->deviceInfo : std::nullopt;
     _nav[8]->SetSummary(
-        info.has_value() && !info->firmwareVersion.empty()
+        !ready ? why
+        : info.has_value() && !info->firmwareVersion.empty()
             ? tr("Firmware %1").arg(QString::fromStdString(info->firmwareVersion))
             : QString{});
 }
@@ -1187,7 +1290,7 @@ void SettingsWindow::Retranslate()
 {
     setWindowTitle(tr("AirPodsDesktop Settings"));
     _titleBar->SetTexts(QStringLiteral("AirPodsDesktop"), tr("Back"), tr("Minimize"), tr("Close"));
-    _crumbHome->setText(QStringLiteral("AirPods"));
+    _crumbHome->setText(tr("Settings"));
 
     _noiseTitle->setText(tr("Noise control"));
     const QStringList modeNames{
@@ -1204,6 +1307,7 @@ void SettingsWindow::Retranslate()
     _deviceCard->SetTexts(
         tr("Left"), tr("Right"), tr("Case"),
         tr("Open the case or put on your AirPods to see their battery."));
+    _deviceCard->SetLowText(tr("Low"));
 
     // AirPods info
     _nameTitle->setText(tr("Name"));
@@ -1223,6 +1327,7 @@ void SettingsWindow::Retranslate()
         _cycleModes[i]->SetHint(modeHints[i]);
     }
     _durationTitle->setText(tr("Press and hold duration"));
+    _durationDescription->setText(tr("How long you press the stem to switch modes."));
     // iOS names the choices Default, Shorter, Shortest (AapAccess.md 8.30).
     _durationBox->setItemText(0, tr("Default"));
     _durationBox->setItemText(1, tr("Shorter"));
@@ -1249,6 +1354,15 @@ void SettingsWindow::Retranslate()
     _toneTitle->setText(tr("Tone volume"));
     _toneDescription->setText(tr("Sounds for switching modes, connecting and low battery."));
     _toneSlider->setAccessibleName(_toneTitle->text());
+    for (QLabel *description :
+         {_durationDescription, _strengthDescription, _personalizedDescription,
+          _conversationDescription, _sleepDescription, _oneBudDescription, _toneDescription})
+    {
+        description->setProperty("apdBase", description->text());
+    }
+    for (auto &notice : _aapNotices) {
+        notice.repair->setText(AapStatus::RepairAction());
+    }
 
     // Playback
     _lbAutoEarDetection->setText(tr("Automatic ear detection"));
@@ -1278,11 +1392,11 @@ void SettingsWindow::Retranslate()
     _lbAudioAutoConnect->setText(tr("Connect when audio starts playing"));
     _lbDescAudioAutoConnect->setText(
         tr("After a failure, wait 30 seconds and play again to retry."));
-    _lbRange->setText(tr("Bluetooth receiving range"));
+    _lbRange->setText(tr("Detection distance"));
     _lbDescRange->setText(tr("The farther, the more likely it picks up other people's AirPods."));
     _lbRangeNear->setText(tr("Nearer"));
     _lbRangeFar->setText(tr("Farther"));
-    _lbRangeValue->setText(QString{"−%1 dBm"}.arg(_hsMaxReceivingRange->value()));
+    _lbRangeValue->setText(DistanceName(_hsMaxReceivingRange->value()));
     _hsMaxReceivingRange->setAccessibleName(_lbRange->text());
     _cbTrayQuickConnectDevice->setAccessibleName(_lbQuickConnectDevice->text());
 
@@ -1308,8 +1422,9 @@ void SettingsWindow::Retranslate()
     _pbOpenLogsDirectory->setText(tr("Open folder"));
     _lbRestore->setText(tr("Restore defaults"));
     _pbRestoreDefaults->setText(tr("Restore…"));
-    _lbUnbind->setText(tr("Unbind AirPods"));
-    _pbUnbind->setText(tr("Unbind…"));
+    _lbUnbind->setText(tr("Forget these AirPods"));
+    _pbUnbind->setText(tr("Forget…"));
+    UpdateUnbindHint();
 
     // About
     QString version = tr("Version %1").arg(CONFIG_VERSION_STRING);
@@ -1366,7 +1481,7 @@ void SettingsWindow::Retranslate()
         _crumbTitle->setText(PageTitle(_page));
     }
     UpdateCycleOrder();
-    UpdateSummaries();
+    UpdateAirPods(); // also the summaries; restores "not reported" over the new wording
 }
 
 void SettingsWindow::UpdateTranslators()
@@ -1479,20 +1594,28 @@ void SettingsWindow::RestoreDefaults()
     Update(GetCurrent(), false);
 }
 
+void SettingsWindow::UpdateUnbindHint()
+{
+    _lbDescUnbind->setText(
+        _pbUnbind->isEnabled() ? tr("Choose another pair from the popup afterwards.")
+                               : tr("No AirPods are set up yet."));
+}
+
 void SettingsWindow::ConfirmUnbind()
 {
     QMessageBox box{this};
     box.setIcon(QMessageBox::Question);
-    box.setWindowTitle(tr("Unbind AirPods"));
-    box.setText(tr("Unbind these AirPods?"));
-    box.setInformativeText(tr("Another pair can then be bound from the popup."));
-    auto *unbind = box.addButton(tr("Unbind"), QMessageBox::DestructiveRole);
+    box.setWindowTitle(tr("Forget these AirPods"));
+    box.setText(tr("Forget these AirPods?"));
+    box.setInformativeText(tr("You can then choose another pair from the popup."));
+    auto *unbind = box.addButton(tr("Forget"), QMessageBox::DestructiveRole);
     box.addButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() != unbind) {
         return;
     }
     _pbUnbind->setDisabled(true);
+    UpdateUnbindHint();
     ModifiableAccess()->device_address = 0;
 }
 
@@ -1511,10 +1634,11 @@ void SettingsWindow::Update(const Fields &fields, bool trigger)
     _cbLidPopup->setChecked(fields.popup_on_lid_open);
     _cbLowBattery->setChecked(fields.low_battery_notification);
     _hsMaxReceivingRange->setValue(-fields.rssi_min);
-    _lbRangeValue->setText(QString{"−%1 dBm"}.arg(-fields.rssi_min));
+    _lbRangeValue->setText(DistanceName(-fields.rssi_min));
     _cbTrayIconBattery->setCurrentIndex(static_cast<int>(fields.tray_icon_battery));
     _cbTaskbarBattery->setCurrentIndex(static_cast<int>(fields.battery_on_taskbar));
     _pbUnbind->setDisabled(fields.device_address == 0);
+    UpdateUnbindHint();
     UpdateQuickConnectDevices(fields);
 
     _trigger = true;
@@ -1542,6 +1666,9 @@ void SettingsWindow::UpdateQuickConnectDevices(const Fields &fields)
         selectedIndex = _cbTrayQuickConnectDevice->count() - 1;
     }
     _cbTrayQuickConnectDevice->setCurrentIndex(selectedIndex);
+    _cbTrayQuickConnectDevice->setPlaceholderText(
+        _cbTrayQuickConnectDevice->count() > 0 ? tr("Choose a Bluetooth audio device")
+                                               : tr("No Bluetooth audio devices found"));
 
     _cbTrayQuickConnectEnabled->setChecked(fields.tray_quick_connect_enabled);
     _cbAudioAutoConnectEnabled->setChecked(fields.audio_auto_connect_enabled);

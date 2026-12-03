@@ -21,12 +21,14 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QColor>
 #include <QElapsedTimer>
 #include <QFrame>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSlider>
@@ -73,6 +75,8 @@ struct Fluent {
 
     QColor segmentTrack, segmentThumb, segmentDotHover;
     QColor batteryTrack, success, critical;
+    // An InfoBar of severity "caution": why the AirPods' own settings are unavailable.
+    QColor cautionFill, cautionBorder;
 
     QColor captionHover, closeHover, windowBorder;
 
@@ -236,15 +240,22 @@ class CycleFooter : public QWidget
 public:
     explicit CycleFooter(QWidget *parent);
 
-    void SetContent(const QString &prefix, const QStringList &modes, const QString &warning);
+    // `note` ends the chain in red when `warning`, in grey otherwise ("Sending…").
+    void SetContent(
+        const QString &prefix, const QStringList &modes, const QString &note, bool warning = true);
     bool hasHeightForWidth() const override;
     int heightForWidth(int width) const override;
     QSize sizeHint() const override;
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
+    // The card's layout above the scroll page does not ask for height-for-width, so the footer
+    // holds the height its wrapped chips need itself; otherwise the last line was clipped.
+    void HoldWrappedHeight();
+
     struct Item {
         QRectF rect;
         int kind; // 0 text, 1 chip, 2 arrow, 3 loop, 4 warning
@@ -254,6 +265,7 @@ private:
 
     QString _prefix, _warning;
     QStringList _modes;
+    bool _noteIsWarning{true};
 };
 
 //
@@ -267,6 +279,8 @@ public:
     void SetState(const std::optional<Core::AirPods::State> &state);
     void SetBoundName(QString name);
     void SetTexts(QString left, QString right, QString caseName, QString disconnected);
+    // Added to a low battery's label, so low is not told by colour alone.
+    void SetLowText(QString low);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -277,7 +291,7 @@ private:
 
     std::optional<Core::AirPods::State> _state;
     std::array<QString, 3> _names;
-    QString _disconnected, _boundName;
+    QString _disconnected, _boundName, _low;
 };
 
 //
@@ -294,6 +308,13 @@ public:
     void SetItems(const QStringList &items);
     void SetSelected(std::optional<int> index);
     QSize sizeHint() const override;
+    // A label that does not fit its segment wraps to a second line at a word boundary instead
+    // of being cut ("Noise cancel…"); the control grows by that line.
+    bool hasHeightForWidth() const override
+    {
+        return true;
+    }
+    int heightForWidth(int width) const override;
 
 Q_SIGNALS:
     void Activated(int index);
@@ -308,6 +329,8 @@ protected:
 private:
     int IndexAt(const QPoint &pos) const;
     QRectF SegmentRect(int index) const;
+    QFont LabelFont(bool active) const;
+    int LabelLines(qreal segmentWidth) const; // 1 or 2
 
     QStringList _items;
     std::optional<int> _selected;
@@ -488,6 +511,31 @@ private:
     bool _showsPage{false};
     QTimer *_ticker;
     QElapsedTimer _clock;
+};
+
+//
+// The Fluent focus stroke, drawn only when focus moved by keyboard: a mouse click shows no
+// frame (the window looks as it did), Tab and the arrow keys show where focus is (critique F17).
+// One per window; it follows the focused widget through scrolling and resizing.
+//
+class KeyboardFocusFrame : public QWidget
+{
+public:
+    static KeyboardFocusFrame *Attach(QWidget *window);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    explicit KeyboardFocusFrame(QWidget *window);
+    void Follow(QWidget *target);
+    void Reposition();
+
+    QWidget *_window;
+    QPointer<QWidget> _target;
+    std::vector<QPointer<QWidget>> _watched;
+    bool _keyboard{false};
 };
 
 } // namespace Gui::SettingsUi

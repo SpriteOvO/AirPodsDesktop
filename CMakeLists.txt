@@ -356,6 +356,7 @@ set(
     "Source/Gui/UpdateWindow.cpp"
     "Source/Gui/SettingsUi.cpp"
     "Source/Gui/TrayMenu.cpp"
+    "Source/Gui/AapStatus.cpp"
     "Source/Gui/SettingsWindow.cpp"
     "Source/Gui/Widget/ActivityIndicator.cpp"
     "Source/Gui/Widget/Battery.cpp"

@@ -18,6 +18,7 @@
 
 #include "Battery.h"
 
+#include <algorithm>
 #include <QPainter>
 #include <QtMath>
 #include <QPainterPath>
@@ -161,7 +162,7 @@ void Battery::drawRingLabel(QPainter &painter, const QRectF &rect)
         const qreal left = rect.center().x() - (badgeWidth + textWidth) / 2.0;
 
         if (badgeWidth > 0.0) {
-            const qreal side = metrics.height() * 0.78;
+            const qreal side = metrics.height() * 0.88;
             drawBadge(painter, QRectF{left, rect.center().y() - side / 2.0, side, side});
         }
 
@@ -239,12 +240,14 @@ QFont Battery::getRingLabelFont() const
     // iOS labels the rings in regular weight; the bold widget font is for the bar's text.
     QFont font = this->font();
     font.setBold(false);
+    // Readable at a glance: 13px at least (critique F16), as the Control Center's percentages.
+    font.setPointSizeF(std::max(font.pointSizeF() * 1.15, 9.75));
     return font;
 }
 
 qreal Battery::getRingBadgeWidth(const QFontMetricsF &metrics) const
 {
-    return _badge == Badge::None ? 0.0 : metrics.height() * 0.78 + metrics.horizontalAdvance(" ");
+    return _badge == Badge::None ? 0.0 : metrics.height() * 0.88 + metrics.horizontalAdvance(" ");
 }
 
 QColor Battery::getLevelColor() const

@@ -394,4 +394,20 @@ std::vector<Frame> FrameReader::Push(std::span<const uint8_t> bytes)
 
 } // namespace Pipe
 
+Availability GetAvailability(const Pipe::Status &status)
+{
+    if (status.channelUp) {
+        return Availability::Ready;
+    }
+    switch (status.radio) {
+    case Pipe::RadioState::OtherDriver:
+        return Availability::RadioTaken;
+    case Pipe::RadioState::Unavailable:
+        return Availability::NoBridge; // also what a closed pipe reports
+    case Pipe::RadioState::Serving:
+        break;
+    }
+    return status.peerConnected ? Availability::Connecting : Availability::WaitingForAirPods;
+}
+
 } // namespace Core::Aap

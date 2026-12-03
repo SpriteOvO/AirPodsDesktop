@@ -105,7 +105,8 @@ private:
     QPushButton *_viewButton;
     QWidget *_promptActions, *_downloadActions, *_failedActions;
     SettingsUi::Button *_updateButton, *_downloadManually, *_failedManual;
-    QPushButton *_laterButton, *_skipButton, *_closeButton, *_failedView;
+    QPushButton *_laterButton, *_skipButton, *_closeButton, *_failedView, *_cancelButton,
+        *_retryButton;
     QLabel *_hint;
 
     void ApplyTheme();
@@ -113,6 +114,8 @@ private:
     void UpdateProgress(quint64 downloaded, quint64 total);
     void OnFinished(bool successful);
     void DownloadManually();
+    // Stops the download and goes back to the prompt; the app keeps running (critique F24).
+    void CancelDownload();
     void FitContent();
 };
 

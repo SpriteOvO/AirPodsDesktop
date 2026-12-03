@@ -24,6 +24,7 @@
 #include <functional>
 #include <optional>
 #include <thread>
+#include <vector>
 
 #include <QDialog>
 
@@ -42,6 +43,7 @@ class QScrollArea;
 class QStackedWidget;
 class QTextEdit;
 class QTimer;
+class QVBoxLayout;
 class QVariantAnimation;
 
 namespace Gui {
@@ -102,6 +104,11 @@ public:
     void ClearState();
     // Names the device card while the bound AirPods are away; empty falls back to "AirPods".
     void SetBoundDeviceName(const QString &name);
+    // Whether the AirPods' own settings can be used, and why not. They stay listed either way;
+    // the pages say why they are dimmed (PRODUCT.md, principle 3).
+    void SetAapAvailability(Core::Aap::Availability availability);
+    // The repair the notice offered has finished (whatever the result).
+    void AapRepairFinished();
 
 Q_SIGNALS:
     void ListeningModeRequested(Core::Aap::ListeningMode mode);
@@ -113,6 +120,8 @@ Q_SIGNALS:
     void SleepDetectionRequested(bool enabled);
     void OneBudNoiseCancellationRequested(bool enabled);
     void ToneVolumeRequested(uint8_t level);
+    // The notice's Repair button: another driver took the bridge's radio.
+    void AapRepairRequested();
     // "Check for updates" on the About page found a newer release.
     void UpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
 
@@ -133,6 +142,10 @@ private:
     std::optional<Core::AirPods::State> _state;
     uint8_t _pendingPressAndHold{0}; // picks while the setting is unknown, until there are two
     bool _cycleWarning{false};       // the user tried to drop below two modes
+    // Sent, not yet confirmed: the checks and the "When held" chain both show it, marked as
+    // sending, until the AirPods report it (or a few seconds pass).
+    std::optional<uint8_t> _requestedPressAndHold;
+    int _requestSerial{0};
     Page _page{Page::Home};
 
     SettingsUi::TitleBar *_titleBar{nullptr};
@@ -146,6 +159,15 @@ private:
     // Home
     SettingsUi::DeviceCard *_deviceCard{nullptr};
     QFrame *_noiseCard{nullptr};
+    QLabel *_noiseHint{nullptr}; // "Not reported by these AirPods"
+    // Why the AirPods' own settings are dimmed: on the home page and each AirPods page.
+    struct AapNotice {
+        QFrame *frame{nullptr};
+        QLabel *text{nullptr};
+        SettingsUi::Button *repair{nullptr};
+    };
+    std::vector<AapNotice> _aapNotices;
+    Core::Aap::Availability _aapAvailability{Core::Aap::Availability::NoBridge};
     QLabel *_noiseTitle{nullptr};
     SettingsUi::NoiseControl *_noiseControl{nullptr};
     QLabel *_groupAirPods{nullptr}, *_groupThisPc{nullptr};
@@ -160,7 +182,7 @@ private:
     SettingsUi::CycleFooter *_cycleFooter{nullptr};
     std::array<SettingsUi::CheckRow *, 4> _cycleModes{}; // Core::Aap::ListeningMode order
     QFrame *_durationCard{nullptr};
-    QLabel *_durationTitle{nullptr};
+    QLabel *_durationTitle{nullptr}, *_durationDescription{nullptr};
     QComboBox *_durationBox{nullptr};
 
     // Listening
@@ -206,7 +228,7 @@ private:
     QComboBox *_cbAppearanceMode{nullptr}, *_cbLanguages{nullptr};
     SettingsUi::Toggle *_cbAutoRun{nullptr};
     QLabel *_troubleshootingTitle{nullptr};
-    QLabel *_lbLogs{nullptr}, *_lbRestore{nullptr}, *_lbUnbind{nullptr};
+    QLabel *_lbLogs{nullptr}, *_lbRestore{nullptr}, *_lbUnbind{nullptr}, *_lbDescUnbind{nullptr};
     SettingsUi::Button *_pbOpenLogsDirectory{nullptr}, *_pbRestoreDefaults{nullptr},
         *_pbUnbind{nullptr};
     QCheckBox *_cbAdvOverride{nullptr};
@@ -233,6 +255,8 @@ private:
     QWidget *BuildGeneral();
     QWidget *BuildAbout();
     QWidget *BuildAirPodsInfo();
+    void AddAapNotice(QVBoxLayout *layout, QWidget *parent);
+    void UpdateUnbindHint();
     void ConnectSettings();
 
     void Retranslate();

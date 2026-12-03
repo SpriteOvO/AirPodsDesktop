@@ -28,7 +28,7 @@ namespace Gui::Widget {
 CloseButton::CloseButton(QWidget *parent) : QAbstractButton{parent}
 {
     setFixedSize(kSize, kSize);
-    setFocusPolicy(Qt::NoFocus);
+    setFocusPolicy(Qt::TabFocus); // keyboard users reach it; a click leaves no frame
     setCursor(Qt::PointingHandCursor);
     setAttribute(Qt::WA_Hover);
     setAccessibleName(QCoreApplication::translate("Gui::SettingsWindow", "Close"));

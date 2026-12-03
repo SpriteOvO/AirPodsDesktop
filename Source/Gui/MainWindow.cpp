@@ -17,6 +17,8 @@
 //
 
 #include "MainWindow.h"
+#include "AapStatus.h"
+#include "SettingsUi.h"
 
 #include <QScreen>
 #include <QCursor>
@@ -46,6 +48,7 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _animationView = new Widget::AnimationView{this};
     _playback = new AnimationPlayback{*_animationView, this};
     _closeButton = new Widget::CloseButton{this};
+    SettingsUi::KeyboardFocusFrame::Attach(this);
 
     _ui.setupUi(this);
 
@@ -630,14 +633,28 @@ void MainWindow::Repaint()
     applyBattery(_caseBattery, presentation.caseBattery);
     LayoutBatteryRows();
 
-    // Shown only while the AirPods report a listening mode over AAP; the bind button, which
-    // shares this area, only appears when no device is bound.
+    // The noise control strip stays while the AirPods are here, dimmed with the reason when
+    // there is no listening mode (PRODUCT.md, principle 3); the bind button, which shares this
+    // area, only appears when no device is bound.
     if (presentation.listeningMode.has_value()) {
         const auto it =
             std::find(_modeOrder.begin(), _modeOrder.end(), *presentation.listeningMode);
         _modeControl->SetSelected(
             it == _modeOrder.end() ? std::nullopt
                                    : std::optional<int>{static_cast<int>(it - _modeOrder.begin())});
+        _modeControl->setEnabled(true);
+        _modeControl->setToolTip({});
+        _modeControl->show();
+    }
+    else if (
+        presentation.buttonAction == ButtonAction::NoButton &&
+        presentation.animationModel.has_value())
+    {
+        const bool ready = presentation.aap == Core::Aap::Availability::Ready;
+        _modeControl->SetSelected(std::nullopt);
+        _modeControl->setEnabled(false);
+        _modeControl->setToolTip(
+            ready ? AapStatus::NotReported() : AapStatus::Reason(presentation.aap));
         _modeControl->show();
     }
     else {
@@ -677,9 +694,9 @@ void MainWindow::Repaint()
 
 void MainWindow::RetranslateModeControl()
 {
-    // In _modeOrder: Off, Transparency, Adaptive, Noise Cancellation.
+    // In _modeOrder: Off, Noise cancellation, Transparency, Adaptive.
     _modeControl->SetItems(
-        {tr("Off"), tr("Transparency"), tr("Adaptive"), tr("Noise cancellation")});
+        {tr("Off"), tr("Noise cancellation"), tr("Transparency"), tr("Adaptive")});
 }
 
 void MainWindow::ApplyTheme()

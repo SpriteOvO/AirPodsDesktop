@@ -83,11 +83,11 @@ Q_SIGNALS:
     void ListeningModeRequested(Core::Aap::ListeningMode mode);
 
 private:
-    // The strip's order, as in Control Center on iOS: Off, Transparency, Adaptive, Noise
-    // Cancellation.
+    // The strip's order, the same on every surface (settings, tray, Control Center): Off, Noise
+    // cancellation, Transparency, Adaptive (critique F8).
     constexpr static std::array<Core::Aap::ListeningMode, 4> _modeOrder{
-        Core::Aap::ListeningMode::Off, Core::Aap::ListeningMode::Transparency,
-        Core::Aap::ListeningMode::Adaptive, Core::Aap::ListeningMode::NoiseCancellation};
+        Core::Aap::ListeningMode::Off, Core::Aap::ListeningMode::NoiseCancellation,
+        Core::Aap::ListeningMode::Transparency, Core::Aap::ListeningMode::Adaptive};
     // Below the battery rows, inside the rounded corners.
     constexpr static QRect _modeControlGeometry{24, 285, 272, 30};
 

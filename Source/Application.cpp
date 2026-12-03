@@ -224,6 +224,7 @@ bool ApdApplication::Prepare(int argc, char *argv[])
 
     qRegisterMetaType<Core::AirPods::State>("Core::AirPods::State");
     qRegisterMetaType<Core::Aap::RepairResult>("Core::Aap::RepairResult");
+    qRegisterMetaType<Core::Aap::Availability>("Core::Aap::Availability");
 
     ConnectGuiComponents();
     ConnectAirPodsManager();
@@ -268,8 +269,8 @@ void ApdApplication::ConnectAirPodsManager()
         &Core::AirPods::Manager::SetListeningMode);
     // The manager emits these from the AAP client's and the repair's threads; queued to the GUI.
     connect(
-        manager, &Core::AirPods::Manager::AapRadioTakenChanged, _trayIcon.get(),
-        &Gui::TrayIcon::SetAapRadioTaken);
+        manager, &Core::AirPods::Manager::AapAvailabilityChanged, _trayIcon.get(),
+        &Gui::TrayIcon::SetAapAvailability);
     connect(
         _trayIcon.get(), &Gui::TrayIcon::AapRepairRequested, manager,
         &Core::AirPods::Manager::RepairAapBridge);

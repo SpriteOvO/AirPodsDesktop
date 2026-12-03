@@ -51,6 +51,49 @@ Selamat menikmati.</translation>
     </message>
 </context>
 <context>
+    <name>Gui::AapStatus</name>
+    <message>
+        <source>These settings need the AirPodsDesktop Bluetooth bridge, which isn&apos;t running on this PC.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one these settings need. Repair it to get them back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for your AirPods. Open the case near this PC or put them on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting to your AirPods…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Needs the Bluetooth bridge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Needs a repair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not reported by these AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Gui::MainWindow</name>
     <message>
         <source>Bind to AirPods</source>
@@ -337,14 +380,6 @@ Selamat menikmati.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unbind AirPods</source>
-        <translation>Lepas AirPods</translation>
-    </message>
-    <message>
-        <source>Unbind</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Press and hold AirPods</source>
         <translation type="unfinished"></translation>
     </message>
@@ -471,10 +506,6 @@ Selamat menikmati.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Bluetooth receiving range</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>The farther, the more likely it picks up other people&apos;s AirPods.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -488,10 +519,6 @@ Selamat menikmati.</translation>
     </message>
     <message>
         <source>Restore…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Unbind…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -531,14 +558,6 @@ Selamat menikmati.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unbind these AirPods?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Another pair can then be bound from the popup.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>AirPods info</source>
         <translation type="unfinished"></translation>
     </message>
@@ -556,6 +575,74 @@ Selamat menikmati.</translation>
     </message>
     <message>
         <source>Firmware version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Near</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Far</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sending to your AirPods…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation type="unfinished">Pengaturan</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How long you press the stem to switch modes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Detection distance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forget these AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forget…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose another pair from the popup afterwards.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No AirPods are set up yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forget these AirPods?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You can then choose another pair from the popup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a Bluetooth audio device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No Bluetooth audio devices found</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -608,18 +695,6 @@ Selamat menikmati.</translation>
     <message>
         <source>The selected device is not available. Turn it on or bring it into range.</source>
         <translation>Perangkat yang dipilih tidak tersedia. Nyalakan atau dekatkan ke dalam jangkauan.</translation>
-    </message>
-    <message>
-        <source>Connecting to %1...</source>
-        <translation>Menghubungkan ke %1...</translation>
-    </message>
-    <message>
-        <source>Connection to %1 timed out.</source>
-        <translation>Koneksi ke %1 kehabisan waktu.</translation>
-    </message>
-    <message>
-        <source>Windows could not connect to %1.</source>
-        <translation>Windows tidak dapat terhubung ke %1.</translation>
     </message>
     <message>
         <source>Quick connect</source>
@@ -722,10 +797,6 @@ Selamat menikmati.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Repaired</source>
         <translation type="unfinished"></translation>
     </message>
@@ -746,15 +817,7 @@ Selamat menikmati.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Repair failed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -767,6 +830,30 @@ Selamat menikmati.</translation>
     </message>
     <message>
         <source>Open the case or put on your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Choose Repair in the tray menu or in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get it back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth bridge; the details are in the logs folder under Settings › General.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The connection timed out. Take the AirPods out of the case near this PC and click the icon again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Windows could not connect. Take the AirPods out of the case near this PC and click the icon again.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -789,10 +876,6 @@ Selamat menikmati.</translation>
         <translation>Tidak ada catatan rilis untuk versi ini</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Pembaruan otomatis tidak dapat diselesaikan. Silakan unduh dan pasang versi baru secara manual, atau tutup jendela ini untuk terus menggunakan AirPodsDesktop.</translation>
-    </message>
-    <message>
         <source>Waiting for download size...</source>
         <translation>Menunggu ukuran unduhan...</translation>
     </message>
@@ -803,10 +886,6 @@ Selamat menikmati.</translation>
     <message>
         <source>Preparing to install...</source>
         <translation>Mempersiapkan pemasangan...</translation>
-    </message>
-    <message>
-        <source>%1% - %2 of %3</source>
-        <translation>%1% - %2 dari %3</translation>
     </message>
     <message>
         <source>Software Update</source>
@@ -841,10 +920,6 @@ Selamat menikmati.</translation>
         <translation>Lewati versi ini</translation>
     </message>
     <message>
-        <source>Download Manually</source>
-        <translation>Unduh Manual</translation>
-    </message>
-    <message>
         <source>Downloading %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -858,6 +933,26 @@ Selamat menikmati.</translation>
     </message>
     <message>
         <source>Installs when the download finishes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The download or its check failed, most often because the connection dropped. Check your internet connection and try again, or download the update in your browser.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download manually</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1% · %2 of %3</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -884,18 +979,6 @@ Anda perlu memasangkan AirPods di Pengaturan Bluetooth Windows terlebih dahulu.<
         <translation>Media otomatis dijeda atau dilanjutkan saat AirPods dilepas dari atau dipasang ke telinga Anda.</translation>
     </message>
     <message>
-        <source>Unavailable</source>
-        <translation>Tidak tersedia</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Terputus</translation>
-    </message>
-    <message>
-        <source>Waiting for Binding</source>
-        <translation>Menunggu Dihubungkan</translation>
-    </message>
-    <message>
         <source>Keeps the audio device awake while your AirPods are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
         <translation>Menjaga perangkat audio tetap aktif selama AirPods terhubung agar suara pendek langsung terdengar. Ini dapat menimbulkan desis dan lebih menguras baterai.</translation>
     </message>
@@ -910,6 +993,18 @@ Anda perlu memasangkan AirPods di Pengaturan Bluetooth Windows terlebih dahulu.<
     <message>
         <source>Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.</source>
         <translation>Menampilkan jendela baterai saat Anda membuka case, tanpa mengambil fokus dari aplikasi yang sedang digunakan. Jika dinonaktifkan, buka dari ikon tray.</translation>
+    </message>
+    <message>
+        <source>Bluetooth is off. Turn it on to see your AirPods.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPods not nearby. Open the case near this PC.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose your AirPods to get started.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

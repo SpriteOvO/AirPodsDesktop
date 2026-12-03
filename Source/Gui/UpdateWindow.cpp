@@ -291,6 +291,7 @@ UpdateWindow::UpdateWindow(
     _titleBar->SetIconVisible(false);
     _rootLayout->addWidget(_titleBar);
     _frame = std::make_unique<FramelessFrame>(this, _titleBar, false);
+    SettingsUi::KeyboardFocusFrame::Attach(this);
 
     auto *body = new QWidget{this};
     auto *bodyLayout = new QVBoxLayout{body};
@@ -446,13 +447,19 @@ UpdateWindow::UpdateWindow(
     downloadLayout->addWidget(_downloadManually);
     _hint = MakeText("note", "hint", _downloadActions);
     downloadLayout->addWidget(_hint);
+    _cancelButton = MakeQuietButton("cancelDownloadButton", _downloadActions);
+    downloadLayout->addWidget(_cancelButton, 0, Qt::AlignHCenter);
     footerLayout->addWidget(_downloadActions);
 
     _failedActions = new QWidget{footer};
     auto *failedLayout = new QVBoxLayout{_failedActions};
     failedLayout->setContentsMargins(0, 0, 0, 0);
     failedLayout->setSpacing(6);
-    _failedManual = MakeWideButton("failedManualButton", Button::Kind::Accent, _failedActions);
+    // Try again first: most failures are a dropped connection (critique F28).
+    auto *retry = MakeWideButton("retryButton", Button::Kind::Accent, _failedActions);
+    _retryButton = retry;
+    failedLayout->addWidget(retry);
+    _failedManual = MakeWideButton("failedManualButton", Button::Kind::Standard, _failedActions);
     failedLayout->addWidget(_failedManual);
     _closeButton = MakeQuietButton("closeButton", _failedActions);
     _failedView = MakeQuietButton("failedViewButton", _failedActions);
@@ -476,6 +483,12 @@ UpdateWindow::UpdateWindow(
     connect(_failedView, &QPushButton::clicked, this, [this] { _info.OpenUrl(); });
     connect(_downloadManually, &QPushButton::clicked, this, &UpdateWindow::DownloadManually);
     connect(_failedManual, &QPushButton::clicked, this, &UpdateWindow::DownloadManually);
+    connect(_cancelButton, &QPushButton::clicked, this, &UpdateWindow::CancelDownload);
+    connect(_retryButton, &QPushButton::clicked, this, [this] {
+        _state = State::Prompt;
+        _downloaded = _total = 0;
+        StartDownload();
+    });
     connect(this, &UpdateWindow::UpdateProgressSafely, this, &UpdateWindow::UpdateProgress);
     connect(this, &UpdateWindow::FinishedSafely, this, &UpdateWindow::OnFinished);
     connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, &UpdateWindow::ApplyTheme);
@@ -593,6 +606,19 @@ void UpdateWindow::DownloadManually()
     }
 }
 
+void UpdateWindow::CancelDownload()
+{
+    if (_state != State::Downloading) {
+        return;
+    }
+    _downloadThread.request_stop();
+    _state = State::Prompt;
+    _downloaded = _total = 0;
+    LOG(Info, "Update download cancelled by the user.");
+    UpdateText();
+    _updateButton->setFocus();
+}
+
 void UpdateWindow::UpdateProgress(quint64 downloaded, quint64 total)
 {
     if (_state != State::Downloading || _result != Outcome::KeepRunning) {
@@ -659,8 +685,8 @@ void UpdateWindow::UpdateText()
     _failedVersion->setText(versions(f.text));
     _failedVersion->setAccessibleName(_rowSubtitle->accessibleName());
     _failureDescription->setText(
-        tr("The automatic update could not be completed. Please download and install the new "
-           "version manually, or close this window to continue using AirPodsDesktop."));
+        tr("The download or its check failed, most often because the connection dropped. Check "
+           "your internet connection and try again, or download the update in your browser."));
 
     _notesTitle->setText(tr("What's new"));
     _viewButton->setText(tr("View release"));
@@ -675,18 +701,23 @@ void UpdateWindow::UpdateText()
     _skipButton->setText(tr("Skip this version"));
     _closeButton->setText(tr("Close"));
     _downloadManually->setText(tr("Switch to manual download"));
-    _failedManual->setText(tr("Download Manually"));
+    _failedManual->setText(tr("Download manually"));
+    _retryButton->setText(tr("Try again"));
+    _cancelButton->setText(tr("Cancel download"));
     _hint->setText(tr("AirPodsDesktop will close; download the update in your browser instead."));
     _promptActions->setVisible(prompt);
     _downloadActions->setVisible(!prompt && !failed);
     _failedActions->setVisible(failed);
     _hint->setVisible(downloading && !preparing);
     _downloadManually->setEnabled(downloading && !preparing);
+    _cancelButton->setVisible(downloading && !preparing);
 
     const QLocale locale;
     const auto formatBytes = [&locale](quint64 bytes) {
+        // KB, MB, GB as Windows writes them (base 1024), not KiB, MiB, GiB.
         return locale.formattedDataSize(
-            static_cast<qint64>(std::min(bytes, quint64{std::numeric_limits<qint64>::max()})));
+            static_cast<qint64>(std::min(bytes, quint64{std::numeric_limits<qint64>::max()})), 1,
+            QLocale::DataSizeTraditionalFormat);
     };
     if (_total == 0) {
         _progressBar->setRange(0, 0);
@@ -702,7 +733,7 @@ void UpdateWindow::UpdateText()
         _status->setText(
             preparing ? tr("Preparing to install...") : tr("Installs when the download finishes"));
         const auto percent = locale.toString(static_cast<int>(ratio * 100));
-        const auto details = tr("%1% - %2 of %3")
+        const auto details = tr("%1% · %2 of %3")
                                  .arg(percent)
                                  .arg(formatBytes(_downloaded))
                                  .arg(formatBytes(_total));

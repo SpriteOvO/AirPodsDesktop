@@ -22,6 +22,7 @@
 #include <QActionGroup>
 #include <QEvent>
 #include <QPainter>
+#include <QShowEvent>
 #include <QWidgetAction>
 
 #include "SettingsUi.h"
@@ -35,6 +36,7 @@ namespace {
 
 constexpr int kMargin = 3; // transparent room around the surface
 constexpr int kIconColumn = 40;
+constexpr int kSubmenuGap = 4; // between a menu's surface and its submenu's
 
 QFont Sized(const QFont &base, qreal pixels, int weight = -1)
 {
@@ -99,6 +101,43 @@ void TrayMenu::changeEvent(QEvent *event)
         ApplyStyle(); // the CJK UI font follows the language
     }
     QMenu::changeEvent(event);
+}
+
+void TrayMenu::showEvent(QShowEvent *event)
+{
+    QMenu::showEvent(event);
+    PlaceBesideParent();
+    // QMenu sets its position again after showing; place it once more after that.
+    QMetaObject::invokeMethod(this, [this] { PlaceBesideParent(); }, Qt::QueuedConnection);
+}
+
+void TrayMenu::PlaceBesideParent()
+{
+    // Qt places a submenu against its parent's widget, padding and all, so the two surfaces
+    // touched. Find the open menu this one hangs off and leave a gap between the surfaces, on
+    // whichever side Qt opened it.
+    if (!isVisible()) {
+        return;
+    }
+    // The menu this one was added to: an open one first, else any (its geometry still holds).
+    QMenu *parentMenu = nullptr;
+    for (QObject *object : menuAction()->associatedObjects()) {
+        auto *menu = qobject_cast<QMenu *>(object);
+        if (menu != nullptr && menu != this && (parentMenu == nullptr || menu->isVisible())) {
+            parentMenu = menu;
+        }
+    }
+    if (parentMenu == nullptr) {
+        return; // the top-level menu
+    }
+    const QRect outer = parentMenu->geometry();
+    const int parentLeft = outer.left() + kMargin, parentRight = outer.right() - kMargin;
+    const bool toTheRight = geometry().center().x() > outer.center().x();
+    const int target = toTheRight ? parentRight + 1 + kSubmenuGap - kMargin
+                                  : parentLeft - kSubmenuGap - (width() - kMargin);
+    if (target != x()) {
+        move(target, y());
+    }
 }
 
 void TrayMenu::paintEvent(QPaintEvent *)

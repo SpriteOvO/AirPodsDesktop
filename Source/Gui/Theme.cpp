@@ -355,6 +355,11 @@ QStringList DisplayFontFamilies(const QLocale &locale)
     QStringList families{"Inter Display"};
     AppendUnique(families, RegionalFontFamilies(locale));
     AppendUnique(families, {"Inter", "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI"});
+    // A CJK name in any UI language (AirPods are often named after their owner) falls back to
+    // a face with a real bold, so the bold title stays bold instead of the system's regular
+    // fallback (critique F15).
+    AppendUnique(
+        families, {"Microsoft JhengHei UI", "Yu Gothic UI", "Microsoft YaHei UI", "Malgun Gothic"});
     return families;
 }
 

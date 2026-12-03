@@ -17,6 +17,7 @@
 //
 
 #include "TrayIcon.h"
+#include "AapStatus.h"
 #include "SettingsUi.h"
 #include "Theme.h"
 #include "Utils.h"
@@ -99,6 +100,11 @@ TrayIcon::TrayIcon(
         &_settingsWindow, &SettingsWindow::UpdateAvailable, this, &TrayIcon::UserUpdateRequested);
     _actionRepairAap->setVisible(false);
     connect(_actionRepairAap, &QAction::triggered, this, [this] {
+        _actionRepairAap->setEnabled(false);
+        emit AapRepairRequested();
+    });
+    // The settings window's notice offers the same repair.
+    connect(&_settingsWindow, &SettingsWindow::AapRepairRequested, this, [this] {
         _actionRepairAap->setEnabled(false);
         emit AapRepairRequested();
     });
@@ -224,6 +230,7 @@ TrayIcon::TrayIcon(
     _tray->setIcon(qApp->windowIcon());
     _tray->show();
     UpdateAapMenus();
+    UpdateHeader(); // the menu always names the AirPods and their state (critique F31)
 }
 
 void TrayIcon::UpdateAapMenus()
@@ -267,9 +274,14 @@ void TrayIcon::UpdateAapMenus()
         _airPodsState.has_value() ? _airPodsState->controls : Core::Aap::Controls{};
 
     // A submenu shows its current value in grey after the tab.
+    // Noise control stays listed when it cannot be used, dimmed with the reason (PRODUCT.md,
+    // principle 3); the AirPods' other settings appear once they are known.
     const auto mode = controls.listeningMode;
-    _menuListeningMode->menuAction()->setVisible(mode.has_value());
-    _menuListeningMode->setTitle(tr("Noise control"));
+    _menuListeningMode->menuAction()->setEnabled(mode.has_value());
+    _menuListeningMode->setTitle(
+        tr("Noise control") + '	' +
+        (_aapAvailability == Core::Aap::Availability::Ready ? AapStatus::NotReported()
+                                                            : AapStatus::Short(_aapAvailability)));
     TrayMenu::SetIcon(_menuListeningMode->menuAction(), SettingsUi::Icons::kModes[1], "0 0 20 20");
     if (mode.has_value()) {
         const auto index = static_cast<size_t>(*mode) - 1;
@@ -415,16 +427,21 @@ void TrayIcon::VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseIn
     Repaint();
 }
 
-void TrayIcon::SetAapRadioTaken(bool taken)
+void TrayIcon::SetAapAvailability(Core::Aap::Availability availability)
 {
+    const bool wasTaken = AapStatus::CanRepair(_aapAvailability);
+    _aapAvailability = availability;
+    _settingsWindow.SetAapAvailability(availability);
+    UpdateAapMenus();
+    const bool taken = AapStatus::CanRepair(availability);
     _actionRepairAap->setVisible(taken);
     _actionRepairAap->setEnabled(true);
-    if (taken) {
+    if (taken && !wasTaken) {
         ShowMessage(
             tr("Noise control is unavailable"),
             tr("Another Bluetooth driver, for example from Windows Update, replaced the one that "
-               "noise control and exact battery levels need. Right-click the tray icon and choose "
-               "\"Repair noise control and exact battery\"."),
+               "noise control and exact battery levels need. Choose Repair in the tray menu or in "
+               "Settings."),
             QSystemTrayIcon::Warning);
     }
 }
@@ -433,6 +450,7 @@ void TrayIcon::AapRepairFinished(Core::Aap::RepairResult result)
 {
     using Core::Aap::RepairResult;
     _actionRepairAap->setEnabled(true);
+    _settingsWindow.AapRepairFinished();
     switch (result) {
     case RepairResult::Repaired:
     case RepairResult::NothingToRepair:
@@ -452,15 +470,15 @@ void TrayIcon::AapRepairFinished(Core::Aap::RepairResult result)
     case RepairResult::NotInstalled:
         ShowMessage(
             tr("Repair unavailable"),
-            tr("The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 "
-               "again."),
+            tr("The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get "
+               "it back."),
             QSystemTrayIcon::Warning);
         break;
     case RepairResult::Failed:
         ShowMessage(
             tr("Repair failed"),
-            tr("See repair.log in the bridge's logs folder. Running Install-Takeover.ps1 again "
-               "also repairs it."),
+            tr("Restart Windows and try again. If it still fails, reinstall the Bluetooth "
+               "bridge; the details are in the logs folder under Settings › General."),
             QSystemTrayIcon::Warning);
         break;
     }
@@ -818,23 +836,27 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
         ShowMainWindow();
         return;
     case Core::QuickConnect::Outcome::RequestStarted:
-        text = tr("Connecting to %1...").arg(deviceName);
+        text = tr("Connecting…");
         break;
     case Core::QuickConnect::Outcome::TimedOut:
-        text = tr("Connection to %1 timed out.").arg(deviceName);
+        text = tr("The connection timed out. Take the AirPods out of the case near this PC "
+                  "and click the icon again.");
         icon = QSystemTrayIcon::Warning;
         break;
     case Core::QuickConnect::Outcome::Failed:
-        text = tr("Windows could not connect to %1.").arg(deviceName);
+        text = tr("Windows could not connect. Take the AirPods out of the case near this PC "
+                  "and click the icon again.");
         icon = QSystemTrayIcon::Warning;
         break;
     default:
         return;
     }
 
+    // Titled with the device, so the body is free for what is happening (F34).
     _notification->Show(
-        tr("Quick connect"), text, icon == QSystemTrayIcon::Warning,
-        outcome == Core::QuickConnect::Outcome::RequestStarted, _tray->geometry());
+        deviceName.isEmpty() ? tr("Quick connect") : deviceName, text,
+        icon == QSystemTrayIcon::Warning, outcome == Core::QuickConnect::Outcome::RequestStarted,
+        _tray->geometry());
 }
 
 void TrayIcon::ShowMessage(

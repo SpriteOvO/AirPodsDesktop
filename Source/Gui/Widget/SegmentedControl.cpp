@@ -18,6 +18,7 @@
 
 #include "SegmentedControl.h"
 
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -87,12 +88,18 @@ SegmentedControl::SegmentedControl(QWidget *parent) : QWidget{parent}
 {
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
-    setFocusPolicy(Qt::NoFocus);
+    // Reachable by Tab; the arrow keys pick the neighbouring mode (critique F18).
+    setFocusPolicy(Qt::StrongFocus);
 }
 
 void SegmentedControl::SetItems(const QStringList &items)
 {
+    // A label breaks only between words: soft hyphens in a translation would split a mode's
+    // name across lines with a hyphen ("Adap-tiven", critique F10).
     _items = items;
+    for (auto &item : _items) {
+        item.remove(QChar{0x00AD});
+    }
     if (_selected.has_value() && *_selected >= _items.size()) {
         _selected.reset();
     }
@@ -136,6 +143,13 @@ QRectF SegmentedControl::SegmentRect(int index) const
     for (const auto &item : _items) {
         natural.push_back(NaturalWidth(metrics, item));
         total += natural.back();
+    }
+    // But never a sliver: each segment keeps at least 70% of an equal share (critique F9).
+    const qreal floor = total / static_cast<qreal>(_items.size()) * 0.7;
+    total = 0;
+    for (auto &each : natural) {
+        each = std::max(each, floor);
+        total += each;
     }
     qreal left = inner.left();
     for (int i = 0; i < index; ++i) {
@@ -197,6 +211,9 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
     QPainter painter{this};
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::TextAntialiasing);
+    if (!isEnabled()) {
+        painter.setOpacity(0.45); // unavailable: the tooltip says why
+    }
 
     const QRectF track = QRectF{rect()}.adjusted(0.5, 0.5, -0.5, -0.5);
     const qreal trackRadius = std::min<qreal>(track.height() / 2.0, 10.0);
@@ -256,6 +273,21 @@ void SegmentedControl::mouseReleaseEvent(QMouseEvent *event)
         emit Activated(index);
     }
     update();
+}
+
+void SegmentedControl::keyPressEvent(QKeyEvent *event)
+{
+    const int step = event->key() == Qt::Key_Right || event->key() == Qt::Key_Down ? 1
+                     : event->key() == Qt::Key_Left || event->key() == Qt::Key_Up  ? -1
+                                                                                   : 0;
+    if (step == 0 || _items.isEmpty()) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    const int count = static_cast<int>(_items.size());
+    const int index = ((_selected.value_or(step > 0 ? -1 : 0) + step) % count + count) % count;
+    SetSelected(index);
+    emit Activated(index);
 }
 
 void SegmentedControl::mouseMoveEvent(QMouseEvent *event)

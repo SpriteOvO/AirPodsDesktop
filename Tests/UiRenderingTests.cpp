@@ -30,6 +30,7 @@
 #include <QUrl>
 #include <QTimer>
 #include <QPainter>
+#include <QScreen>
 
 #include <magic_enum.hpp>
 
@@ -287,12 +288,11 @@ private Q_SLOTS:
         quickConnect.OutcomeChanged(Core::QuickConnect::Outcome::RequestStarted, "AirPods Pro");
         auto *card = tray.findChild<QWidget *>("connectionNotification");
         QVERIFY(card != nullptr);
-        QCOMPARE(
-            card->findChild<QLabel *>("notificationTitle")->text(),
-            translator.translate("Gui::TrayIcon", "Quick connect"));
+        // Titled with the device; the status in the UI language below it.
+        QCOMPARE(card->findChild<QLabel *>("notificationTitle")->text(), QString{"AirPods Pro"});
         QCOMPARE(
             card->findChild<QLabel *>("notificationMessage")->text(),
-            translator.translate("Gui::TrayIcon", "Connecting to %1...").arg("AirPods Pro"));
+            translator.translate("Gui::TrayIcon", "Connecting…"));
         VerifySmoothPopupCorners(card, "connection-notification-zh-light.png");
         theme.SetMode(Gui::Theme::Mode::Dark);
         VerifySmoothPopupCorners(card, "connection-notification-zh-dark.png");
@@ -431,36 +431,17 @@ private Q_SLOTS:
         VerifySmoothPopupCorners(
             card, QString{"connection-notification-pending-scale%1.png"}.arg(scale));
 
-        // A name too long to share the first line wraps below it and is wider than it. The
-        // spinner still leads the first line rather than the wider block.
+        // The device names the card; the message stays the short status beside the spinner,
+        // however long the name (critique F34).
         QString longName;
         while (message->fontMetrics().horizontalAdvance(longName) < 200) {
             longName += 'W';
         }
         quickConnect.OutcomeChanged(Core::QuickConnect::Outcome::RequestStarted, longName);
-        QTRY_VERIFY(message->text().contains(longName));
-        QTextLayout wrapped{message->text(), message->font()};
-        QTextOption wrapOption;
-        wrapOption.setWrapMode(QTextOption::WordWrap);
-        wrapped.setTextOption(wrapOption);
-        wrapped.beginLayout();
-        QList<qreal> lineWidths;
-        for (auto line = wrapped.createLine(); line.isValid(); line = wrapped.createLine()) {
-            line.setLineWidth(message->contentsRect().width());
-            lineWidths.append(line.naturalTextWidth());
-        }
-        wrapped.endLayout();
-        QVERIFY2(lineWidths.size() >= 2, qPrintable(message->text()));
-        QVERIFY(lineWidths.at(0) + 40 < lineWidths.at(1));
-        const int firstLineLeft =
-            message->mapTo(card, message->contentsRect().topLeft()).x() +
-            qRound((message->contentsRect().width() - lineWidths.at(0)) / 2.0);
-        const int wrappedActivityRight = activity->mapTo(card, QPoint{}).x() + activity->width();
-        QVERIFY2(
-            wrappedActivityRight <= firstLineLeft && firstLineLeft - wrappedActivityRight <= 8,
-            qPrintable(QString{"spinner ends at %1, first line starts at %2"}
-                           .arg(wrappedActivityRight)
-                           .arg(firstLineLeft)));
+        auto *cardTitle = card->findChild<QLabel *>("notificationTitle");
+        QVERIFY(cardTitle != nullptr);
+        QTRY_VERIFY(cardTitle->text().contains(longName));
+        QVERIFY(!message->text().contains(longName));
     }
 
     void QuickConnectCardTracksProgressAndResult()
@@ -575,17 +556,20 @@ private Q_SLOTS:
             auto *strip = window.findChild<Gui::Widget::SegmentedControl *>();
             QVERIFY(strip != nullptr);
 
-            // Without AAP there is no listening mode: no strip.
+            // Without AAP there is no listening mode: the strip stays, dimmed, and says why.
             window.UpdateState(state);
             window.Show();
             QVERIFY(QTest::qWaitForWindowExposed(&window));
-            QVERIFY(!strip->isVisible());
+            QTRY_VERIFY(strip->isVisible());
+            QVERIFY(!strip->isEnabled());
+            QVERIFY(!strip->toolTip().isEmpty());
 
             state.controls.listeningMode = Core::Aap::ListeningMode::Adaptive;
+            state.aap = Core::Aap::Availability::Ready;
             window.UpdateState(state);
-            QTRY_VERIFY(strip->isVisible());
-            // Order as in Control Center: Off, Transparency, Adaptive, Noise cancellation.
-            QCOMPARE(strip->Selected(), std::optional<int>{2});
+            QTRY_VERIFY(strip->isEnabled());
+            // The order every surface uses: Off, Noise cancellation, Transparency, Adaptive.
+            QCOMPARE(strip->Selected(), std::optional<int>{3});
             // Inside the window and clear of the battery rows above it.
             QVERIFY(window.rect().contains(strip->geometry()));
             for (const char *name : {"podsBatteryContainer", "caseBatteryContainer"}) {
@@ -595,8 +579,8 @@ private Q_SLOTS:
             }
 
             QSignalSpy requested{&window, &Gui::MainWindow::ListeningModeRequested};
-            const QPoint lastSegment{strip->width() * 7 / 8, strip->height() / 2};
-            QTest::mouseClick(strip, Qt::LeftButton, {}, lastSegment);
+            const QPoint secondSegment{strip->width() * 3 / 8, strip->height() / 2};
+            QTest::mouseClick(strip, Qt::LeftButton, {}, secondSegment);
             QCOMPARE(requested.count(), 1);
             QCOMPARE(
                 requested.at(0).at(0).value<Core::Aap::ListeningMode>(),
@@ -2001,6 +1985,50 @@ private Q_SLOTS:
         theme.SetMode(originalMode);
     }
 
+    void TraySubmenuKeepsAGapFromTheMenu()
+    {
+        auto backend = std::make_shared<Core::QuickConnect::NullBackend>();
+        Core::QuickConnect::Controller quickConnect{backend};
+        Gui::TrayIcon tray{[] { return 0; }, quickConnect};
+        auto *menu = tray.findChild<QMenu *>();
+        QVERIFY(menu != nullptr);
+        const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+        // Near the left edge the submenu opens to the right; near the right edge, to the left.
+        for (const int x : {screen.left() + 20, screen.right() - 20}) {
+            tray.ShowContextMenu(QPoint{x, screen.top() + 40});
+            QVERIFY(QTest::qWaitForWindowExposed(menu));
+            QAction *submenuAction = nullptr;
+            for (QAction *action : menu->actions()) {
+                // The AirPods' submenus stay hidden without AAP; show one for the test.
+                if (action->menu() != nullptr) {
+                    action->setVisible(true);
+                    action->setEnabled(true);
+                    submenuAction = action;
+                    break;
+                }
+            }
+            QVERIFY(submenuAction != nullptr);
+            auto *submenu = submenuAction->menu();
+            for (QAction *item : submenu->actions()) {
+                item->setVisible(true);
+                item->setEnabled(true);
+            }
+            QTest::mouseMove(menu, menu->actionGeometry(submenuAction).center());
+            menu->setActiveAction(submenuAction);
+            QTest::keyClick(menu, Qt::Key_Right);
+            QVERIFY(QTest::qWaitForWindowExposed(submenu));
+            // The surfaces sit 3 px inside each popup (TrayMenu's kMargin); 4 px between them.
+            const QRect outer = menu->geometry().adjusted(3, 3, -3, -3);
+            const QRect inner = submenu->geometry().adjusted(3, 3, -3, -3);
+            const int gap = inner.left() > outer.center().x() ? inner.left() - outer.right() - 1
+                                                              : outer.left() - inner.right() - 1;
+            QCOMPARE(gap, 4);
+            submenu->hide();
+            menu->hide();
+            QTRY_VERIFY(!menu->isVisible());
+        }
+    }
+
     void SettingsWindowOffersTheAirPodsOwnSettings()
     {
         auto backend = std::make_shared<Core::QuickConnect::NullBackend>();
@@ -2012,8 +2040,15 @@ private Q_SLOTS:
 
         auto *noise = window.findChild<QWidget *>("noiseControlCard");
         QVERIFY(noise != nullptr);
-        // Without an AAP channel there is nothing of the AirPods' own to set.
-        QVERIFY(!noise->isVisible());
+        // Without an AAP channel the AirPods' own settings stay, dimmed, under a notice saying why.
+        QVERIFY(noise->isVisible());
+        auto *notice = window.findChild<QWidget *>("aapNotice");
+        QVERIFY(notice != nullptr && notice->isVisible());
+        auto *modeStrip = window.findChild<QWidget *>("noiseControl");
+        QVERIFY(modeStrip != nullptr && !modeStrip->isEnabled());
+        QDir{}.mkpath(QStringLiteral(APD_BINARY_DIR "/UiValidation"));
+        QVERIFY(window.grab().save(
+            QStringLiteral(APD_BINARY_DIR "/UiValidation/settings-home-noaap.png")));
 
         Core::AirPods::State state;
         state.model = Core::AirPods::Model::AirPods_Pro_2;
@@ -2027,8 +2062,12 @@ private Q_SLOTS:
             Core::Aap::ModeBit(Core::Aap::ListeningMode::Transparency);
         state.controls.adaptiveStrength = 50;
         state.controls.personalizedVolume = true;
+        state.aap = Core::Aap::Availability::Ready;
+        window.SetAapAvailability(Core::Aap::Availability::Ready);
         window.UpdateState(state);
         QVERIFY(noise->isVisible());
+        QVERIFY(modeStrip->isEnabled());
+        QVERIFY(!notice->isVisible());
         QCoreApplication::processEvents();
 
         QDir{}.mkpath(QStringLiteral(APD_BINARY_DIR "/UiValidation"));
@@ -2052,6 +2091,10 @@ private Q_SLOTS:
             static_cast<uint8_t>(
                 Core::Aap::ModeBit(Core::Aap::ListeningMode::Off) |
                 *state.controls.pressAndHoldModes));
+        // The pick shows at once in the checks and the chain, marked as sending (critique F5);
+        // the capture waits for the check's animation and the wrapped chain's relayout.
+        QVERIFY(off->isChecked());
+        QTest::qWait(400);
         QVERIFY(
             window.grab().save(QStringLiteral(APD_BINARY_DIR "/UiValidation/settings-press.png")));
         auto *pages = window.findChild<QScrollArea *>("pagesScrollArea");
@@ -2075,23 +2118,26 @@ private Q_SLOTS:
                                .arg(pages->viewport()->width())));
         }
 
-        // Listening: only the settings the AirPods reported.
+        // Listening: what the AirPods did not report stays, dimmed, saying so.
         window.ShowPage(Gui::SettingsWindow::Page::Listening);
         auto *personalized = window.findChild<QCheckBox *>("cbPersonalizedVolume");
         auto *conversation = window.findChild<QCheckBox *>("cbConversationAwareness");
         QVERIFY(personalized != nullptr && conversation != nullptr);
         QTRY_VERIFY(personalized->isVisible());
         QVERIFY(personalized->isChecked());
-        QVERIFY(!conversation->isVisible());
+        QVERIFY(conversation->isVisible());
+        QVERIFY(!conversation->isEnabled());
         QSignalSpy volume{&window, &Gui::SettingsWindow::PersonalizedVolumeRequested};
         QTest::mouseClick(personalized, Qt::LeftButton);
         QCOMPARE(volume.count(), 1);
         QCOMPARE(volume.takeFirst().at(0).toBool(), false);
 
-        // The AirPods are gone: their page closes.
+        // The AirPods are gone: their page stays, its settings dimmed, and says why.
         window.ClearState();
-        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::Home);
-        QVERIFY(!noise->isVisible());
+        window.SetAapAvailability(Core::Aap::Availability::WaitingForAirPods);
+        QCOMPARE(window.CurrentPage(), Gui::SettingsWindow::Page::Listening);
+        QVERIFY(!personalized->isEnabled());
+        QVERIFY(!modeStrip->isEnabled());
     }
 
     void SettingsDescriptionsFollowConsecutiveLanguageChanges()

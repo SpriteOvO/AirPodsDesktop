@@ -51,6 +51,49 @@ Enjoy it all.</source>
     </message>
 </context>
 <context>
+    <name>Gui::AapStatus</name>
+    <message>
+        <source>These settings need the AirPodsDesktop Bluetooth bridge, which isn&apos;t running on this PC.</source>
+        <translation>這些設定需要 AirPodsDesktop 的藍牙橋接元件，但它目前沒有在這台電腦上執行。</translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one these settings need. Repair it to get them back.</source>
+        <translation>其他藍牙驅動程式（例如 Windows Update 安裝的）取代了這些設定需要的驅動程式。修復後即可恢復。</translation>
+    </message>
+    <message>
+        <source>Waiting for your AirPods. Open the case near this PC or put them on.</source>
+        <translation>正在等待 AirPods。請在這台電腦附近打開充電盒，或戴上 AirPods。</translation>
+    </message>
+    <message>
+        <source>Connecting to your AirPods…</source>
+        <translation>正在連線到 AirPods…</translation>
+    </message>
+    <message>
+        <source>Needs the Bluetooth bridge</source>
+        <translation>需要藍牙橋接元件</translation>
+    </message>
+    <message>
+        <source>Needs a repair</source>
+        <translation>需要修復</translation>
+    </message>
+    <message>
+        <source>Waiting for your AirPods</source>
+        <translation>正在等待 AirPods</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>正在連線…</translation>
+    </message>
+    <message>
+        <source>Not reported by these AirPods</source>
+        <translation>這副 AirPods 未提供此設定</translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation>修復</translation>
+    </message>
+</context>
+<context>
     <name>Gui::MainWindow</name>
     <message>
         <source>Bind to AirPods</source>
@@ -337,14 +380,6 @@ Enjoy it all.</source>
         <translation>還原</translation>
     </message>
     <message>
-        <source>Unbind AirPods</source>
-        <translation>解除 AirPods 綁定</translation>
-    </message>
-    <message>
-        <source>Unbind</source>
-        <translation>解除綁定</translation>
-    </message>
-    <message>
         <source>Press and hold AirPods</source>
         <translation>按住 AirPods</translation>
     </message>
@@ -471,10 +506,6 @@ Enjoy it all.</source>
         <translation>失敗後等 30 秒再播放即可重試</translation>
     </message>
     <message>
-        <source>Bluetooth receiving range</source>
-        <translation>藍牙接收範圍</translation>
-    </message>
-    <message>
         <source>The farther, the more likely it picks up other people&apos;s AirPods.</source>
         <translation>越遠越容易收到旁人的 AirPods</translation>
     </message>
@@ -489,10 +520,6 @@ Enjoy it all.</source>
     <message>
         <source>Restore…</source>
         <translation>還原…</translation>
-    </message>
-    <message>
-        <source>Unbind…</source>
-        <translation>解除…</translation>
     </message>
     <message>
         <source>Source code</source>
@@ -531,14 +558,6 @@ Enjoy it all.</source>
         <translation>AirPods 本身的設定不受影響。</translation>
     </message>
     <message>
-        <source>Unbind these AirPods?</source>
-        <translation>要解除這副 AirPods 的綁定嗎？</translation>
-    </message>
-    <message>
-        <source>Another pair can then be bound from the popup.</source>
-        <translation>之後可以從電量視窗綁定另一副。</translation>
-    </message>
-    <message>
         <source>AirPods info</source>
         <translation>AirPods 資訊</translation>
     </message>
@@ -557,6 +576,74 @@ Enjoy it all.</source>
     <message>
         <source>Firmware version</source>
         <translation>韌體版本</translation>
+    </message>
+    <message>
+        <source>Near</source>
+        <translation>近</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>中</translation>
+    </message>
+    <message>
+        <source>Far</source>
+        <translation>遠</translation>
+    </message>
+    <message>
+        <source>Sending to your AirPods…</source>
+        <translation>正在傳送到 AirPods…</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>電量低</translation>
+    </message>
+    <message>
+        <source>How long you press the stem to switch modes.</source>
+        <translation>按住耳機柄多久才會切換模式。</translation>
+    </message>
+    <message>
+        <source>Detection distance</source>
+        <translation>偵測距離</translation>
+    </message>
+    <message>
+        <source>Forget these AirPods</source>
+        <translation>忘記這副 AirPods</translation>
+    </message>
+    <message>
+        <source>Forget…</source>
+        <translation>忘記…</translation>
+    </message>
+    <message>
+        <source>Choose another pair from the popup afterwards.</source>
+        <translation>之後可在彈出視窗選擇另一副。</translation>
+    </message>
+    <message>
+        <source>No AirPods are set up yet.</source>
+        <translation>尚未設定任何 AirPods。</translation>
+    </message>
+    <message>
+        <source>Forget these AirPods?</source>
+        <translation>要忘記這副 AirPods 嗎？</translation>
+    </message>
+    <message>
+        <source>You can then choose another pair from the popup.</source>
+        <translation>之後可以在彈出視窗選擇另一副 AirPods。</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>忘記</translation>
+    </message>
+    <message>
+        <source>Choose a Bluetooth audio device</source>
+        <translation>選擇藍牙音訊裝置</translation>
+    </message>
+    <message>
+        <source>No Bluetooth audio devices found</source>
+        <translation>找不到藍牙音訊裝置</translation>
     </message>
 </context>
 <context>
@@ -608,18 +695,6 @@ Enjoy it all.</source>
     <message>
         <source>The selected device is not available. Turn it on or bring it into range.</source>
         <translation>選取的裝置目前無法使用，請開啟電源或將它移入接收範圍內。</translation>
-    </message>
-    <message>
-        <source>Connecting to %1...</source>
-        <translation>正在連線 %1…</translation>
-    </message>
-    <message>
-        <source>Connection to %1 timed out.</source>
-        <translation>連線 %1 逾時。</translation>
-    </message>
-    <message>
-        <source>Windows could not connect to %1.</source>
-        <translation>Windows 無法連線 %1。</translation>
     </message>
     <message>
         <source>Quick connect</source>
@@ -715,15 +790,11 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Repair noise control and exact battery...</source>
-        <translation>修復降噪控制與精確電量...</translation>
+        <translation>修復噪音控制與精確電量...</translation>
     </message>
     <message>
         <source>Noise control is unavailable</source>
         <translation>無法使用噪音控制</translation>
-    </message>
-    <message>
-        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Right-click the tray icon and choose &quot;Repair noise control and exact battery&quot;.</source>
-        <translation>另一個藍牙驅動程式（例如來自 Windows Update）取代了噪音控制與精確電量所需的驅動程式。請在系統匣圖示上按右鍵，選擇「修復降噪控制與精確電量」。</translation>
     </message>
     <message>
         <source>Repaired</source>
@@ -746,16 +817,8 @@ Enjoy it all.</source>
         <translation>無法修復</translation>
     </message>
     <message>
-        <source>The repair tool is not installed next to the bridge. Run Install-BridgeTask.ps1 again.</source>
-        <translation>bridge 旁沒有安裝修復工具。請再執行一次 Install-BridgeTask.ps1。</translation>
-    </message>
-    <message>
         <source>Repair failed</source>
         <translation>修復失敗</translation>
-    </message>
-    <message>
-        <source>See repair.log in the bridge&apos;s logs folder. Running Install-Takeover.ps1 again also repairs it.</source>
-        <translation>請查看 bridge 記錄資料夾中的 repair.log。再執行一次 Install-Takeover.ps1 也能修復。</translation>
     </message>
     <message>
         <source>Listening</source>
@@ -768,6 +831,30 @@ Enjoy it all.</source>
     <message>
         <source>Open the case or put on your AirPods</source>
         <translation>打開充電盒蓋或戴上 AirPods</translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Choose Repair in the tray menu or in Settings.</source>
+        <translation>其他藍牙驅動程式（例如 Windows Update 安裝的）取代了噪音控制與精確電量需要的驅動程式。請在系統匣選單或設定中選擇「修復」。</translation>
+    </message>
+    <message>
+        <source>The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get it back.</source>
+        <translation>藍牙橋接元件缺少修復工具。重新安裝橋接元件即可恢復。</translation>
+    </message>
+    <message>
+        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth bridge; the details are in the logs folder under Settings › General.</source>
+        <translation>請重新啟動 Windows 後再試一次。如果仍然失敗，請重新安裝藍牙橋接元件；詳細資訊在「設定 › 一般」的記錄檔資料夾中。</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>正在連線…</translation>
+    </message>
+    <message>
+        <source>The connection timed out. Take the AirPods out of the case near this PC and click the icon again.</source>
+        <translation>連線逾時。請在這台電腦附近把 AirPods 從充電盒取出，再按一次圖示。</translation>
+    </message>
+    <message>
+        <source>Windows could not connect. Take the AirPods out of the case near this PC and click the icon again.</source>
+        <translation>Windows 無法連線。請在這台電腦附近把 AirPods 從充電盒取出，再按一次圖示。</translation>
     </message>
 </context>
 <context>
@@ -789,10 +876,6 @@ Enjoy it all.</source>
         <translation>此版本未提供更新說明</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>自動更新已中止。你可以手動下載並安裝新版本，或關閉視窗，繼續使用目前的版本。</translation>
-    </message>
-    <message>
         <source>Waiting for download size...</source>
         <translation>正在取得下載大小…</translation>
     </message>
@@ -803,10 +886,6 @@ Enjoy it all.</source>
     <message>
         <source>Preparing to install...</source>
         <translation>正在準備安裝…</translation>
-    </message>
-    <message>
-        <source>%1% - %2 of %3</source>
-        <translation>%1% · %2／%3</translation>
     </message>
     <message>
         <source>Software Update</source>
@@ -841,10 +920,6 @@ Enjoy it all.</source>
         <translation>略過此版本</translation>
     </message>
     <message>
-        <source>Download Manually</source>
-        <translation>手動下載</translation>
-    </message>
-    <message>
         <source>Downloading %1</source>
         <translation>正在下載 %1</translation>
     </message>
@@ -859,6 +934,26 @@ Enjoy it all.</source>
     <message>
         <source>Installs when the download finishes</source>
         <translation>下載完成後會開始安裝</translation>
+    </message>
+    <message>
+        <source>The download or its check failed, most often because the connection dropped. Check your internet connection and try again, or download the update in your browser.</source>
+        <translation>下載或驗證失敗，最常見的原因是連線中斷。請檢查網路連線後再試一次，或改用瀏覽器下載更新。</translation>
+    </message>
+    <message>
+        <source>Download manually</source>
+        <translation>手動下載</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試一次</translation>
+    </message>
+    <message>
+        <source>Cancel download</source>
+        <translation>取消下載</translation>
+    </message>
+    <message>
+        <source>%1% · %2 of %3</source>
+        <translation>%1% · %2 / %3</translation>
     </message>
 </context>
 <context>
@@ -884,18 +979,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>當您取下或戴上 AirPods 時，自動暫停或繼續播放媒體。</translation>
     </message>
     <message>
-        <source>Unavailable</source>
-        <translation>無法使用</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>已中斷連線</translation>
-    </message>
-    <message>
-        <source>Waiting for Binding</source>
-        <translation>等待連線</translation>
-    </message>
-    <message>
         <source>Keeps the audio device awake while your AirPods are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
         <translation>在 AirPods 連線期間保持音訊裝置喚醒，讓短促提示音能立即播放。這可能會產生可聽見的嘶嘶聲，並增加電池消耗。</translation>
     </message>
@@ -910,6 +993,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.</source>
         <translation>開啟充電盒時顯示電量視窗，且不會搶走目前應用程式的焦點。關閉此選項後，可從系統匣圖示開啟。</translation>
+    </message>
+    <message>
+        <source>Bluetooth is off. Turn it on to see your AirPods.</source>
+        <translation>藍牙已關閉。請開啟藍牙以查看 AirPods。</translation>
+    </message>
+    <message>
+        <source>AirPods not nearby. Open the case near this PC.</source>
+        <translation>AirPods 不在附近。請在這台電腦附近打開充電盒。</translation>
+    </message>
+    <message>
+        <source>Choose your AirPods to get started.</source>
+        <translation>選擇你的 AirPods 以開始使用。</translation>
     </message>
 </context>
 <context>

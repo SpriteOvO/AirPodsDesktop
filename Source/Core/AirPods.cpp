@@ -423,26 +423,32 @@ void Manager::OnAapStatus(Aap::Pipe::Status status)
     // Read before taking `_mutex`, for the same reason as above.
     const uint32_t saved = status.channelUp ? Settings::GetCurrent().aap_press_and_hold_modes : 0;
     const bool taken = status.radio == Aap::Pipe::RadioState::OtherDriver;
-    bool takenChanged = false;
+    const auto availability = Aap::GetAvailability(status);
+    bool availabilityChanged = false;
     {
         std::lock_guard<std::mutex> lock{_mutex};
         if (taken != _aapRadioTaken) {
             _aapRadioTaken = taken;
-            takenChanged = true;
             LOG(Info, "AAP: the bridge's radio is {}.",
                 taken ? "bound to another driver" : "no longer bound to another driver");
         }
+        availabilityChanged = availability != _aapAvailability;
+        _aapAvailability = availability;
+        bool reemit = availabilityChanged;
         if (status.channelUp != _aap.channelUp) {
             LOG(Info, "AAP: channel {}.", status.channelUp ? "up" : "down");
             _aap = AapView{.channelUp = status.channelUp};
             if (saved <= 0xFF && Aap::EncodeSetPressAndHoldModes(static_cast<uint8_t>(saved))) {
                 _aap.savedPressAndHold = static_cast<uint8_t>(saved);
             }
+            reemit = true;
+        }
+        if (reemit) {
             ReemitWithAapLocked();
         }
     }
-    if (takenChanged) {
-        emit AapRadioTakenChanged(taken);
+    if (availabilityChanged) {
+        emit AapAvailabilityChanged(availability);
     }
 }
 
@@ -482,6 +488,7 @@ void Manager::OnAapPacket(std::vector<uint8_t> sdu)
 
 State Manager::WithAap(State state) const
 {
+    state.aap = _aapAvailability;
     if (!_aap.channelUp) {
         return state;
     }

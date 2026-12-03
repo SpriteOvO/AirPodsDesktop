@@ -99,6 +99,7 @@ MainWindowPresentation MainWindowViewModel::Present() const
     result.animationModel = _state->model;
     result.animationColor = _state->color;
     result.listeningMode = _state->controls.listeningMode;
+    result.aap = _state->aap;
 
     if (Core::AirPods::HasSingleBattery(_state->model)) {
         // One battery and no case: the pods/case placement bits carry nothing meaningful here.

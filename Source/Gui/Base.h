@@ -34,12 +34,14 @@ inline QString DisplayableStatus(const Gui::Status &value)
     case Gui::Status::Available:
     case Gui::Status::Bind:
         APD_ASSERT(false);
+    // The popup shows these in place of the AirPods' name: each says what is wrong and what to
+    // do, not only a state.
     case Gui::Status::Unavailable:
-        return QObject::tr("Unavailable");
+        return QObject::tr("Bluetooth is off. Turn it on to see your AirPods.");
     case Gui::Status::Disconnected:
-        return QObject::tr("Disconnected");
+        return QObject::tr("AirPods not nearby. Open the case near this PC.");
     case Gui::Status::Unbind:
-        return QObject::tr("Waiting for Binding");
+        return QObject::tr("Choose your AirPods to get started.");
     default:
         return "Unknown";
     }
