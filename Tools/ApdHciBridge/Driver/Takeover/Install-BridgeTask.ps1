@@ -102,7 +102,19 @@ try {
             New-Item -ItemType Directory $dir | Out-Null
         }
         icacls $dir /setowner '*S-1-5-32-544' | Out-Null
-        icacls $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        if ($dir -eq $logDir) {
+            # The log records what the pipe gives only to the user at the console (in-ear state,
+            # setting changes, call timing), so other accounts on the PC must not read it:
+            # SYSTEM and administrators only. Files written under an earlier, wider grant are
+            # brought back to the folder's ACL.
+            icacls $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            icacls $dir /remove:g '*S-1-5-32-545' | Out-Null
+            if (Get-ChildItem $dir -Force | Select-Object -First 1) { icacls (Join-Path $dir '*') /reset /T /C /Q | Out-Null }
+        }
+        else {
+            # Users read and run from here (the app checks for the repair script before offering it).
+            icacls $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        }
     }
     $log = Join-Path $logDir 'bridge.log'
     if ((Test-Path $log) -and ((Get-Item $log -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -159,8 +171,21 @@ try {
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
         -MultipleInstances IgnoreNew -StartWhenAvailable
+    # Never register over an existing task of this name. -Force replaces the definition but keeps
+    # the task object, and with it whatever security descriptor its creator gave it: someone who
+    # registered a task with this name first could keep the right to stop, disable or delete the
+    # SYSTEM task. Deleting it first makes the new task a fresh object with the descriptor Windows
+    # gives a task created by an administrator.
+    $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($existing) {
+        "Replacing the existing task '$taskName' (author: $($existing.Author), runs as: $($existing.Principal.UserId))."
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+        if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+            throw "The existing task '$taskName' could not be removed; not registering over it."
+        }
+    }
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description "AirPodsDesktop route C prototype: USB/IP bridge for the $($radioProfile.Name) radio" -Force | Out-Null
+        -Settings $settings -Description "AirPodsDesktop route C prototype: USB/IP bridge for the $($radioProfile.Name) radio" | Out-Null
     Start-ScheduledTask -TaskName $taskName
     "Task registered and started: $((Get-ScheduledTask -TaskName $taskName).State)"
 

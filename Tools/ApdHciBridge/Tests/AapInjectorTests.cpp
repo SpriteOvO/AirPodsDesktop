@@ -540,6 +540,75 @@ void ReopensAfterThePeerCloses()
     CHECK(inj.CurrentState() == State::Done);
 }
 
+// A device that only answers under the peer's address has no link key. Its signaling and its
+// frames on the proxy's CID must reach the host untouched and never open or feed the channel.
+void TakesNothingFromAnUnencryptedPeer()
+{
+    Hci::AapInjector::Options o{kAddr};
+    o.retryMs = 15000;
+    o.maxRetries = 3;
+    Hci::AapInjector inj(o);
+    auto e = ReadBufferSizeComplete(4);
+    inj.OnEvent(e, 0);
+    inj.OnEvent(e = ConnectionComplete(kPeer, kAddr), 0);
+
+    // Disconnection_Request for the proxy's CID: this used to schedule a reopen from Idle.
+    Bytes rx = Acl(kPeer, 0x0001, Signal(0x06, 150, Words({0xFFFF, 0x0A05})));
+    const Bytes disc = rx;
+    CHECK(Feed(inj, rx, 100) == disc.size());
+    CHECK(rx == disc);
+    CHECK(inj.CurrentState() == State::Idle);
+    CHECK(inj.TakeReady().empty());
+
+    // A data frame on the proxy's CID is the host's to reject, not the proxy's to consume.
+    rx =
+        Acl(kPeer, 0xFFFF, Bytes{0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x01, 0x01, 0x64, 0x00, 0x01});
+    const Bytes data = rx;
+    CHECK(Feed(inj, rx, 200) == data.size());
+    CHECK(rx == data);
+    CHECK(inj.TakeRxSdus().empty());
+
+    inj.Tick(100000);
+    CHECK(inj.CurrentState() == State::Idle);
+    CHECK(inj.TakeReady().empty());
+
+    // Once the link is encrypted the channel opens as usual, and it is dropped without a retry
+    // if encryption is switched off again.
+    inj.OnEvent(e = EncryptionChange(kPeer), 200000);
+    CHECK(inj.CurrentState() == State::Settling);
+    Bytes off{0x08, 0x04, 0x00};
+    Put16(off, kPeer);
+    off.push_back(0x00);
+    inj.OnEvent(off, 200100);
+    CHECK(inj.CurrentState() == State::Done);
+    rx = disc;
+    CHECK(Feed(inj, rx, 200200) == disc.size());
+    inj.Tick(400000);
+    CHECK(inj.TakeReady().empty());
+}
+
+// The app cannot build a backlog without end while the controller frees no buffer: beyond the
+// limit a setting is refused, not queued.
+void BoundsTheAppBacklog()
+{
+    Hci::AapInjector::Options o{kAddr};
+    o.holdMs = 0;
+    Hci::AapInjector inj(o);
+    int64_t now = 0;
+    OpenChannel(inj, now);
+    inj.TakeReady();
+    const Bytes setting{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x02, 0, 0, 0};
+    size_t accepted = 0;
+    bool last = true;
+    for (int i = 0; i < 200; ++i) {
+        last = inj.SendAppSdu(setting);
+        accepted += last ? 1 : 0;
+    }
+    CHECK(accepted > 0);
+    CHECK(accepted <= Hci::AapInjector::kMaxTxQueue);
+    CHECK(!last);
+}
+
 } // namespace
 
 int main()
@@ -552,6 +621,8 @@ int main()
     HandlesRefusalAndPeerClose();
     KeepsTheChannelAndServesTheApp();
     ReopensAfterThePeerCloses();
+    TakesNothingFromAnUnencryptedPeer();
+    BoundsTheAppBacklog();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

@@ -45,7 +45,13 @@ class UsbIpServer
 public:
     struct Options {
         uint16_t port{UsbIp::kDefaultPort};
+        // The socket already listening on 127.0.0.1:port (LoopbackListener.h). Owned by the
+        // caller and kept open across servers.
+        SOCKET listener{INVALID_SOCKET};
         std::string busId{"1-1"};
+        // Serve an import to any local process instead of only to the usbip-win2 kernel client.
+        // For a test client run by hand; never set by the installed task.
+        bool allowAnyPeer{false};
         bool verbose{false};
         // Log HCI command and event metadata (names, status, modes; see HciTrace.h).
         bool hciTrace{false};

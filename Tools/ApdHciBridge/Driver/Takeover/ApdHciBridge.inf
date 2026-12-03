@@ -13,7 +13,7 @@ Class       = USBDevice
 ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
 Provider    = %ProviderName%
 CatalogFile = ApdHciBridge.cat
-DriverVer   = 11/30/2026,0.1.0.0
+DriverVer   = 12/03/2026,0.1.1.0
 PnpLockdown = 1
 
 [Manufacturer]
@@ -37,6 +37,9 @@ AddReg = Dev_AddReg
 ; Keep the radio awake: USB/IP carries no suspend/resume, so an idle-suspended physical radio
 ; would stop delivering HCI events to the virtual one (design D3). 0 is WinUSB's default too.
 HKR,,DeviceIdleEnabled,0x00010001,0
+; Only SYSTEM (the bridge task) and administrators may open the radio. Without this the device
+; gets the USBDevice class default, and whoever can open it holds every HCI command and link.
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)"
 
 [Strings]
 ProviderName = "AirPodsDesktop prototype"

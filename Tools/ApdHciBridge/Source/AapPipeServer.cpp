@@ -14,6 +14,12 @@ namespace {
 constexpr wchar_t kSddl[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)";
 constexpr DWORD kBufferSize = 4096;
 constexpr DWORD kWriteTimeoutMs = 2000;
+// How often a connected client's session is compared with the console session again.
+constexpr DWORD kSessionCheckMs = 1000;
+// How often the pipe name is tried again while another program holds it.
+constexpr DWORD kClaimRetryMs = 5000;
+// A refused client can reconnect as fast as it likes; its refusals are logged this often at most.
+constexpr ULONGLONG kRefusalLogIntervalMs = 60'000;
 
 } // namespace
 
@@ -55,18 +61,35 @@ bool AapPipeServer::Start(std::string &error)
     // claims the name (so nobody else can serve it, not even another bridge), and it is never
     // closed between clients, only disconnected, so there is no moment without it in which
     // another process could create the name with its own security descriptor.
-    HANDLE pipe = CreateInstance();
-    if (pipe == INVALID_HANDLE_VALUE) {
-        error = "CreateNamedPipe failed: " + std::to_string(GetLastError());
-        return false;
-    }
-    _thread = std::thread([this, pipe] {
+    //
+    // If the name is already taken (a program that created it before the bridge started), the
+    // thread keeps trying: the bridge runs for weeks, and giving up once would leave the app
+    // without its link until an administrator restarted the task. The app does not trust such a
+    // pipe meanwhile (it checks the owner).
+    _thread = std::thread([this] {
+        HANDLE pipe = INVALID_HANDLE_VALUE;
+        bool reported = false;
         while (WaitForSingleObject(_stop, 0) != WAIT_OBJECT_0) {
+            if (pipe == INVALID_HANDLE_VALUE) {
+                pipe = CreateInstance();
+                if (pipe == INVALID_HANDLE_VALUE) {
+                    if (!reported) {
+                        Log("AAP pipe: cannot claim the name ({}); another program holds it. "
+                            "Retrying every {} s",
+                            GetLastError(), kClaimRetryMs / 1000);
+                        reported = true;
+                    }
+                    WaitForSingleObject(_stop, kClaimRetryMs);
+                    continue;
+                }
+                Log("AAP pipe: listening");
+            }
             Serve(pipe); // returns disconnected, ready for the next client
         }
-        CloseHandle(pipe);
+        if (pipe != INVALID_HANDLE_VALUE) {
+            CloseHandle(pipe);
+        }
     });
-    Log("AAP pipe: listening");
     return true;
 }
 
@@ -166,11 +189,18 @@ void AapPipeServer::Serve(HANDLE pipe)
     ULONG clientSession = 0;
     const DWORD consoleSession = WTSGetActiveConsoleSessionId();
     if (!GetNamedPipeClientSessionId(pipe, &clientSession) || clientSession != consoleSession) {
-        Log("AAP pipe: refused a client outside the console session ({} vs {})", clientSession,
-            consoleSession);
+        // No pause here: with one instance, every moment spent not listening is a moment the
+        // console user's app finds the pipe busy, and a refused client could keep it that way.
+        ++_refusedSinceLog;
+        const ULONGLONG now = GetTickCount64();
+        if (_lastRefusalLogMs == 0 || now - _lastRefusalLogMs >= kRefusalLogIntervalMs) {
+            Log("AAP pipe: refused {} client(s) outside the console session (last: {} vs {})",
+                _refusedSinceLog, clientSession, consoleSession);
+            _lastRefusalLogMs = now;
+            _refusedSinceLog = 0;
+        }
         DisconnectNamedPipe(pipe);
         cleanup();
-        WaitForSingleObject(_stop, 100);
         return;
     }
 
@@ -200,9 +230,19 @@ void AapPipeServer::Serve(HANDLE pipe)
             reading = true;
         }
         const HANDLE waits[] = {ov.hEvent, _queued, _stop};
-        const DWORD which = WaitForMultipleObjects(3, waits, FALSE, INFINITE);
+        const DWORD which = WaitForMultipleObjects(3, waits, FALSE, kSessionCheckMs);
         if (which == WAIT_OBJECT_0 + 2) {
             break;
+        }
+        // The check at connect is not enough: after fast user switching the client keeps its
+        // handle, and would go on reading the next user's AirPods state and changing their
+        // settings. Checked before anything is written to it or accepted from it.
+        if (WTSGetActiveConsoleSessionId() != clientSession) {
+            Log("AAP pipe: the client's session is no longer at the console; disconnecting");
+            break;
+        }
+        if (which == WAIT_TIMEOUT) {
+            continue;
         }
         if (which == WAIT_OBJECT_0 + 1) {
             std::deque<std::vector<uint8_t>> out;

@@ -15,7 +15,7 @@ Class       = USBDevice
 ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
 Provider    = %ProviderName%
 CatalogFile = ApdHciBridgeMediaTek.cat
-DriverVer   = 12/01/2026,0.1.0.0
+DriverVer   = 12/03/2026,0.1.1.0
 PnpLockdown = 1
 
 [Manufacturer]
@@ -40,6 +40,8 @@ AddReg = Dev_AddReg
 HKR,,DeviceIdleEnabled,0x00010001,0
 ; ApdHciBridge's interface GUID (WinUsbDevice.cpp, kApdBridgeInterface).
 HKR,,DeviceInterfaceGUIDs,0x00010000,"{5A782440-F118-4820-96D4-3C257DF185F8}"
+; Only SYSTEM (the bridge task) and administrators may open the radio (see ApdHciBridge.inf).
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)"
 
 [Strings]
 ProviderName = "AirPodsDesktop prototype"

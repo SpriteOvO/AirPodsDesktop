@@ -54,6 +54,9 @@ private:
     HANDLE _stop{nullptr};
     HANDLE _queued{nullptr};
     std::atomic<bool> _clientConnected{false};
+    // Pipe thread only: refusals of clients outside the console session, logged in batches.
+    ULONGLONG _lastRefusalLogMs{0};
+    unsigned _refusedSinceLog{0};
     std::mutex _queueMutex;
     std::deque<std::vector<uint8_t>> _queue;
     void *_security{nullptr}; // PSECURITY_DESCRIPTOR, freed with LocalFree

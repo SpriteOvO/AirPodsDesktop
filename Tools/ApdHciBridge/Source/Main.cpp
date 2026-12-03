@@ -32,6 +32,7 @@
 
 #include "AapPipeServer.h"
 #include "Log.h"
+#include "LoopbackListener.h"
 #include "UsbIpServer.h"
 #include "WinUsbDevice.h"
 
@@ -179,7 +180,7 @@ int Usage()
         "       ApdHciBridge --instance <PnP instance id> [--port N] [--busid ID] "
         "[--verbose] [--hci-trace] [--persist] [--log FILE] [--test-product-id HHHH]\n"
         "       [--inject-aap AA:BB:CC:DD:EE:FF [--aap-hold SECONDS] [--aap-mask HHHHHHHH]]\n"
-        "       [--attach-with PATH-TO-usbip.exe] [--pace-sco]\n",
+        "       [--attach-with PATH-TO-usbip.exe] [--pace-sco] [--allow-any-peer]\n",
         stderr);
     return 2;
 }
@@ -315,6 +316,9 @@ int wmain(int argc, wchar_t **argv)
         else if (arg == L"--busid" && hasValue) {
             options.busId = Narrow(argv[++i]);
         }
+        else if (arg == L"--allow-any-peer") {
+            options.allowAnyPeer = true;
+        }
         else if (arg == L"--verbose") {
             options.verbose = true;
         }
@@ -375,13 +379,10 @@ int wmain(int argc, wchar_t **argv)
             }
         }
         else if (arg == L"--log" && hasValue) {
-            // Append the log to a file: a scheduled task has no console to redirect. Opened
-            // with read sharing so the log can be read while the bridge runs (freopen denies it).
-            FILE *f = _wfsopen(argv[++i], L"a", _SH_DENYWR);
-            if (f == nullptr) {
+            // Append the log to a file, with a size limit (Log.h).
+            if (!Bridge::OpenLogFile(argv[++i])) {
                 return 1;
             }
-            Bridge::LogTarget() = f;
         }
         else if (arg == L"--test-product-id" && hasValue) {
             options.testProductId = static_cast<uint16_t>(std::stoul(argv[++i], nullptr, 16));
@@ -442,10 +443,18 @@ int wmain(int argc, wchar_t **argv)
         }
     };
 
+    // Taken before the radio is opened and held until the process ends: the USB/IP client
+    // trusts whoever answers on this port.
+    Bridge::LoopbackListener listener;
+
     std::string lastWait; // log a wait reason once, not every second
     for (;;) {
         std::string error;
-        const auto outcome = ServeOnce(instanceId, options, error);
+        auto outcome = Outcome::StartFailed;
+        if (listener.Open(options.port, error)) {
+            options.listener = listener.Socket();
+            outcome = ServeOnce(instanceId, options, error);
+        }
         switch (outcome) {
         case Outcome::Stopped:
             Bridge::Log("stopped");
@@ -477,6 +486,7 @@ int wmain(int argc, wchar_t **argv)
             reportRadio();
             break;
         }
+        listener.RefusePending();
         if (WaitForSingleObject(g_stopEvent, 1000) == WAIT_OBJECT_0) {
             Bridge::Log("stopped");
             return 0;

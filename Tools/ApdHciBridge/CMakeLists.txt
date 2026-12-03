@@ -31,10 +31,11 @@ add_executable(ApdHciBridge
     Source/Main.cpp
     Source/WinUsbDevice.cpp
     Source/UsbIpServer.cpp
+    Source/LoopbackListener.cpp
     Source/AapPipeServer.cpp
 )
 target_compile_definitions(ApdHciBridge PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-target_link_libraries(ApdHciBridge PRIVATE apd_usbip winusb setupapi cfgmgr32 ws2_32 advapi32)
+target_link_libraries(ApdHciBridge PRIVATE apd_usbip winusb setupapi cfgmgr32 ws2_32 iphlpapi advapi32)
 
 enable_testing()
 add_executable(UsbIpProtocolTests Tests/UsbIpProtocolTests.cpp)

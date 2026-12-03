@@ -4,6 +4,8 @@
 
 #include <ws2tcpip.h>
 
+#include <iphlpapi.h>
+
 #include <algorithm>
 #include <chrono>
 #include <span>
@@ -18,6 +20,9 @@ namespace {
 
 constexpr ULONG_PTR kQuitKey = 1;
 constexpr uint32_t kMaxIsoPackets = 1024;
+// What one session may have in flight at once (URBs issued and not yet completed).
+constexpr size_t kMaxPendingUrbs = 1024;
+constexpr size_t kMaxPendingBytes = 64 * 1024 * 1024;
 
 bool RecvAll(SOCKET s, void *buffer, size_t length)
 {
@@ -67,6 +72,61 @@ const char *DirName(uint32_t direction)
 {
     return direction == UsbIp::kDirIn ? "IN" : "OUT";
 }
+
+// The process that owns the other end of an accepted loopback connection, from the TCP table.
+// usbip-win2 connects from its kernel driver, so its end belongs to the System process.
+constexpr DWORD kSystemProcessId = 4;
+
+std::optional<DWORD> PeerProcessId(SOCKET s)
+{
+    sockaddr_in peer{};
+    sockaddr_in self{};
+    int peerLen = sizeof(peer);
+    int selfLen = sizeof(self);
+    if (getpeername(s, reinterpret_cast<sockaddr *>(&peer), &peerLen) == SOCKET_ERROR ||
+        getsockname(s, reinterpret_cast<sockaddr *>(&self), &selfLen) == SOCKET_ERROR)
+    {
+        return std::nullopt;
+    }
+    std::vector<uint8_t> buffer(16 * 1024);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        auto size = static_cast<ULONG>(buffer.size());
+        const DWORD result = GetExtendedTcpTable(
+            buffer.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+        if (result == ERROR_INSUFFICIENT_BUFFER) {
+            buffer.resize(size + 4096);
+            continue;
+        }
+        if (result != NO_ERROR) {
+            return std::nullopt;
+        }
+        const auto *table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID *>(buffer.data());
+        for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+            const auto &row = table->table[i];
+            // The peer's own row: its local end is our remote end. Ports sit in the low 16 bits,
+            // in network byte order.
+            if (row.dwLocalAddr == peer.sin_addr.s_addr &&
+                static_cast<u_short>(row.dwLocalPort) == peer.sin_port &&
+                row.dwRemoteAddr == self.sin_addr.s_addr &&
+                static_cast<u_short>(row.dwRemotePort) == self.sin_port)
+            {
+                return row.dwOwningPid;
+            }
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+void SetReceiveTimeout(SOCKET s, DWORD milliseconds)
+{
+    setsockopt(
+        s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&milliseconds),
+        sizeof(milliseconds));
+}
+
+// How long a connection may take to send its request before the accept loop moves on.
+constexpr DWORD kHandshakeTimeoutMs = 5000;
 
 } // namespace
 
@@ -148,28 +208,11 @@ bool UsbIpServer::Start(std::string &error)
     }
     _isoReleaseThread = std::thread([this] { IsoReleaseLoop(); });
 
-    _listen = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    // The caller's socket (LoopbackListener.h): bound for the life of the process, so the port
+    // is not free for another program between two sessions.
+    _listen = _options.listener;
     if (_listen == INVALID_SOCKET) {
-        error = "socket failed: " + std::to_string(WSAGetLastError());
-        return false;
-    }
-    BOOL exclusive = TRUE;
-    setsockopt(
-        _listen, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char *>(&exclusive),
-        sizeof(exclusive));
-
-    // Loopback only, by design: the bridge must never be reachable from the network.
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(_options.port);
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(_listen, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == SOCKET_ERROR) {
-        error = "bind 127.0.0.1:" + std::to_string(_options.port) +
-                " failed: " + std::to_string(WSAGetLastError());
-        return false;
-    }
-    if (listen(_listen, 1) == SOCKET_ERROR) {
-        error = "listen failed: " + std::to_string(WSAGetLastError());
+        error = "no listening socket";
         return false;
     }
     Log("listening on 127.0.0.1:{} as busid {} ({:04x}:{:04x}, speed {}, {} interface(s))",
@@ -223,10 +266,7 @@ void UsbIpServer::Stop()
     if (_stopping.exchange(true)) {
         return;
     }
-    if (_listen != INVALID_SOCKET) {
-        closesocket(_listen); // unblocks accept()
-        _listen = INVALID_SOCKET;
-    }
+    // Run() polls _stopping between accepts; the listening socket is the caller's and stays open.
     std::lock_guard lock(_mutex);
     if (_client != INVALID_SOCKET) {
         shutdown(_client, SD_BOTH); // unblocks recv() in the session
@@ -240,6 +280,21 @@ void UsbIpServer::Stop()
 void UsbIpServer::Run()
 {
     while (!_stopping) {
+        // Wait in short steps so Stop() takes effect without closing the shared socket.
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(_listen, &readable);
+        timeval step{0, 200'000};
+        const int ready = select(0, &readable, nullptr, nullptr, &step);
+        if (ready == 0) {
+            continue;
+        }
+        if (ready == SOCKET_ERROR) {
+            if (!_stopping) {
+                Log("waiting for a connection failed: {}", WSAGetLastError());
+            }
+            break;
+        }
         sockaddr_in peer{};
         int peerLen = sizeof(peer);
         const SOCKET s = accept(_listen, reinterpret_cast<sockaddr *>(&peer), &peerLen);
@@ -266,6 +321,9 @@ void UsbIpServer::Run()
 
 void UsbIpServer::HandleConnection(SOCKET s)
 {
+    // One thread accepts and serves, so a connection that never sends its request must not hold
+    // it: the real client could not attach until that connection closed.
+    SetReceiveTimeout(s, kHandshakeTimeoutMs);
     uint8_t raw[UsbIp::kOpHeaderSize];
     if (!RecvAll(s, raw, sizeof(raw))) {
         return;
@@ -294,9 +352,25 @@ void UsbIpServer::HandleConnection(SOCKET s)
             SendAll(s, reply.data(), reply.size());
             return;
         }
+        // An import hands over raw access to the radio (every HCI command, every link). Loopback
+        // alone lets any local process ask for it, so only the usbip-win2 driver may: its
+        // connection is made in the kernel and belongs to the System process.
+        if (!_options.allowAnyPeer) {
+            const auto owner = PeerProcessId(s);
+            if (owner != kSystemProcessId) {
+                Log("OP_REQ_IMPORT refused: the connection belongs to {}, not to the kernel "
+                    "USB/IP client",
+                    owner ? "process " + std::to_string(*owner)
+                          : std::string{"an unknown process"});
+                const auto reply = UsbIp::EncodeImportReply(nullptr);
+                SendAll(s, reply.data(), reply.size());
+                return;
+            }
+        }
         Log("OP_REQ_IMPORT {}: device attached", busId);
         const auto reply = UsbIp::EncodeImportReply(&_exported);
         if (SendAll(s, reply.data(), reply.size())) {
+            SetReceiveTimeout(s, 0); // a session waits for the client as long as it stays
             RunUrbSession(s);
         }
         return;
@@ -335,6 +409,22 @@ void UsbIpServer::RunUrbSession(SOCKET s)
                 Log("seq {}: transfer length {} exceeds the cap; dropping the session",
                     cmd.base.seqnum, cmd.transferBufferLength);
                 break;
+            }
+            // The per-transfer cap alone lets a session park any number of 16 MiB buffers on
+            // an endpoint that never answers. A Bluetooth host keeps a few dozen small
+            // transfers in flight; far beyond that the session is not one.
+            {
+                std::lock_guard lock(_mutex);
+                size_t bytes = cmd.transferBufferLength;
+                for (const auto &entry : _pending) {
+                    bytes += entry.second->buffer.size();
+                }
+                if (_pending.size() >= kMaxPendingUrbs || bytes > kMaxPendingBytes) {
+                    Log("seq {}: {} transfer(s) and {} byte(s) in flight exceed the cap; dropping "
+                        "the session",
+                        cmd.base.seqnum, _pending.size(), bytes);
+                    break;
+                }
             }
             std::vector<uint8_t> outData;
             if (cmd.base.direction == UsbIp::kDirOut && cmd.transferBufferLength > 0) {
@@ -1036,13 +1126,18 @@ void UsbIpServer::CompletionLoop()
 
 void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
 {
-    const auto seqnum = reinterpret_cast<OverlappedSlot *>(ov)->seqnum;
-
     std::lock_guard lock(_mutex);
-    auto node = _pending.extract(seqnum);
-    if (node.empty()) {
+    // Matched by address. The port can also deliver a completion that is not one of our URBs
+    // (WinUSB's own requests on the same handle), and reading a sequence number through such a
+    // pointer would read memory that is not an OverlappedSlot and could complete the wrong URB.
+    const auto found = std::find_if(_pending.begin(), _pending.end(), [ov](const auto &entry) {
+        return &entry.second->slot.ov == ov;
+    });
+    if (found == _pending.end()) {
         return;
     }
+    const uint32_t seqnum = found->first;
+    auto node = _pending.extract(found);
     auto &urb = *node.mapped();
     const int32_t status = MapWin32ErrorToErrno(error);
 

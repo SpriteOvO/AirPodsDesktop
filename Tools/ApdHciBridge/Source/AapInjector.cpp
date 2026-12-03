@@ -171,6 +171,7 @@ void AapInjector::QueueData(std::span<const uint8_t> sdu)
 void AapInjector::ForgetPeer()
 {
     _peerHandle.reset();
+    _peerEncrypted = false;
     _rxOursContinuing = false;
     _rxRemaining = 0;
     _rxSdu.clear();
@@ -217,7 +218,7 @@ void AapInjector::Finish(int64_t nowMs, bool retry)
     _rxOursContinuing = false;
     _rxRemaining = 0;
     _rxSdu.clear();
-    if (retry && _peerHandle && _retries < _o.maxRetries) {
+    if (retry && _peerHandle && _peerEncrypted && _retries < _o.maxRetries) {
         ++_retries;
         Log(std::format(
             "reopening in {} s (retry {} of {})", _o.retryMs / 1000, _retries, _o.maxRetries));
@@ -281,6 +282,12 @@ bool AapInjector::AppSduAllowed(std::span<const uint8_t> sdu)
 bool AapInjector::SendAppSdu(std::span<const uint8_t> sdu)
 {
     if (!ChannelUp() || !AppSduAllowed(sdu)) {
+        return false;
+    }
+    // Frames leave only as the controller frees a buffer. An app that sends faster than that
+    // is refused rather than queued without end: the backlog would outlive its pipe connection
+    // and keep changing settings for whoever uses the AirPods next.
+    if (_queue.size() >= kMaxTxQueue) {
         return false;
     }
     QueueData(sdu);
@@ -359,6 +366,25 @@ void AapInjector::OnEvent(std::span<uint8_t> event, int64_t nowMs)
         break;
     case 0x08: // Encryption_Change: status, handle, enabled
     case 0x59: // Encryption_Change v2: status, handle, enabled, key size
+        if (p.size() >= 4 && p[0] == 0 && _peerHandle && (U16(p, 1) & 0x0FFF) == *_peerHandle &&
+            p[3] == 0)
+        {
+            if (_peerEncrypted) {
+                Log(std::format(
+                    "peer link is no longer encrypted while {}; dropping the channel",
+                    StateName(_state)));
+                _peerEncrypted = false;
+                _queue.clear();
+                _remoteCid = 0;
+                Finish(nowMs, false);
+            }
+            break;
+        }
+        if (p.size() >= 4 && p[0] == 0 && _peerHandle && (U16(p, 1) & 0x0FFF) == *_peerHandle &&
+            p[3] != 0)
+        {
+            _peerEncrypted = true;
+        }
         if (p.size() >= 4 && p[0] == 0 && _peerHandle && (U16(p, 1) & 0x0FFF) == *_peerHandle &&
             p[3] != 0 && _state == State::Idle)
         {
@@ -614,7 +640,10 @@ void AapInjector::HandleData(std::span<const uint8_t> sdu, int64_t nowMs)
 
 size_t AapInjector::OnControllerAcl(std::span<uint8_t> transfer, int64_t nowMs)
 {
-    if (!_peerHandle) {
+    // Before encryption nothing on the handle is the proxy's: a device that only answers under
+    // the peer's address must not be able to drive the channel state (a Disconnection_Request
+    // for the proxy's CID used to arm a reopen) or feed packets towards the app.
+    if (!_peerHandle || !_peerEncrypted) {
         return transfer.size();
     }
     std::vector<uint8_t> out;
@@ -726,6 +755,11 @@ void AapInjector::Tick(int64_t nowMs)
     }
     switch (_state) {
     case State::Settling: {
+        if (!_peerEncrypted) {
+            Log("peer link is not encrypted; not opening");
+            Enter(State::Done, nowMs);
+            break;
+        }
         const uint8_t id = NextId();
         std::vector<uint8_t> d;
         Put16(d, kPsm);

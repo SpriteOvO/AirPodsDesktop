@@ -91,6 +91,8 @@ public:
     // kMaxRxQueue are kept when nobody reads.
     std::vector<std::vector<uint8_t>> TakeRxSdus();
     static constexpr size_t kMaxRxQueue = 256;
+    // At most this many L2CAP frames wait for a credit; the app's next setting is refused.
+    static constexpr size_t kMaxTxQueue = 32;
 
     // The app's AAP packets: only control commands (0x0009, 11 bytes, 3.1), only while the
     // channel is subscribed. Returns false when refused.
@@ -157,6 +159,10 @@ private:
     std::map<uint16_t, size_t> _hostRemaining;    // bytes of a fragmented host PDU still to come
 
     std::optional<uint16_t> _peerHandle;
+    // The peer's link is encrypted, so the far end holds the link key. Until then the handle is
+    // only a device that answered under the configured address, and the proxy takes nothing
+    // from it and sends nothing to it.
+    bool _peerEncrypted{false};
     bool _rxOursContinuing{false}; // the last rx start fragment on the peer was the proxy's
     size_t _rxRemaining{0};
     std::vector<uint8_t> _rxSdu;

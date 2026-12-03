@@ -39,6 +39,8 @@ namespace {
 
 constexpr DWORD kRetryMs = 3000;
 constexpr DWORD kWriteTimeoutMs = 1000;
+constexpr DWORD kBusyWaitMs = 500;
+constexpr int kMaxBusyRetries = 20;
 
 // Only the bridge, which runs as SYSTEM, may own the pipe. Anyone else could create a pipe with
 // the same name while the bridge is not running; such a pipe is not trusted.
@@ -80,19 +82,34 @@ struct Client::Impl {
     void Run()
     {
         bool reportedAbsent = false;
+        int busyRetries = 0;
         while (WaitForSingleObject(stop, 0) != WAIT_OBJECT_0) {
             // Identification only: the server may not act as this user.
             HANDLE h = CreateFileW(
                 Pipe::kName, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                 FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
             if (h == INVALID_HANDLE_VALUE) {
+                const DWORD error = GetLastError();
+                // The bridge serves one pipe instance. Busy means the bridge is there but the
+                // instance is taken for a moment, possibly by a client it is about to refuse.
+                // Wait for the instance rather than a whole retry period, so a client that
+                // reconnects in a loop cannot keep this one out. Bounded, so a bridge that
+                // stays busy does not turn this into a spin.
+                if (error == ERROR_PIPE_BUSY && busyRetries < kMaxBusyRetries &&
+                    WaitNamedPipeW(Pipe::kName, kBusyWaitMs))
+                {
+                    ++busyRetries;
+                    continue;
+                }
+                busyRetries = 0;
                 if (!reportedAbsent) {
-                    LOG(Trace, "AAP: the bridge is not available ({}).", GetLastError());
+                    LOG(Trace, "AAP: the bridge is not available ({}).", error);
                     reportedAbsent = true;
                 }
                 WaitForSingleObject(stop, kRetryMs);
                 continue;
             }
+            busyRetries = 0;
             if (!OwnedBySystemOrAdministrators(h)) {
                 LOG(Warn, "AAP: a pipe with the bridge's name is not owned by the system; "
                           "ignoring it.");
