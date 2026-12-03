@@ -44,6 +44,7 @@
 #include "Source/Gui/MainWindowPresentation.h"
 #include "Source/Gui/Widget/FadeOverlay.h"
 #include "Source/Gui/SettingsWindow.h"
+#include "Source/Gui/SelectWindow.h"
 #include "Source/Gui/Theme.h"
 #include "Source/Gui/TrayIcon.h"
 #include "Source/Gui/SettingsUi.h"
@@ -329,6 +330,37 @@ private Q_SLOTS:
         theme.SetMode(originalMode);
     }
 
+    void ChooseAirPodsWindowListsPairsOrHowToPair()
+    {
+        // The paired AirPods as rows, the first picked; "Use these AirPods" confirms.
+        Gui::SelectWindow picker{{"AirPods Pro", "Yuuki's AirPods 5"}};
+        picker.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&picker));
+        auto *use = picker.findChild<QPushButton *>("pickerUse");
+        QVERIFY(use != nullptr && use->isVisible() && use->isEnabled());
+        QVERIFY(picker.findChild<QPushButton *>("pickerOpenBluetooth")->isHidden());
+        auto *second = picker.findChild<QAbstractButton *>("device1");
+        QVERIFY(second != nullptr);
+        QTest::mouseClick(second, Qt::LeftButton);
+        QDir{}.mkpath(QStringLiteral(APD_BINARY_DIR "/UiValidation"));
+        QTest::qWait(300);
+        QVERIFY(
+            picker.grab().save(QStringLiteral(APD_BINARY_DIR "/UiValidation/choose-airpods.png")));
+        QTest::mouseClick(use, Qt::LeftButton);
+        QCOMPARE(picker.SelectedIndex(), 1);
+
+        // None paired: the way to pair them, not a message box.
+        Gui::SelectWindow empty{{}};
+        empty.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&empty));
+        QVERIFY(empty.findChild<QPushButton *>("pickerOpenBluetooth")->isVisible());
+        QVERIFY(empty.findChild<QPushButton *>("pickerUse")->isHidden());
+        QVERIFY(empty.grab().save(
+            QStringLiteral(APD_BINARY_DIR "/UiValidation/choose-airpods-none.png")));
+        empty.reject();
+        QCOMPARE(empty.SelectedIndex(), -1);
+    }
+
     void NotificationCardSharesTheTitleRowWithClose()
     {
         Core::QuickConnect::Controller quickConnect{
@@ -360,14 +392,10 @@ private Q_SLOTS:
             qPrintable(QString{"title line centre %1, close centre %2"}
                            .arg(lineRect.center().y())
                            .arg(closeRect.center().y())));
+        // The title starts at the card's left margin, clear of the 32px corner.
         QVERIFY2(
-            qAbs(lineRect.center().x() - card->width() / 2) <= 2,
-            qPrintable(QString{"title %1..%2, label %3+%4, card width %5"}
-                           .arg(lineRect.left())
-                           .arg(lineRect.right())
-                           .arg(title->mapTo(card, QPoint{}).x())
-                           .arg(title->width())
-                           .arg(card->width())));
+            qAbs(lineRect.left() - 24) <= 2,
+            qPrintable(QString{"title starts at %1"}.arg(lineRect.left())));
         QVERIFY(!lineRect.intersects(closeRect));
         QVERIFY(closeRect.right() < card->width() - 12);
 
@@ -415,12 +443,10 @@ private Q_SLOTS:
             qPrintable(QString{"spinner centre %1, first line centre %2"}
                            .arg(activityRect.center().y())
                            .arg(textRect.top() + firstLine / 2)));
+        // Left-aligned with the title: the spinner leads the line at the card's margin (F4).
         QVERIFY2(
-            qAbs((activityRect.left() + textRect.right()) / 2 - card->width() / 2) <= 2,
-            qPrintable(QString{"spinner and text span %1..%2 on a card %3 wide"}
-                           .arg(activityRect.left())
-                           .arg(textRect.right())
-                           .arg(card->width())));
+            qAbs(activityRect.left() - 24) <= 2,
+            qPrintable(QString{"spinner starts at %1"}.arg(activityRect.left())));
         QVERIFY2(
             card->height() <= settledHeight + 2,
             qPrintable(QString{"%1 tall while connecting, %2 otherwise"}
@@ -579,7 +605,7 @@ private Q_SLOTS:
             }
 
             QSignalSpy requested{&window, &Gui::MainWindow::ListeningModeRequested};
-            const QPoint secondSegment{strip->width() * 3 / 8, strip->height() / 2};
+            const QPoint secondSegment{strip->width() * 28 / 100, strip->height() / 2};
             QTest::mouseClick(strip, Qt::LeftButton, {}, secondSegment);
             QCOMPARE(requested.count(), 1);
             QCOMPARE(
@@ -1471,7 +1497,7 @@ private Q_SLOTS:
         QVERIFY(window.height() < downloadingHeight);
         QTest::keyClick(&window, Qt::Key_Escape);
         QVERIFY(!window.close());
-        QCOMPARE(bar->accessibleName(), QString{"Preparing to install..."});
+        QCOMPARE(bar->accessibleName(), QString{"Preparing to install…"});
         QCOMPARE(finished.count(), 0);
         QCOMPARE(window.Result(), Gui::UpdateWindow::Outcome::KeepRunning);
         download.stage = 4;

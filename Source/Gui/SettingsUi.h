@@ -28,6 +28,7 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QFrame>
+#include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
@@ -140,6 +141,8 @@ public:
     bool IsDragArea(const QPoint &pos) const;
 
     QPushButton *BackButton() const;
+    // A close that cannot act right now is drawn disabled, with `reason` as its tooltip.
+    void SetCloseEnabled(bool enabled, const QString &reason = {});
 
 Q_SIGNALS:
     void BackClicked();
@@ -292,6 +295,9 @@ private:
     std::optional<Core::AirPods::State> _state;
     std::array<QString, 3> _names;
     QString _disconnected, _boundName, _low;
+    // The model's own still (Apple's case picture) for the header, as the popup shows it (F28).
+    QString _stillPath;
+    QPixmap _still;
 };
 
 //
@@ -308,8 +314,8 @@ public:
     void SetItems(const QStringList &items);
     void SetSelected(std::optional<int> index);
     QSize sizeHint() const override;
-    // A label that does not fit its segment wraps to a second line at a word boundary instead
-    // of being cut ("Noise cancel…"); the control grows by that line.
+    // One row of four, icon over label. A label too long for one line wraps between words to
+    // a second, and the control grows by that line; it never breaks inside a word.
     bool hasHeightForWidth() const override
     {
         return true;
@@ -329,8 +335,9 @@ protected:
 private:
     int IndexAt(const QPoint &pos) const;
     QRectF SegmentRect(int index) const;
-    QFont LabelFont(bool active) const;
-    int LabelLines(qreal segmentWidth) const; // 1 or 2
+    QFont LabelFont(bool active, qreal segmentWidth) const;
+    qreal LabelSize(qreal segmentWidth) const; // 11.5px down to 9px, until every word fits
+    int LabelLines(qreal segmentWidth) const;  // 1 or 2
 
     QStringList _items;
     std::optional<int> _selected;
@@ -511,31 +518,6 @@ private:
     bool _showsPage{false};
     QTimer *_ticker;
     QElapsedTimer _clock;
-};
-
-//
-// The Fluent focus stroke, drawn only when focus moved by keyboard: a mouse click shows no
-// frame (the window looks as it did), Tab and the arrow keys show where focus is (critique F17).
-// One per window; it follows the focused widget through scrolling and resizing.
-//
-class KeyboardFocusFrame : public QWidget
-{
-public:
-    static KeyboardFocusFrame *Attach(QWidget *window);
-
-protected:
-    void paintEvent(QPaintEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
-private:
-    explicit KeyboardFocusFrame(QWidget *window);
-    void Follow(QWidget *target);
-    void Reposition();
-
-    QWidget *_window;
-    QPointer<QWidget> _target;
-    std::vector<QPointer<QWidget>> _watched;
-    bool _keyboard{false};
 };
 
 } // namespace Gui::SettingsUi

@@ -26,8 +26,9 @@ QString AapStatus::Reason(Availability availability)
 {
     switch (availability) {
     case Availability::NoBridge:
-        return tr("These settings need the AirPodsDesktop Bluetooth bridge, which isn't running "
-                  "on this PC.");
+        return tr("Noise control and the AirPods' other settings need the AirPodsDesktop "
+                  "Bluetooth helper, which isn't running on this PC. Battery, ear detection and "
+                  "quick connect work without it.");
     case Availability::RadioTaken:
         return tr("Another Bluetooth driver, for example from Windows Update, replaced the one "
                   "these settings need. Repair it to get them back.");
@@ -45,7 +46,7 @@ QString AapStatus::Short(Availability availability)
 {
     switch (availability) {
     case Availability::NoBridge:
-        return tr("Needs the Bluetooth bridge");
+        return tr("Needs the Bluetooth helper");
     case Availability::RadioTaken:
         return tr("Needs a repair");
     case Availability::WaitingForAirPods:
@@ -66,6 +67,21 @@ QString AapStatus::NotReported()
 QString AapStatus::RepairAction()
 {
     return tr("Repair");
+}
+
+QString AapStatus::Explanation(Availability availability)
+{
+    if (availability != Availability::NoBridge) {
+        return {};
+    }
+    return tr("Windows doesn't open the private channel that iPhones use for these settings. The "
+              "helper opens it through this PC's Bluetooth adapter. It isn't included in this "
+              "version of AirPodsDesktop yet.");
+}
+
+QString AapStatus::ExplanationAction()
+{
+    return tr("What's this?");
 }
 
 } // namespace Gui

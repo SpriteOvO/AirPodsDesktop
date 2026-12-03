@@ -18,33 +18,58 @@
 
 #pragma once
 
+#include <memory>
+#include <vector>
+
 #include <QDialog>
-#include <QVector>
-#include <QString>
+#include <QStringList>
 
-#include "ui_SelectWindow.h"
-
-#include "Utils.h"
+class QButtonGroup;
+class QLabel;
+class QVBoxLayout;
 
 namespace Gui {
 
+namespace SettingsUi {
+class TitleBar;
+class FramelessFrame;
+class Button;
+class CheckRow;
+} // namespace SettingsUi
+
+//
+// "Choose your AirPods": the paired AirPods as rows, one to pick, drawn like the settings
+// window. With none paired it says so and opens Windows' Bluetooth settings instead of a
+// message box (critique F6).
+//
 class SelectWindow : public QDialog
 {
     Q_OBJECT
 
 public:
-    SelectWindow(const QString &title, const QStringList &items, QWidget *parent = nullptr);
+    explicit SelectWindow(const QStringList &devices, QWidget *parent = nullptr);
+    ~SelectWindow() override;
 
-    bool HasResult() const;
-    int GetSeletedIndex() const;
+    // The picked row once the dialog was accepted; -1 otherwise.
+    int SelectedIndex() const;
+
+protected:
+    void showEvent(QShowEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+    void changeEvent(QEvent *event) override;
 
 private:
-    Ui::SelectWindow _ui;
-    QDialogButtonBox::StandardButton _clickedButton = QDialogButtonBox::NoButton;
+    void ApplyTheme();
+    void Retranslate();
 
-    void OnButtonClicked(QDialogButtonBox::StandardButton button);
-
-    UTILS_QT_DISABLE_ESC_QUIT(QDialog);
-    UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] { _ui.retranslateUi(this); });
+    QStringList _devices;
+    SettingsUi::TitleBar *_titleBar{nullptr};
+    std::unique_ptr<SettingsUi::FramelessFrame> _frame;
+    QLabel *_title{nullptr}, *_hint{nullptr};
+    QButtonGroup *_group{nullptr};
+    std::vector<SettingsUi::CheckRow *> _rows;
+    SettingsUi::Button *_use{nullptr}, *_cancel{nullptr}, *_openSettings{nullptr};
 };
+
 } // namespace Gui

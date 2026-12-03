@@ -29,6 +29,39 @@
 
 namespace Core::AirPods {
 
+std::vector<Aap::ListeningMode>
+SupportedListeningModes(Model model, std::optional<Aap::ListeningMode> reported)
+{
+    using enum Aap::ListeningMode;
+    std::vector<Aap::ListeningMode> modes;
+    switch (model) {
+    case Model::AirPods_1:
+    case Model::AirPods_2:
+    case Model::AirPods_3:
+    case Model::AirPods_4:
+    case Model::Powerbeats_3:
+    case Model::Beats_X:
+    case Model::Beats_Solo3:
+        break;
+    case Model::AirPods_Pro:
+    case Model::AirPods_Max:
+    case Model::AirPods_Max_USB_C:
+    case Model::Beats_Fit_Pro:
+        modes = {Off, NoiseCancellation, Transparency};
+        break;
+    default: // the Adaptive models, and any model not known yet
+        modes = {Off, NoiseCancellation, Transparency, Adaptive};
+        break;
+    }
+    if (reported.has_value() && std::ranges::find(modes, *reported) == modes.end()) {
+        modes.clear();
+        for (const auto mode : {Off, NoiseCancellation, Transparency, Adaptive}) {
+            modes.push_back(mode);
+        }
+    }
+    return modes;
+}
+
 QString Details::ResolveDisplayName(QString deviceName, Model model)
 {
     deviceName.remove(" - Find My");

@@ -159,7 +159,11 @@ void Battery::drawRingLabel(QPainter &painter, const QRectF &rect)
         const QString text = QString{"%1%"}.arg(_value);
         const qreal badgeWidth = getRingBadgeWidth(metrics);
         const qreal textWidth = metrics.horizontalAdvance(text);
-        const qreal left = rect.center().x() - (badgeWidth + textWidth) / 2.0;
+        // Low is marked by shape as well as colour: a red "!" disc after the figure (F24).
+        const bool low = _value <= _alarmValue && !_isCharging;
+        const qreal mark = low ? metrics.height() * 0.62 : 0.0;
+        const qreal markGap = low ? 4.0 : 0.0;
+        const qreal left = rect.center().x() - (badgeWidth + textWidth + markGap + mark) / 2.0;
 
         if (badgeWidth > 0.0) {
             const qreal side = metrics.height() * 0.88;
@@ -167,9 +171,27 @@ void Battery::drawRingLabel(QPainter &painter, const QRectF &rect)
         }
 
         painter.setFont(font);
+        if (low) {
+            painter.setPen(_alarmColor);
+        }
         painter.drawText(
             QRectF{left + badgeWidth, rect.top(), textWidth, rect.height()},
             Qt::AlignLeft | Qt::AlignVCenter, text);
+        if (low) {
+            const QRectF disc{
+                left + badgeWidth + textWidth + markGap, rect.center().y() - mark / 2.0, mark,
+                mark};
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(_alarmColor);
+            painter.drawEllipse(disc);
+            painter.setBrush(Qt::white);
+            const qreal w = std::max(1.2, mark * 0.14);
+            painter.drawRoundedRect(
+                QRectF{disc.center().x() - w / 2, disc.top() + mark * 0.2, w, mark * 0.38}, w / 2,
+                w / 2);
+            painter.drawEllipse(
+                QPointF{disc.center().x(), disc.top() + mark * 0.76}, w * 0.6, w * 0.6);
+        }
     }
     painter.restore();
 }

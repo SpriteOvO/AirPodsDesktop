@@ -17,6 +17,9 @@
 //
 
 #include "TrayIcon.h"
+
+#include <QDesktopServices>
+#include <QUrl>
 #include "AapStatus.h"
 #include "SettingsUi.h"
 #include "Theme.h"
@@ -98,6 +101,10 @@ TrayIcon::TrayIcon(
     // "Check for updates" on the About page asks like the tray's own update action does.
     connect(
         &_settingsWindow, &SettingsWindow::UpdateAvailable, this, &TrayIcon::UserUpdateRequested);
+    _actionBluetoothSettings->setVisible(false);
+    connect(_actionBluetoothSettings, &QAction::triggered, this, [] {
+        QDesktopServices::openUrl(QUrl{QStringLiteral("ms-settings:bluetooth")});
+    });
     _actionRepairAap->setVisible(false);
     connect(_actionRepairAap, &QAction::triggered, this, [this] {
         _actionRepairAap->setEnabled(false);
@@ -198,6 +205,7 @@ TrayIcon::TrayIcon(
     TrayMenuHeader::AddTo(_menu, _header);
     _menu->addSeparator();
     _menu->addAction(_actionNewVersion);
+    _menu->addAction(_actionBluetoothSettings);
     _menu->addAction(_actionRepairAap);
     _menu->addSeparator();
     _menu->addMenu(_menuListeningMode);
@@ -268,7 +276,9 @@ void TrayIcon::UpdateAapMenus()
         }
         _actionAdaptiveStrength[i]->setText(text);
     }
-    _actionRepairAap->setText(tr("Repair noise control and exact battery..."));
+    _actionRepairAap->setText(tr("Repair noise control and 1% battery levels…"));
+    _actionBluetoothSettings->setText(tr("Open Bluetooth settings"));
+    _actionBluetoothSettings->setVisible(_status == Status::Unavailable);
 
     const Core::Aap::Controls controls =
         _airPodsState.has_value() ? _airPodsState->controls : Core::Aap::Controls{};
@@ -277,6 +287,17 @@ void TrayIcon::UpdateAapMenus()
     // Noise control stays listed when it cannot be used, dimmed with the reason (PRODUCT.md,
     // principle 3); the AirPods' other settings appear once they are known.
     const auto mode = controls.listeningMode;
+    // Only the modes this model has; no entry for a model without noise control (critique F3).
+    const auto supported =
+        _airPodsState.has_value()
+            ? Core::AirPods::SupportedListeningModes(_airPodsState->model, mode)
+            : std::vector<Core::Aap::ListeningMode>{
+                  Core::Aap::ListeningMode::Off, Core::Aap::ListeningMode::NoiseCancellation,
+                  Core::Aap::ListeningMode::Transparency, Core::Aap::ListeningMode::Adaptive};
+    _menuListeningMode->menuAction()->setVisible(!supported.empty());
+    for (size_t i = 0; i < _actionListeningMode.size(); ++i) {
+        _actionListeningMode[i]->setVisible(i < supported.size());
+    }
     _menuListeningMode->menuAction()->setEnabled(mode.has_value());
     _menuListeningMode->setTitle(
         tr("Noise control") + '	' +
@@ -375,7 +396,17 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
     if (const auto level = _lowBatteryAlert.Update(state);
         level.has_value() && Core::Settings::GetCurrent().low_battery_notification)
     {
-        ShowMessage(tr("Low battery"), tr("Your AirPods are at %1%.").arg(*level));
+        // Name the pod that is low, as an iPhone does (critique F25).
+        const auto out = [](const Core::AirPods::PodState &pod) {
+            return pod.battery.Available() && !pod.isInCase;
+        };
+        const bool left = out(state.pods.left) && state.pods.left.battery.Value() == *level;
+        const bool right = out(state.pods.right) && state.pods.right.battery.Value() == *level;
+        const QString text = Core::AirPods::HasSingleBattery(state.model) || (left && right)
+                                 ? tr("Your AirPods are at %1%.").arg(*level)
+                             : left ? tr("Your left AirPod is at %1%.").arg(*level)
+                                    : tr("Your right AirPod is at %1%.").arg(*level);
+        ShowMessage(tr("Low battery"), text);
     }
     Repaint();
 }
@@ -440,7 +471,7 @@ void TrayIcon::SetAapAvailability(Core::Aap::Availability availability)
         ShowMessage(
             tr("Noise control is unavailable"),
             tr("Another Bluetooth driver, for example from Windows Update, replaced the one that "
-               "noise control and exact battery levels need. Choose Repair in the tray menu or in "
+               "noise control and 1% battery levels need. Choose Repair in the tray menu or in "
                "Settings."),
             QSystemTrayIcon::Warning);
     }
@@ -470,7 +501,7 @@ void TrayIcon::AapRepairFinished(Core::Aap::RepairResult result)
     case RepairResult::NotInstalled:
         ShowMessage(
             tr("Repair unavailable"),
-            tr("The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get "
+            tr("The repair tool is missing from the Bluetooth helper. Reinstall the helper to get "
                "it back."),
             QSystemTrayIcon::Warning);
         break;
@@ -478,7 +509,7 @@ void TrayIcon::AapRepairFinished(Core::Aap::RepairResult result)
         ShowMessage(
             tr("Repair failed"),
             tr("Restart Windows and try again. If it still fails, reinstall the Bluetooth "
-               "bridge; the details are in the logs folder under Settings › General."),
+               "helper; the details are in the logs folder under Settings › General."),
             QSystemTrayIcon::Warning);
         break;
     }
@@ -820,7 +851,7 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
 
     switch (outcome) {
     case Core::QuickConnect::Outcome::Disabled:
-        text = tr("Quick connection is disabled.");
+        text = tr("Quick connect is off. Turn it on in Settings › Connection.");
         break;
     case Core::QuickConnect::Outcome::NoDevice:
         text = tr("Choose a Bluetooth audio device in Settings first.");

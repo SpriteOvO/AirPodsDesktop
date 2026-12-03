@@ -43,6 +43,9 @@ public:
         return _selected;
     }
     void SetColors(QColor track, QColor thumb, QColor text);
+    // Shown across the track instead of the segments while the control is disabled: why the
+    // modes cannot be used, readable without hovering (critique F2).
+    void SetPlaceholder(const QString &text);
     // Every label fits its segment at the common size, wrapping allowed (for tests).
     bool LabelsFit() const;
 
@@ -64,6 +67,7 @@ private:
     int IndexAt(const QPointF &pos) const;
 
     QStringList _items;
+    QString _placeholder;
     std::optional<int> _selected;
     int _pressed{-1};
     int _hovered{-1};

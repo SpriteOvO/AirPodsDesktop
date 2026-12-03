@@ -18,7 +18,6 @@
 
 #include "MainWindow.h"
 #include "AapStatus.h"
-#include "SettingsUi.h"
 
 #include <QScreen>
 #include <QCursor>
@@ -48,7 +47,6 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _animationView = new Widget::AnimationView{this};
     _playback = new AnimationPlayback{*_animationView, this};
     _closeButton = new Widget::CloseButton{this};
-    SettingsUi::KeyboardFocusFrame::Attach(this);
 
     _ui.setupUi(this);
 
@@ -76,8 +74,8 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _modeControl->hide();
     RetranslateModeControl();
     connect(_modeControl, &Widget::SegmentedControl::Activated, this, [this](int index) {
-        if (index >= 0 && static_cast<size_t>(index) < _modeOrder.size()) {
-            emit ListeningModeRequested(_modeOrder[static_cast<size_t>(index)]);
+        if (index >= 0 && static_cast<size_t>(index) < _shownModes.size()) {
+            emit ListeningModeRequested(_shownModes[static_cast<size_t>(index)]);
         }
     });
 
@@ -298,7 +296,7 @@ void MainWindow::ChangeButtonAction(ButtonAction action)
         return;
 
     case ButtonAction::Bind:
-        _ui.pushButton->setText(tr("Bind to AirPods"));
+        _ui.pushButton->setText(tr("Choose your AirPods"));
         break;
 
     default:
@@ -492,40 +490,23 @@ void MainWindow::BindDevice()
 
 void MainWindow::ShowDeviceSelector(std::vector<Core::Bluetooth::Device> devices)
 {
-    if (devices.empty()) {
-        QMessageBox::warning(
-            this, Config::ProgramName,
-            QMessageBox::tr("No paired device found.\n"
-                            "You need to pair your AirPods in Windows Bluetooth Settings first."));
-        return;
+    // One picker for every case: the paired AirPods to choose from, or, with none, the way to
+    // pair them (critique F6). A single pair is still confirmed, so nothing is bound unasked.
+    QStringList deviceNames;
+    for (const auto &device : devices) {
+        auto deviceName = device.GetName();
+        LOG(Trace, "Device name: '{}'", deviceName);
+        LOG(Trace, "GetProductId: '{}' GetVendorId: '{}'", device.GetProductId(),
+            device.GetVendorId());
+        deviceNames.append(QString::fromStdString(deviceName));
     }
 
-    int selectedIndex = 0;
-
-    if (devices.size() > 1) {
-        QStringList deviceNames;
-        for (const auto &device : devices) {
-            auto deviceName = device.GetName();
-
-            LOG(Trace, "Device name: '{}'", deviceName);
-            LOG(Trace, "GetProductId: '{}' GetVendorId: '{}'", device.GetProductId(),
-                device.GetVendorId());
-            deviceNames.append(QString::fromStdString(deviceName));
-        }
-
-        SelectWindow selector{tr("Please select your AirPods device below."), deviceNames, this};
-        if (selector.exec() == -1) {
-            LOG(Warn, "selector.exec() == -1");
-            return;
-        }
-
-        if (!selector.HasResult()) {
-            LOG(Info, "No result for selector.");
-            return;
-        }
-
-        selectedIndex = selector.GetSeletedIndex();
-        APD_ASSERT(selectedIndex >= 0 && selectedIndex < devices.size());
+    SelectWindow selector{deviceNames, this};
+    selector.exec();
+    const int selectedIndex = selector.SelectedIndex();
+    if (selectedIndex < 0 || static_cast<size_t>(selectedIndex) >= devices.size()) {
+        LOG(Info, "No AirPods chosen.");
+        return;
     }
 
     const auto &selectedDevice = devices.at(selectedIndex);
@@ -636,14 +617,28 @@ void MainWindow::Repaint()
     // The noise control strip stays while the AirPods are here, dimmed with the reason when
     // there is no listening mode (PRODUCT.md, principle 3); the bind button, which shares this
     // area, only appears when no device is bound.
-    if (presentation.listeningMode.has_value()) {
+    // Only the modes this model has; none for a model without noise control (critique F3).
+    const auto modes = presentation.animationModel.has_value()
+                           ? Core::AirPods::SupportedListeningModes(
+                                 *presentation.animationModel, presentation.listeningMode)
+                           : std::vector<Core::Aap::ListeningMode>{};
+    if (modes != _shownModes) {
+        _shownModes = modes;
+        RetranslateModeControl();
+    }
+    if (_shownModes.empty()) {
+        _modeControl->hide();
+    }
+    else if (presentation.listeningMode.has_value()) {
         const auto it =
-            std::find(_modeOrder.begin(), _modeOrder.end(), *presentation.listeningMode);
+            std::find(_shownModes.begin(), _shownModes.end(), *presentation.listeningMode);
         _modeControl->SetSelected(
-            it == _modeOrder.end() ? std::nullopt
-                                   : std::optional<int>{static_cast<int>(it - _modeOrder.begin())});
+            it == _shownModes.end()
+                ? std::nullopt
+                : std::optional<int>{static_cast<int>(it - _shownModes.begin())});
         _modeControl->setEnabled(true);
         _modeControl->setToolTip({});
+        _modeControl->SetPlaceholder({});
         _modeControl->show();
     }
     else if (
@@ -655,6 +650,11 @@ void MainWindow::Repaint()
         _modeControl->setEnabled(false);
         _modeControl->setToolTip(
             ready ? AapStatus::NotReported() : AapStatus::Reason(presentation.aap));
+        // Written in the strip itself: the popup is not activated and hides on its own, so a
+        // tooltip alone would never be seen.
+        _modeControl->SetPlaceholder(
+            tr("Noise control · %1")
+                .arg(ready ? AapStatus::NotReported() : AapStatus::Short(presentation.aap)));
         _modeControl->show();
     }
     else {
@@ -694,9 +694,24 @@ void MainWindow::Repaint()
 
 void MainWindow::RetranslateModeControl()
 {
-    // In _modeOrder: Off, Noise cancellation, Transparency, Adaptive.
-    _modeControl->SetItems(
-        {tr("Off"), tr("Noise cancellation"), tr("Transparency"), tr("Adaptive")});
+    QStringList names;
+    for (const auto mode : _shownModes) {
+        switch (mode) {
+        case Core::Aap::ListeningMode::Off:
+            names.push_back(tr("Off"));
+            break;
+        case Core::Aap::ListeningMode::NoiseCancellation:
+            names.push_back(tr("Noise cancellation"));
+            break;
+        case Core::Aap::ListeningMode::Transparency:
+            names.push_back(tr("Transparency"));
+            break;
+        case Core::Aap::ListeningMode::Adaptive:
+            names.push_back(tr("Adaptive"));
+            break;
+        }
+    }
+    _modeControl->SetItems(names);
 }
 
 void MainWindow::ApplyTheme()

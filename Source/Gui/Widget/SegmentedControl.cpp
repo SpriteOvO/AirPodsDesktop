@@ -19,6 +19,7 @@
 #include "SegmentedControl.h"
 
 #include <QKeyEvent>
+#include <QRegularExpression>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -48,38 +49,6 @@ QFont FittingFont(QFont font, const QString &text, const QRectF &rect)
     }
     font.setPointSizeF(kMinPointSize);
     return font;
-}
-
-// How wide a segment wants to be for `text`: its widest unbreakable piece (words split at spaces,
-// hyphens and soft hyphens; CJK characters break anywhere), and at least half the whole label,
-// since a label may take two lines.
-qreal NaturalWidth(const QFontMetricsF &metrics, const QString &text)
-{
-    qreal widest = 0;
-    QString piece;
-    const auto flush = [&] {
-        widest = std::max(widest, metrics.horizontalAdvance(piece));
-        piece.clear();
-    };
-    for (const QChar c : text) {
-        if (c == u' ') {
-            flush();
-            continue;
-        }
-        if (c == u'-' || c == QChar{0x00AD}) {
-            piece += u'-'; // the hyphen stays at the end of the line
-            flush();
-            continue;
-        }
-        piece += c;
-        if (c.unicode() >= 0x2E80) {
-            flush();
-        }
-    }
-    flush();
-    QString whole = text;
-    whole.remove(QChar{0x00AD});
-    return std::max(widest, metrics.horizontalAdvance(whole) / 2.0) + 2 * kTextPadding;
 }
 
 } // namespace
@@ -117,6 +86,14 @@ void SegmentedControl::SetSelected(std::optional<int> index)
     }
 }
 
+void SegmentedControl::SetPlaceholder(const QString &text)
+{
+    if (_placeholder != text) {
+        _placeholder = text;
+        update();
+    }
+}
+
 void SegmentedControl::SetColors(QColor track, QColor thumb, QColor text)
 {
     _track = track;
@@ -132,30 +109,52 @@ QRectF SegmentedControl::SegmentRect(int index) const
     if (_items.isEmpty()) {
         return inner;
     }
-    // Widths in proportion to what each label needs, so a short "Off" leaves room for a long
-    // "Noise cancellation" in languages with long words.
-    QFont bold = font();
-    bold.setWeight(QFont::DemiBold);
-    bold.setPointSizeF(kMaxPointSize);
-    const QFontMetricsF metrics{bold};
-    std::vector<qreal> natural;
+    // Equal segments, as on iOS: proportional ones crowded the labels together. A long label
+    // wraps between words or steps its size down. Only a language whose longest word cannot fit
+    // an equal share even at the smallest size gets widths in proportion to its words.
+    QFont smallest = font();
+    smallest.setWeight(QFont::DemiBold);
+    smallest.setPointSizeF(kMinPointSize);
+    const QFontMetricsF metrics{smallest};
+    std::vector<qreal> words;
     qreal total = 0;
     for (const auto &item : _items) {
-        natural.push_back(NaturalWidth(metrics, item));
-        total += natural.back();
+        qreal widest = 0;
+        for (const auto &word : item.split(
+                 QRegularExpression{QStringLiteral(R"([\s\-\x{00AD}])")}, Qt::SkipEmptyParts))
+        {
+            widest = std::max(widest, metrics.horizontalAdvance(word));
+        }
+        // As wide as its widest word, and at least half the whole label, so a two-word label
+        // splits into two lines rather than three.
+        words.push_back(std::max(widest, metrics.horizontalAdvance(item) / 2.0) + 2 * kTextPadding);
+        total += words.back();
     }
-    // But never a sliver: each segment keeps at least 70% of an equal share (critique F9).
+    // Equal when every label fits its share, wrapped between words, at a readable 8pt.
+    const qreal equal = inner.width() / static_cast<qreal>(_items.size());
+    QFont readable = smallest;
+    readable.setPointSizeF(8.0);
+    const QFontMetricsF readableMetrics{readable};
+    const QRectF share{0, 0, equal - 2 * kTextPadding, inner.height() - 2.0};
+    const bool fitsEqual = std::all_of(_items.begin(), _items.end(), [&](const QString &item) {
+        const QRectF needed =
+            readableMetrics.boundingRect(share, Qt::AlignCenter | Qt::TextWordWrap, item);
+        return needed.width() <= share.width() && needed.height() <= share.height();
+    });
+    if (fitsEqual) {
+        return QRectF{inner.left() + equal * index, inner.top(), equal, inner.height()};
+    }
     const qreal floor = total / static_cast<qreal>(_items.size()) * 0.7;
     total = 0;
-    for (auto &each : natural) {
+    for (auto &each : words) {
         each = std::max(each, floor);
         total += each;
     }
     qreal left = inner.left();
     for (int i = 0; i < index; ++i) {
-        left += inner.width() * natural[static_cast<size_t>(i)] / total;
+        left += inner.width() * words[static_cast<size_t>(i)] / total;
     }
-    const qreal width = inner.width() * natural[static_cast<size_t>(index)] / total;
+    const qreal width = inner.width() * words[static_cast<size_t>(index)] / total;
     return QRectF{left, inner.top(), width, inner.height()};
 }
 
@@ -184,6 +183,8 @@ qreal SegmentedControl::LabelPointSize() const
         bold.setWeight(QFont::DemiBold);
         pointSize = std::min(pointSize, FittingFont(bold, _items[i], TextRect(i)).pointSizeF());
     }
+    // No floor: in 272px, four labels in the longest languages need smaller type to fit, and a
+    // label that does not fit is worse than a small one (tested in every locale).
     return pointSize;
 }
 
@@ -211,8 +212,9 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
     QPainter painter{this};
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::TextAntialiasing);
-    if (!isEnabled()) {
-        painter.setOpacity(0.45); // unavailable: the tooltip says why
+    const bool placeholder = !isEnabled() && !_placeholder.isEmpty();
+    if (!isEnabled() && !placeholder) {
+        painter.setOpacity(0.45);
     }
 
     const QRectF track = QRectF{rect()}.adjusted(0.5, 0.5, -0.5, -0.5);
@@ -220,6 +222,37 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
     painter.setPen(Qt::NoPen);
     painter.setBrush(_track);
     painter.drawRoundedRect(track, trackRadius, trackRadius);
+
+    if (placeholder) {
+        QFont font = this->font();
+        font.setPointSizeF(kMaxPointSize);
+        painter.setFont(font);
+        QColor ink = _text;
+        ink.setAlphaF(0.7);
+        painter.setPen(ink);
+        const QRectF text = track.adjusted(10, 0, -10, 0);
+        painter.drawText(
+            text, Qt::AlignCenter,
+            QFontMetricsF{font}.elidedText(_placeholder, Qt::ElideRight, text.width()));
+        return;
+    }
+
+    // Thin dividers between segments, as iOS draws them, so neighbouring labels never run
+    // together; none beside the selected segment, which the thumb already sets apart.
+    {
+        QColor divider = _text;
+        divider.setAlphaF(0.16);
+        painter.setPen(QPen{divider, 1.0});
+        for (int i = 1; i < _items.size(); ++i) {
+            if (_selected == i || _selected == i - 1) {
+                continue;
+            }
+            const qreal x = std::round(SegmentRect(i).left()) + 0.5;
+            const qreal inset = track.height() * 0.28;
+            painter.drawLine(QPointF{x, track.top() + inset}, QPointF{x, track.bottom() - inset});
+        }
+        painter.setPen(Qt::NoPen);
+    }
 
     if (_selected.has_value()) {
         const QRectF thumb = SegmentRect(*_selected);

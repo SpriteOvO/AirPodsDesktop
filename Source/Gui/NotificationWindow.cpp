@@ -21,13 +21,13 @@ namespace Gui {
 
 namespace {
 
-// The close button sits in the top-right corner as on the battery card; the title shares its
-// row and stays centred on the card.
+// The same sheet as the device popup it often appears with: its 32px corners and its
+// surface, the title on the close button's row. The margins keep text clear of the corners.
 constexpr int kTopMargin = 20;
-constexpr int kSideMargin = 20;
+constexpr int kSideMargin = 24;
 constexpr int kBottomMargin = 22;
 constexpr int kTitleGap = 8;
-constexpr qreal kCornerRadius = 24.0;
+constexpr qreal kCornerRadius = 32.0; // MainWindow::_windowCornerRadius
 constexpr int kActivitySize = 16;
 constexpr int kActivityGap = 6;
 
@@ -43,9 +43,7 @@ int FirstLineHeight(const QLabel *label)
 } // namespace
 
 NotificationWindow::NotificationWindow(QWidget *parent)
-    : QWidget{
-          parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
-                      Qt::WindowDoesNotAcceptFocus},
+    : QWidget{parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus},
       _title{new QLabel{this}}, _message{new QLabel{this}},
       _activity{new Widget::ActivityIndicator{kActivitySize, _message}},
       _close{new Widget::CloseButton{this}},
@@ -63,14 +61,12 @@ NotificationWindow::NotificationWindow(QWidget *parent)
     for (auto *label : {_title, _message}) {
         label->setTextFormat(Qt::PlainText);
         label->setWordWrap(true);
-        label->setAlignment(Qt::AlignCenter);
+        label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     }
     auto titleFont = _title->font();
-    titleFont.setPointSize(15);
+    titleFont.setPixelSize(14);
     titleFont.setWeight(QFont::DemiBold);
     _title->setFont(titleFont);
-    _title->setProperty("fontRole", "display");
-    _title->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     _close->setObjectName("notificationClose");
     connect(_close, &Widget::CloseButton::clicked, this, &QWidget::hide);
 
@@ -90,11 +86,8 @@ NotificationWindow::NotificationWindow(QWidget *parent)
     closeColumn->addWidget(_close);
     closeColumn->addStretch();
 
-    // Mirrors the close button and its gap, so the title is centred on the card rather than
-    // beside the button. A box layout adds no spacing next to a spacer, so the gap is explicit.
     auto *header = new QHBoxLayout;
     header->setSpacing(0);
-    header->addSpacing(Widget::CloseButton::kSize + kTitleGap);
     header->addLayout(titleColumn, 1);
     header->addSpacing(kTitleGap);
     header->addLayout(closeColumn);
@@ -103,7 +96,7 @@ NotificationWindow::NotificationWindow(QWidget *parent)
     layout->setContentsMargins(kSideMargin, kTopMargin, kSideMargin, kBottomMargin);
     layout->setSpacing(0);
     layout->addLayout(header);
-    layout->addSpacing(6);
+    layout->addSpacing(4);
     layout->addWidget(_message);
     _autoHide.setSingleShot(true);
     connect(&_autoHide, &QTimer::timeout, this, &QWidget::hide);
@@ -190,9 +183,8 @@ void NotificationWindow::ApplyTheme()
     const auto &colors = Theme::Manager::Instance().Colors();
     _title->setStyleSheet(
         QString{"color: %1; background: transparent;"}.arg(colors.mainText.name()));
-    _message->setStyleSheet(
-        QString{"color: %1; background: transparent;"}.arg(
-            (_warning ? colors.errorText : colors.mainTextSecondary).name()));
+    _message->setStyleSheet(QString{"color: %1; background: transparent; font-size: 13px;"}.arg(
+        (_warning ? colors.errorText : colors.mainTextSecondary).name()));
     _activity->SetColor(colors.mainTextSecondary);
     _close->update();
     update();
@@ -228,7 +220,10 @@ void NotificationWindow::PlaceActivity()
         firstLineWidth = line.naturalTextWidth();
     }
     layout.endLayout();
-    const int firstLineLeft = contents.left() + qRound((contents.width() - firstLineWidth) / 2.0);
+    // Left-aligned: the first line starts where the label's contents do, after the margin
+    // kept for the indicator.
+    Q_UNUSED(firstLineWidth);
+    const int firstLineLeft = contents.left();
 
     _activity->move(
         firstLineLeft - kActivityGap - kActivitySize,

@@ -275,6 +275,8 @@ Quiet Windows buttons; the accent appears only on the single forward action.
 ### Battery Rings (signature)
 The iPhone battery widget, drawn in Fluent ink. Three 76px rings (left, right, case) with the model's own Apple still centered inside (46px pods, 34px case), percentage below in Figure type, label below that. Arc in battery green, red at 20% or below when not charging, with the label extended ("Case · Low"). Charging adds a bolt before the percentage and a slow 2.8s sweep of a lighter green inside the filled arc. A pod in the case says so in its label. Disconnected: dashed track, em-dash figure, still at 35% opacity in greyscale. Rings fill from empty when the popup opens: 360ms, `cubic-bezier(.16,1,.3,1)`.
 
+**Which battery drawing where.** Rings belong to the glance surfaces, the device popup and the Control Center, where the battery is the point of the surface. The settings window's device card uses a slim 3px bar under each figure, because there the battery is a header above settings, not the subject. Every drawing follows one rule: green, red at 20% or below when not charging, the word "Low" (or a "!" mark where there is no room for the word) next to a low figure, a bolt while charging.
+
 ### Noise Control (signature)
 A segmented control of the four listening modes with drawn iOS-style person icons. Track `segment-track`, sliding thumb `segment-thumb`; the chosen mode's icon sits in an accent-filled circle with a contrast glyph and its label goes 600. The thumb slides 220ms on `cubic-bezier(.16,1,.3,1)` (settings window: 300ms spring). Arrow keys move the choice. Becomes 2x2 when a label cannot fit. With no known mode (disconnected or AAP unavailable) the thumb and accent disc disappear and the card dims to 45%.
 
@@ -283,6 +285,9 @@ Control Center's on/off settings: a 48px circle with a 20px drawn icon, name bel
 
 ### Notice
 The AAP-unavailable banner: notice amber, 10px radius, 12px text, a standard "Repair" button at its end. It appears in place, above the controls it explains.
+
+### Quick Connect Card
+The card that reports quick connect beside the tray belongs to the device popup's family, since the two often appear together: the popup's `sheet-surface`, the same 32px corners, title on the close button's row, 24px side margins so text clears the corners.
 
 ### Device Popup (iOS sheet)
 `MainWindow`: a 32px-radius sheet on `sheet-surface`, bold centered device name, Apple's animation or still scene, iOS battery pills (`sheet-battery` / `sheet-battery-alarm`, 4px border radius, `#8E8E93` / `#636366` outline), an iOS segmented control on the sheet greys. Slides in over 500ms `OutExpo`, out over 250ms `InCubic`; scene changes cross-fade 500ms `InOutSine`.

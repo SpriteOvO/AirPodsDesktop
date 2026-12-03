@@ -291,7 +291,6 @@ UpdateWindow::UpdateWindow(
     _titleBar->SetIconVisible(false);
     _rootLayout->addWidget(_titleBar);
     _frame = std::make_unique<FramelessFrame>(this, _titleBar, false);
-    SettingsUi::KeyboardFocusFrame::Attach(this);
 
     auto *body = new QWidget{this};
     auto *bodyLayout = new QVBoxLayout{body};
@@ -442,13 +441,15 @@ UpdateWindow::UpdateWindow(
     auto *downloadLayout = new QVBoxLayout{_downloadActions};
     downloadLayout->setContentsMargins(0, 0, 0, 0);
     downloadLayout->setSpacing(8);
-    _downloadManually =
-        MakeWideButton("pushButtonDownloadManually", Button::Kind::Standard, _downloadActions);
-    downloadLayout->addWidget(_downloadManually);
+    // Cancel is the button; the way out that quits the app is the quieter choice, with what it
+    // does right under it (critique F27).
+    _cancelButton =
+        MakeWideButton("cancelDownloadButton", Button::Kind::Standard, _downloadActions);
+    downloadLayout->addWidget(_cancelButton);
+    _downloadManually = MakeQuietButton("pushButtonDownloadManually", _downloadActions);
+    downloadLayout->addWidget(_downloadManually, 0, Qt::AlignHCenter);
     _hint = MakeText("note", "hint", _downloadActions);
     downloadLayout->addWidget(_hint);
-    _cancelButton = MakeQuietButton("cancelDownloadButton", _downloadActions);
-    downloadLayout->addWidget(_cancelButton, 0, Qt::AlignHCenter);
     footerLayout->addWidget(_downloadActions);
 
     _failedActions = new QWidget{footer};
@@ -538,8 +539,8 @@ QPlainTextEdit#releaseNotes {
 }
 )");
     const std::pair<const char *, QColor> tokens[] = {
-        {"@stableText", f.dark ? QColor{"#6CCB5F"} : QColor{"#0F7B0F"}},
-        {"@stableFill", f.dark ? QColor{"#393D1B"} : QColor{"#DFF6DD"}},
+        {"@stableText", f.textSecondary},
+        {"@stableFill", f.dark ? QColor{"#2D2D2D"} : QColor{"#EBEBEB"}},
         {"@previewText", f.dark ? QColor{"#FCE100"} : QColor{"#8A5300"}},
         {"@previewFill", f.dark ? QColor{"#433519"} : QColor{"#FFF4CE"}},
         {"@rule", f.dark ? QColor{"#454545"} : QColor{"#D6D6D6"}},
@@ -569,7 +570,7 @@ void UpdateWindow::StartDownload()
     }
     _state = State::Downloading;
     UpdateText();
-    _downloadManually->setFocus();
+    _cancelButton->setFocus();
     emit DownloadStarted();
     _downloadThread = std::jthread{[this](std::stop_token stopToken) {
         const auto successful =
@@ -680,17 +681,36 @@ void UpdateWindow::UpdateText()
     _releaseType->setProperty("preview", _info.isPreRelease);
     _releaseType->style()->unpolish(_releaseType);
     _releaseType->style()->polish(_releaseType);
-    _downloadTitle->setText(tr("Downloading %1").arg(remote));
+    _downloadTitle->setText(
+        preparing ? tr("Installing %1").arg(remote) : tr("Downloading %1").arg(remote));
     _title->setText(tr("Unable to update"));
     _failedVersion->setText(versions(f.text));
     _failedVersion->setAccessibleName(_rowSubtitle->accessibleName());
-    _failureDescription->setText(
-        tr("The download or its check failed, most often because the connection dropped. Check "
-           "your internet connection and try again, or download the update in your browser."));
+    switch (Core::Update::LastDownloadError()) {
+    case Core::Update::DownloadError::Integrity:
+        _failureDescription->setText(
+            tr("The downloaded file didn't match the release, so it was deleted. Try again, or "
+               "download the update from GitHub in your browser."));
+        break;
+    case Core::Update::DownloadError::Disk:
+        _failureDescription->setText(
+            tr("The update couldn't be saved on this PC. Free some disk space and try again."));
+        break;
+    case Core::Update::DownloadError::Installer:
+        _failureDescription->setText(
+            tr("The installer couldn't start. Download the update in your browser and run it "
+               "yourself."));
+        break;
+    default:
+        _failureDescription->setText(
+            tr("The download stopped, most often because the connection dropped. Check your "
+               "internet connection and try again."));
+        break;
+    }
 
     _notesTitle->setText(tr("What's new"));
-    _viewButton->setText(tr("View release"));
-    _failedView->setText(tr("View release"));
+    _viewButton->setText(tr("View on GitHub"));
+    _failedView->setText(tr("View on GitHub"));
     _emptyNotesText->setText(tr("No release notes for this version"));
     _changeLogSection->setVisible(!failed && !emptyNotes);
     _noChangeLogRow->setVisible(!failed && emptyNotes);
@@ -700,7 +720,7 @@ void UpdateWindow::UpdateText()
     _laterButton->setText(tr("Remind me later"));
     _skipButton->setText(tr("Skip this version"));
     _closeButton->setText(tr("Close"));
-    _downloadManually->setText(tr("Switch to manual download"));
+    _downloadManually->setText(tr("Download in your browser instead"));
     _failedManual->setText(tr("Download manually"));
     _retryButton->setText(tr("Try again"));
     _cancelButton->setText(tr("Cancel download"));
@@ -711,6 +731,10 @@ void UpdateWindow::UpdateText()
     _hint->setVisible(downloading && !preparing);
     _downloadManually->setEnabled(downloading && !preparing);
     _cancelButton->setVisible(downloading && !preparing);
+    // The window stays while it downloads; its close says so instead of doing nothing (F7).
+    _titleBar->SetCloseEnabled(
+        !downloading, preparing ? tr("Installing; the window closes by itself")
+                                : tr("Cancel the download to close this window"));
 
     const QLocale locale;
     const auto formatBytes = [&locale](quint64 bytes) {
@@ -721,7 +745,7 @@ void UpdateWindow::UpdateText()
     };
     if (_total == 0) {
         _progressBar->setRange(0, 0);
-        _status->setText(tr("Waiting for download size..."));
+        _status->setText(tr("Waiting for download size…"));
         _progressDetails->setText(tr("%1 downloaded").arg(formatBytes(_downloaded)));
         _progressDetails->SetEmphasis({});
     }
@@ -731,7 +755,7 @@ void UpdateWindow::UpdateText()
         _progressBar->setRange(0, 1000);
         _progressBar->setValue(static_cast<int>(ratio * 1000));
         _status->setText(
-            preparing ? tr("Preparing to install...") : tr("Installs when the download finishes"));
+            preparing ? tr("Preparing to install…") : tr("Installs when the download finishes"));
         const auto percent = locale.toString(static_cast<int>(ratio * 100));
         const auto details = tr("%1% · %2 of %3")
                                  .arg(percent)

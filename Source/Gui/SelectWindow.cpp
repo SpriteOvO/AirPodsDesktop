@@ -18,43 +18,174 @@
 
 #include "SelectWindow.h"
 
-#include <QPushButton>
+#include <QButtonGroup>
+#include <QDesktopServices>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPainter>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include "SettingsUi.h"
+#include "Theme.h"
 
 namespace Gui {
 
-SelectWindow::SelectWindow(const QString &title, const QStringList &items, QWidget *parent)
-    : QDialog{parent}
-{
-    _ui.setupUi(this);
+using namespace SettingsUi;
 
-    const auto &connectButton = [this](QDialogButtonBox::StandardButton button) {
-        connect(_ui.buttonBox->button(button), &QPushButton::clicked, this, [this, button]() {
-            OnButtonClicked(button);
+SelectWindow::SelectWindow(const QStringList &devices, QWidget *parent)
+    : QDialog{parent}, _devices{devices}
+{
+    setObjectName("SelectWindow");
+    setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowCloseButtonHint);
+    setFixedWidth(400);
+
+    auto *root = new QVBoxLayout{this};
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+    _titleBar = new TitleBar{this};
+    _titleBar->SetMinimizeVisible(false);
+    _titleBar->SetIconVisible(false);
+    root->addWidget(_titleBar);
+    _frame = std::make_unique<FramelessFrame>(this, _titleBar, false);
+
+    auto *body = new QWidget{this};
+    auto *layout = new QVBoxLayout{body};
+    layout->setContentsMargins(24, 8, 24, 24);
+    layout->setSpacing(4);
+    root->addWidget(body);
+
+    _title = MakeLabel("pickerTitle", body, "pickerTitle");
+    _title->setWordWrap(true);
+    layout->addWidget(_title);
+    _hint = MakeLabel("rowHint", body, "pickerHint");
+    _hint->setWordWrap(true);
+    layout->addWidget(_hint);
+    layout->addSpacing(12);
+
+    _group = new QButtonGroup{this};
+    _group->setExclusive(true);
+    if (!_devices.isEmpty()) {
+        auto *card = MakeCard(body);
+        for (int i = 0; i < _devices.size(); ++i) {
+            if (i > 0) {
+                card->layout()->addWidget(MakeDivider(card));
+            }
+            auto *row = new CheckRow{Icons::kEarbuds, card};
+            row->setObjectName(QString{"device%1"}.arg(i));
+            row->setText(_devices[i]);
+            row->setCheckable(true);
+            row->SetEdge(static_cast<RowEdge>(
+                (i == 0 ? static_cast<int>(RowEdge::Top) : 0) |
+                (i + 1 == _devices.size() ? static_cast<int>(RowEdge::Bottom) : 0)));
+            _group->addButton(row, i);
+            card->layout()->addWidget(row);
+            _rows.push_back(row);
+        }
+        _rows.front()->setChecked(true);
+        layout->addWidget(card);
+        connect(_group, &QButtonGroup::idToggled, this, [this] {
+            _use->setEnabled(_group->checkedId() >= 0);
         });
-    };
+    }
+    layout->addSpacing(20);
 
-    APD_ASSERT(!items.isEmpty());
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(8);
+    actions->addStretch(1);
+    _cancel = new Button{body};
+    _cancel->setObjectName("pickerCancel");
+    _cancel->SetKind(Button::Kind::Standard);
+    _use = new Button{body};
+    _use->setObjectName("pickerUse");
+    _use->SetKind(Button::Kind::Accent);
+    _openSettings = new Button{body};
+    _openSettings->setObjectName("pickerOpenBluetooth");
+    _openSettings->SetKind(Button::Kind::Accent);
+    actions->addWidget(_cancel);
+    actions->addWidget(_use);
+    actions->addWidget(_openSettings);
+    layout->addLayout(actions);
 
-    connectButton(QDialogButtonBox::Yes);
-    connectButton(QDialogButtonBox::Cancel);
+    const bool none = _devices.isEmpty();
+    _use->setVisible(!none);
+    _openSettings->setVisible(none);
+    _use->setDefault(!none);
 
-    _ui.label->setText(title);
-    _ui.listWidget->addItems(items);
-    _ui.listWidget->item(0)->setSelected(true);
+    connect(_titleBar, &TitleBar::CloseClicked, this, &QDialog::reject);
+    connect(_cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(_use, &QPushButton::clicked, this, &QDialog::accept);
+    connect(_openSettings, &QPushButton::clicked, this, [this] {
+        QDesktopServices::openUrl(QUrl{QStringLiteral("ms-settings:bluetooth")});
+        reject();
+    });
+    connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, &SelectWindow::ApplyTheme);
+
+    Retranslate();
+    ApplyTheme();
 }
 
-bool SelectWindow::HasResult() const
+SelectWindow::~SelectWindow() = default;
+
+int SelectWindow::SelectedIndex() const
 {
-    return _clickedButton == QDialogButtonBox::Yes;
+    return result() == QDialog::Accepted ? _group->checkedId() : -1;
 }
 
-int SelectWindow::GetSeletedIndex() const
+void SelectWindow::Retranslate()
 {
-    return _ui.listWidget->currentRow();
+    setWindowTitle(tr("Choose your AirPods"));
+    _titleBar->SetTexts(QStringLiteral("AirPodsDesktop"), {}, {}, tr("Close"));
+    _title->setText(
+        _devices.isEmpty() ? tr("No AirPods are paired with this PC") : tr("Choose your AirPods"));
+    _hint->setText(
+        _devices.isEmpty()
+            ? tr("Pair them in Windows' Bluetooth settings first: open the case near this PC, "
+                 "hold the button on the back, then add them as a Bluetooth device.")
+            : tr("AirPodsDesktop shows the battery and settings of the pair you choose."));
+    _cancel->setText(tr("Cancel"));
+    _use->setText(tr("Use these AirPods"));
+    _openSettings->setText(tr("Open Bluetooth settings"));
 }
 
-void SelectWindow::OnButtonClicked(QDialogButtonBox::StandardButton button)
+void SelectWindow::ApplyTheme()
 {
-    _clickedButton = button;
+    const auto f = Fluent::Current();
+    QString sheet =
+        StyleSheet(f) +
+        QStringLiteral(
+            R"(QLabel[cssClass="pickerTitle"] { font-size: 20px; font-weight: 600; color: @text; })");
+    sheet.replace(QStringLiteral("@text"), f.text.name(QColor::HexRgb));
+    setStyleSheet(sheet);
+    _frame->SetBorderColor(f.windowBorder);
+    update();
 }
+
+void SelectWindow::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::LanguageChange) {
+        Retranslate();
+    }
+    QDialog::changeEvent(event);
+}
+
+void SelectWindow::showEvent(QShowEvent *event)
+{
+    _frame->TakeOver();
+    QDialog::showEvent(event);
+}
+
+void SelectWindow::paintEvent(QPaintEvent *)
+{
+    QPainter painter{this};
+    painter.fillRect(rect(), Fluent::Current().window);
+}
+
+bool SelectWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+    return _frame->NativeEvent(eventType, message, result) ||
+           QDialog::nativeEvent(eventType, message, result);
+}
+
 } // namespace Gui

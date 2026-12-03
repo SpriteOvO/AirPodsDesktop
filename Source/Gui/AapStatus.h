@@ -47,6 +47,10 @@ public:
         return availability == Core::Aap::Availability::RadioTaken;
     }
     static QString RepairAction();
+    // The longer answer behind "What's this?", for a reason that has no repair (no helper).
+    // Empty when there is nothing more to say.
+    static QString Explanation(Core::Aap::Availability availability);
+    static QString ExplanationAction();
 };
 
 } // namespace Gui

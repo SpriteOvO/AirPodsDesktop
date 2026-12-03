@@ -102,6 +102,8 @@ private:
     std::array<QAction *, 4> _actionListeningMode{}; // in Core::Aap::ListeningMode order
     // Shown only while the route C bridge reports its radio taken by another driver.
     QAction *_actionRepairAap = new QAction{this};
+    // Bluetooth is off: the way to turn it on, right under the header saying so (critique F12).
+    QAction *_actionBluetoothSettings = new QAction{this};
     QMenu *_menuPressAndHold = new TrayMenu{this};
     std::array<QAction *, 4> _actionPressAndHold{}; // in Core::Aap::ListeningMode order
     uint8_t _pendingPressAndHold{0}; // picks while the setting is unknown, until there are two

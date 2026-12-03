@@ -53,10 +53,6 @@ Genieße es.</translation>
 <context>
     <name>Gui::AapStatus</name>
     <message>
-        <source>These settings need the AirPodsDesktop Bluetooth bridge, which isn&apos;t running on this PC.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Another Bluetooth driver, for example from Windows Update, replaced the one these settings need. Repair it to get them back.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -66,10 +62,6 @@ Genieße es.</translation>
     </message>
     <message>
         <source>Connecting to your AirPods…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Needs the Bluetooth bridge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -92,17 +84,25 @@ Genieße es.</translation>
         <source>Repair</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Noise control and the AirPods&apos; other settings need the AirPodsDesktop Bluetooth helper, which isn&apos;t running on this PC. Battery, ear detection and quick connect work without it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Needs the Bluetooth helper</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Windows doesn&apos;t open the private channel that iPhones use for these settings. The helper opens it through this PC&apos;s Bluetooth adapter. It isn&apos;t included in this version of AirPodsDesktop yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What&apos;s this?</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::MainWindow</name>
-    <message>
-        <source>Bind to AirPods</source>
-        <translation>AirPods verbinden</translation>
-    </message>
-    <message>
-        <source>Please select your AirPods device below.</source>
-        <translation>Bitte wähle unten deine AirPods aus.</translation>
-    </message>
     <message>
         <source>Off</source>
         <translation>Aus</translation>
@@ -118,6 +118,49 @@ Genieße es.</translation>
     <message>
         <source>Noise cancellation</source>
         <translation>Geräusch­unterdrückung</translation>
+    </message>
+    <message>
+        <source>Choose your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>Choose your AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished">Schließen</translation>
+    </message>
+    <message>
+        <source>No AirPods are paired with this PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair them in Windows&apos; Bluetooth settings first: open the case near this PC, hold the button on the back, then add them as a Bluetooth device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop shows the battery and settings of the pair you choose.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use these AirPods</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -645,6 +688,10 @@ Genieße es.</translation>
         <source>No Bluetooth audio devices found</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -683,10 +730,6 @@ Genieße es.</translation>
     <message>
         <source>Low audio latency (may cause hiss)</source>
         <translation>Niedrige Audiolatenz (kann Rauschen verursachen)</translation>
-    </message>
-    <message>
-        <source>Quick connection is disabled.</source>
-        <translation>Die Schnellverbindung ist deaktiviert.</translation>
     </message>
     <message>
         <source>Choose a Bluetooth audio device in Settings first.</source>
@@ -789,10 +832,6 @@ Genieße es.</translation>
         <translation>Deine AirPods sind bei %1 %.</translation>
     </message>
     <message>
-        <source>Repair noise control and exact battery...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Noise control is unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -833,18 +872,6 @@ Genieße es.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Choose Repair in the tray menu or in Settings.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get it back.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth bridge; the details are in the logs folder under Settings › General.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -854,6 +881,38 @@ Genieße es.</translation>
     </message>
     <message>
         <source>Windows could not connect. Take the AirPods out of the case near this PC and click the icon again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repair noise control and 1% battery levels…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your left AirPod is at %1%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your right AirPod is at %1%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and 1% battery levels need. Choose Repair in the tray menu or in Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick connect is off. Turn it on in Settings › Connection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The repair tool is missing from the Bluetooth helper. Reinstall the helper to get it back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth helper; the details are in the logs folder under Settings › General.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -876,16 +935,8 @@ Genieße es.</translation>
         <translation>Keine Versionshinweise für diese Version</translation>
     </message>
     <message>
-        <source>Waiting for download size...</source>
-        <translation>Warte auf Downloadgröße...</translation>
-    </message>
-    <message>
         <source>%1 downloaded</source>
         <translation>%1 heruntergeladen</translation>
-    </message>
-    <message>
-        <source>Preparing to install...</source>
-        <translation>Installation wird vorbereitet...</translation>
     </message>
     <message>
         <source>Software Update</source>
@@ -904,10 +955,6 @@ Genieße es.</translation>
         <translation>Neuerungen</translation>
     </message>
     <message>
-        <source>View release</source>
-        <translation>Versionshinweise anzeigen</translation>
-    </message>
-    <message>
         <source>Update now</source>
         <translation>Jetzt aktualisieren</translation>
     </message>
@@ -924,19 +971,11 @@ Genieße es.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Switch to manual download</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>AirPodsDesktop will close; download the update in your browser instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Installs when the download finishes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The download or its check failed, most often because the connection dropped. Check your internet connection and try again, or download the update in your browser.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -955,21 +994,56 @@ Genieße es.</translation>
         <source>%1% · %2 of %3</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Installing %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The downloaded file didn&apos;t match the release, so it was deleted. Try again, or download the update from GitHub in your browser.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The update couldn&apos;t be saved on this PC. Free some disk space and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The installer couldn&apos;t start. Download the update in your browser and run it yourself.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The download stopped, most often because the connection dropped. Check your internet connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>View on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download in your browser instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installing; the window closes by itself</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel the download to close this window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for download size…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Preparing to install…</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
         <source>AirPodsDesktop information</source>
         <translation>Informationen zu AirPodsDesktop</translation>
-    </message>
-</context>
-<context>
-    <name>QMessageBox</name>
-    <message>
-        <source>No paired device found.
-You need to pair your AirPods in Windows Bluetooth Settings first.</source>
-        <translation>Kein gekoppeltes Gerät gefunden.
-Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation>
     </message>
 </context>
 <context>
@@ -1005,13 +1079,6 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
     <message>
         <source>Choose your AirPods to get started.</source>
         <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>SelectWindow</name>
-    <message>
-        <source>Select</source>
-        <translation>Auswählen</translation>
     </message>
 </context>
 </TS>

@@ -62,6 +62,11 @@ QVersionNumber GetLocalVersion();
 std::optional<ReleaseInfo> FetchUpdateRelease();
 bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback);
 
+// Why the last DownloadInstall failed, so the window can give the advice that fits: a dropped
+// connection is retried, a file that does not match the release is not the network's fault.
+enum class DownloadError { None, Network, Integrity, Disk, Installer };
+DownloadError LastDownloadError();
+
 class AsyncChecker
 {
 public:

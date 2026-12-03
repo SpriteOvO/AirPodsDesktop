@@ -104,7 +104,8 @@ private:
     QPlainTextEdit *_releaseNotes;
     QPushButton *_viewButton;
     QWidget *_promptActions, *_downloadActions, *_failedActions;
-    SettingsUi::Button *_updateButton, *_downloadManually, *_failedManual;
+    SettingsUi::Button *_updateButton, *_failedManual;
+    QPushButton *_downloadManually;
     QPushButton *_laterButton, *_skipButton, *_closeButton, *_failedView, *_cancelButton,
         *_retryButton;
     QLabel *_hint;

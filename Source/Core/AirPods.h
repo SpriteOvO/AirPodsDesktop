@@ -95,6 +95,13 @@ struct State {
     bool operator==(const State &rhs) const = default;
 };
 
+// The listening modes a model physically has, in the order every surface shows them (Off,
+// Noise cancellation, Transparency, Adaptive). Empty for models without noise control: their
+// surfaces show no noise control at all, which is not a missing capability (critique F3).
+// `reported` is kept even if the table lacks it, so a firmware that adds a mode still shows.
+std::vector<Aap::ListeningMode>
+SupportedListeningModes(Model model, std::optional<Aap::ListeningMode> reported = std::nullopt);
+
 //
 // Classes
 //

@@ -53,10 +53,6 @@ Enjoy it all.</source>
 <context>
     <name>Gui::AapStatus</name>
     <message>
-        <source>These settings need the AirPodsDesktop Bluetooth bridge, which isn&apos;t running on this PC.</source>
-        <translation>这些设置需要 AirPodsDesktop 的蓝牙桥接组件，但它目前没有在这台电脑上运行。</translation>
-    </message>
-    <message>
         <source>Another Bluetooth driver, for example from Windows Update, replaced the one these settings need. Repair it to get them back.</source>
         <translation>其他蓝牙驱动程序（例如 Windows 更新安装的）替换了这些设置需要的驱动程序。修复后即可恢复。</translation>
     </message>
@@ -67,10 +63,6 @@ Enjoy it all.</source>
     <message>
         <source>Connecting to your AirPods…</source>
         <translation>正在连接到 AirPods…</translation>
-    </message>
-    <message>
-        <source>Needs the Bluetooth bridge</source>
-        <translation>需要蓝牙桥接组件</translation>
     </message>
     <message>
         <source>Needs a repair</source>
@@ -92,17 +84,25 @@ Enjoy it all.</source>
         <source>Repair</source>
         <translation>修复</translation>
     </message>
+    <message>
+        <source>Noise control and the AirPods&apos; other settings need the AirPodsDesktop Bluetooth helper, which isn&apos;t running on this PC. Battery, ear detection and quick connect work without it.</source>
+        <translation>降噪控制与 AirPods 的其他设置需要 AirPodsDesktop 蓝牙辅助程序，但它目前没有在这台电脑上运行。电量、入耳检测与快速连接不需要它也能使用。</translation>
+    </message>
+    <message>
+        <source>Needs the Bluetooth helper</source>
+        <translation>需要蓝牙辅助程序</translation>
+    </message>
+    <message>
+        <source>Windows doesn&apos;t open the private channel that iPhones use for these settings. The helper opens it through this PC&apos;s Bluetooth adapter. It isn&apos;t included in this version of AirPodsDesktop yet.</source>
+        <translation>Windows 不会打开 iPhone 用来调整这些设置的专用通道。辅助程序会通过这台电脑的蓝牙适配器打开它，但这个版本的 AirPodsDesktop 还没有包含它。</translation>
+    </message>
+    <message>
+        <source>What&apos;s this?</source>
+        <translation>这是什么？</translation>
+    </message>
 </context>
 <context>
     <name>Gui::MainWindow</name>
-    <message>
-        <source>Bind to AirPods</source>
-        <translation>绑定到 AirPods</translation>
-    </message>
-    <message>
-        <source>Please select your AirPods device below.</source>
-        <translation>请在下方选择您的 AirPods 设备。</translation>
-    </message>
     <message>
         <source>Off</source>
         <translation>关闭</translation>
@@ -118,6 +118,49 @@ Enjoy it all.</source>
     <message>
         <source>Noise cancellation</source>
         <translation>降噪</translation>
+    </message>
+    <message>
+        <source>Choose your AirPods</source>
+        <translation>选择你的 AirPods</translation>
+    </message>
+    <message>
+        <source>Noise control · %1</source>
+        <translation>降噪控制 · %1</translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>Choose your AirPods</source>
+        <translation>选择你的 AirPods</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>No AirPods are paired with this PC</source>
+        <translation>这台电脑还没有配对任何 AirPods</translation>
+    </message>
+    <message>
+        <source>Pair them in Windows&apos; Bluetooth settings first: open the case near this PC, hold the button on the back, then add them as a Bluetooth device.</source>
+        <translation>请先在 Windows 的蓝牙设置中配对：在这台电脑附近打开充电盒，按住背面的按钮，再添加为蓝牙设备。</translation>
+    </message>
+    <message>
+        <source>AirPodsDesktop shows the battery and settings of the pair you choose.</source>
+        <translation>AirPodsDesktop 会显示你选择的 AirPods 的电量与设置。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Use these AirPods</source>
+        <translation>使用这副 AirPods</translation>
+    </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation>打开蓝牙设置</translation>
     </message>
 </context>
 <context>
@@ -645,6 +688,10 @@ Enjoy it all.</source>
         <source>No Bluetooth audio devices found</source>
         <translation>找不到蓝牙音频设备</translation>
     </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation>打开蓝牙设置</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -683,10 +730,6 @@ Enjoy it all.</source>
     <message>
         <source>Low audio latency (may cause hiss)</source>
         <translation>低音频延迟</translation>
-    </message>
-    <message>
-        <source>Quick connection is disabled.</source>
-        <translation>快速连接已禁用。</translation>
     </message>
     <message>
         <source>Choose a Bluetooth audio device in Settings first.</source>
@@ -789,10 +832,6 @@ Enjoy it all.</source>
         <translation>您的 AirPods 电量为 %1%。</translation>
     </message>
     <message>
-        <source>Repair noise control and exact battery...</source>
-        <translation>修复降噪控制与精确电量...</translation>
-    </message>
-    <message>
         <source>Noise control is unavailable</source>
         <translation>无法使用噪声控制</translation>
     </message>
@@ -833,18 +872,6 @@ Enjoy it all.</source>
         <translation>打开充电盒盖或戴上 AirPods</translation>
     </message>
     <message>
-        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and exact battery levels need. Choose Repair in the tray menu or in Settings.</source>
-        <translation>其他蓝牙驱动程序（例如 Windows 更新安装的）替换了降噪控制与精确电量需要的驱动程序。请在托盘菜单或设置中选择“修复”。</translation>
-    </message>
-    <message>
-        <source>The repair tool is missing from the Bluetooth bridge. Reinstall the bridge to get it back.</source>
-        <translation>蓝牙桥接组件缺少修复工具。重新安装桥接组件即可恢复。</translation>
-    </message>
-    <message>
-        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth bridge; the details are in the logs folder under Settings › General.</source>
-        <translation>请重新启动 Windows 后再试一次。如果仍然失败，请重新安装蓝牙桥接组件；详细信息在“设置 › 常规”的日志文件夹中。</translation>
-    </message>
-    <message>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -855,6 +882,38 @@ Enjoy it all.</source>
     <message>
         <source>Windows could not connect. Take the AirPods out of the case near this PC and click the icon again.</source>
         <translation>Windows 无法连接。请在这台电脑附近把 AirPods 从充电盒取出，再点一次图标。</translation>
+    </message>
+    <message>
+        <source>Repair noise control and 1% battery levels…</source>
+        <translation>修复降噪控制与 1% 精确电量…</translation>
+    </message>
+    <message>
+        <source>Open Bluetooth settings</source>
+        <translation>打开蓝牙设置</translation>
+    </message>
+    <message>
+        <source>Your left AirPod is at %1%.</source>
+        <translation>你的左耳 AirPod 电量剩 %1%。</translation>
+    </message>
+    <message>
+        <source>Your right AirPod is at %1%.</source>
+        <translation>你的右耳 AirPod 电量剩 %1%。</translation>
+    </message>
+    <message>
+        <source>Another Bluetooth driver, for example from Windows Update, replaced the one that noise control and 1% battery levels need. Choose Repair in the tray menu or in Settings.</source>
+        <translation>其他蓝牙驱动程序（例如 Windows 更新安装的）替换了降噪控制与 1% 精确电量需要的驱动程序。请在托盘菜单或设置中选择“修复”。</translation>
+    </message>
+    <message>
+        <source>Quick connect is off. Turn it on in Settings › Connection.</source>
+        <translation>快速连接已关闭。可在“设置 › 连接”中打开。</translation>
+    </message>
+    <message>
+        <source>The repair tool is missing from the Bluetooth helper. Reinstall the helper to get it back.</source>
+        <translation>蓝牙辅助程序缺少修复工具。重新安装辅助程序即可恢复。</translation>
+    </message>
+    <message>
+        <source>Restart Windows and try again. If it still fails, reinstall the Bluetooth helper; the details are in the logs folder under Settings › General.</source>
+        <translation>请重新启动 Windows 后再试一次。如果仍然失败，请重新安装蓝牙辅助程序；详细信息在“设置 › 常规”的日志文件夹中。</translation>
     </message>
 </context>
 <context>
@@ -876,16 +935,8 @@ Enjoy it all.</source>
         <translation>此版本没有发行说明</translation>
     </message>
     <message>
-        <source>Waiting for download size...</source>
-        <translation>正在获取下载大小…</translation>
-    </message>
-    <message>
         <source>%1 downloaded</source>
         <translation>已下载 %1</translation>
-    </message>
-    <message>
-        <source>Preparing to install...</source>
-        <translation>正在准备安装…</translation>
     </message>
     <message>
         <source>Software Update</source>
@@ -904,10 +955,6 @@ Enjoy it all.</source>
         <translation>这一版的新功能</translation>
     </message>
     <message>
-        <source>View release</source>
-        <translation>在 GitHub 查看</translation>
-    </message>
-    <message>
         <source>Update now</source>
         <translation>立即更新</translation>
     </message>
@@ -924,20 +971,12 @@ Enjoy it all.</source>
         <translation>正在下载 %1</translation>
     </message>
     <message>
-        <source>Switch to manual download</source>
-        <translation>改为手动下载</translation>
-    </message>
-    <message>
         <source>AirPodsDesktop will close; download the update in your browser instead.</source>
         <translation>AirPodsDesktop 会先关闭，改用浏览器下载</translation>
     </message>
     <message>
         <source>Installs when the download finishes</source>
         <translation>下载完成后会开始安装</translation>
-    </message>
-    <message>
-        <source>The download or its check failed, most often because the connection dropped. Check your internet connection and try again, or download the update in your browser.</source>
-        <translation>下载或校验失败，最常见的原因是连接中断。请检查网络连接后再试一次，或改用浏览器下载更新。</translation>
     </message>
     <message>
         <source>Download manually</source>
@@ -955,21 +994,56 @@ Enjoy it all.</source>
         <source>%1% · %2 of %3</source>
         <translation>%1% · %2 / %3</translation>
     </message>
+    <message>
+        <source>Installing %1</source>
+        <translation>正在安装 %1</translation>
+    </message>
+    <message>
+        <source>The downloaded file didn&apos;t match the release, so it was deleted. Try again, or download the update from GitHub in your browser.</source>
+        <translation>下载的文件与发行版本不符，已删除。请再试一次，或用浏览器从 GitHub 下载更新。</translation>
+    </message>
+    <message>
+        <source>The update couldn&apos;t be saved on this PC. Free some disk space and try again.</source>
+        <translation>无法在这台电脑上保存更新。请释放一些磁盘空间后再试一次。</translation>
+    </message>
+    <message>
+        <source>The installer couldn&apos;t start. Download the update in your browser and run it yourself.</source>
+        <translation>无法启动安装程序。请用浏览器下载更新并自行运行。</translation>
+    </message>
+    <message>
+        <source>The download stopped, most often because the connection dropped. Check your internet connection and try again.</source>
+        <translation>下载中断，最常见的原因是连接中断。请检查网络连接后再试一次。</translation>
+    </message>
+    <message>
+        <source>View on GitHub</source>
+        <translation>在 GitHub 查看</translation>
+    </message>
+    <message>
+        <source>Download in your browser instead</source>
+        <translation>改用浏览器下载</translation>
+    </message>
+    <message>
+        <source>Installing; the window closes by itself</source>
+        <translation>正在安装，窗口会自动关闭</translation>
+    </message>
+    <message>
+        <source>Cancel the download to close this window</source>
+        <translation>取消下载后才能关闭这个窗口</translation>
+    </message>
+    <message>
+        <source>Waiting for download size…</source>
+        <translation>正在等待下载大小…</translation>
+    </message>
+    <message>
+        <source>Preparing to install…</source>
+        <translation>正在准备安装…</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
         <source>AirPodsDesktop information</source>
         <translation>AirPodsDesktop 信息</translation>
-    </message>
-</context>
-<context>
-    <name>QMessageBox</name>
-    <message>
-        <source>No paired device found.
-You need to pair your AirPods in Windows Bluetooth Settings first.</source>
-        <translation>未找到已配对的设备。
-您需要先在 Windows 蓝牙设置中配对您的 AirPods。</translation>
     </message>
 </context>
 <context>
@@ -1005,13 +1079,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>Choose your AirPods to get started.</source>
         <translation>选择你的 AirPods 以开始使用。</translation>
-    </message>
-</context>
-<context>
-    <name>SelectWindow</name>
-    <message>
-        <source>Select</source>
-        <translation>选择</translation>
     </message>
 </context>
 </TS>

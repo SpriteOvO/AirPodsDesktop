@@ -18,6 +18,7 @@
 
 #include "Update.h"
 
+#include <atomic>
 #include <array>
 #include <optional>
 
@@ -395,9 +396,19 @@ std::optional<ReleaseInfo> FetchUpdateRelease()
 
 //////////////////////////////////////////////////
 
+namespace {
+std::atomic<DownloadError> g_lastDownloadError{DownloadError::None};
+} // namespace
+
+DownloadError LastDownloadError()
+{
+    return g_lastDownloadError.load();
+}
+
 bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback)
 {
     APD_ASSERT(Details::NeedToUpdate(info));
+    g_lastDownloadError = DownloadError::Network;
 
     if (!info.CanAutoUpdate()) {
         LOG(Warn, "DownloadInstall: Cannot auto update.");
@@ -408,6 +419,7 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
     if (!tempPath.isValid()) {
         auto errorString = tempPath.errorString();
         LOG(Warn, "DownloadInstall: QTemporaryDir construct failed. error: '{}'", errorString);
+        g_lastDownloadError = DownloadError::Disk;
         return false;
     }
 
@@ -444,6 +456,7 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
 
     if (!Details::VerifyFileSha256(filePath, info.sha256)) {
         LOG(Warn, "DownloadInstall: Downloaded file SHA-256 mismatch.");
+        g_lastDownloadError = DownloadError::Integrity;
         return false;
     }
 
@@ -456,9 +469,11 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
 
     if (!QProcess::startDetached(filePath)) {
         LOG(Warn, "DownloadInstall: Start installer failed.");
+        g_lastDownloadError = DownloadError::Installer;
         return false;
     }
 
+    g_lastDownloadError = DownloadError::None;
     return true;
 }
 

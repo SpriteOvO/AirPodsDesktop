@@ -160,11 +160,15 @@ private:
     SettingsUi::DeviceCard *_deviceCard{nullptr};
     QFrame *_noiseCard{nullptr};
     QLabel *_noiseHint{nullptr}; // "Not reported by these AirPods"
+    QStringList _modeNames;      // all four, in ListeningMode order
+    int _noiseModeCount{4};      // how many of them this model has (a prefix of the order)
     // Why the AirPods' own settings are dimmed: on the home page and each AirPods page.
     struct AapNotice {
         QFrame *frame{nullptr};
         QLabel *text{nullptr};
         SettingsUi::Button *repair{nullptr};
+        SettingsUi::Button *more{nullptr}; // "What's this?" where there is no repair
+        QLabel *detail{nullptr};
     };
     std::vector<AapNotice> _aapNotices;
     Core::Aap::Availability _aapAvailability{Core::Aap::Availability::NoBridge};
@@ -229,6 +233,7 @@ private:
     SettingsUi::Toggle *_cbAutoRun{nullptr};
     QLabel *_troubleshootingTitle{nullptr};
     QLabel *_lbLogs{nullptr}, *_lbRestore{nullptr}, *_lbUnbind{nullptr}, *_lbDescUnbind{nullptr};
+    SettingsUi::Button *_pbOpenBluetooth{nullptr};
     SettingsUi::Button *_pbOpenLogsDirectory{nullptr}, *_pbRestoreDefaults{nullptr},
         *_pbUnbind{nullptr};
     QCheckBox *_cbAdvOverride{nullptr};

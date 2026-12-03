@@ -85,11 +85,12 @@ Q_SIGNALS:
 private:
     // The strip's order, the same on every surface (settings, tray, Control Center): Off, Noise
     // cancellation, Transparency, Adaptive (critique F8).
-    constexpr static std::array<Core::Aap::ListeningMode, 4> _modeOrder{
+    // The ones this model has (Core::AirPods::SupportedListeningModes), in that order.
+    std::vector<Core::Aap::ListeningMode> _shownModes{
         Core::Aap::ListeningMode::Off, Core::Aap::ListeningMode::NoiseCancellation,
         Core::Aap::ListeningMode::Transparency, Core::Aap::ListeningMode::Adaptive};
     // Below the battery rows, inside the rounded corners.
-    constexpr static QRect _modeControlGeometry{24, 285, 272, 30};
+    constexpr static QRect _modeControlGeometry{24, 282, 272, 34};
 
     // Proportioned like the iOS sheet: the device sits well below the title, the battery rings
     // below it, with room underneath.
