@@ -16,9 +16,11 @@
 #include "AapInjector.h"
 #include "AapPipeProtocol.h"
 #include "AapPipeServer.h"
+#include "HciCommandGate.h"
 #include "HciTrace.h"
 #include "ScoPacer.h"
 #include "IsoPacing.h"
+#include "Log.h"
 #include "ScoDiagnostics.h"
 #include "UsbIpProtocol.h"
 #include "WinUsbDevice.h"
@@ -28,6 +30,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <format>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -115,9 +118,11 @@ private:
         uint32_t unlinkSeqnum{};
         bool patchDeviceDescriptor{false}; // GET_DESCRIPTOR(DEVICE) under --test-product-id
         bool traced{false};                // a control transfer logged under --trace-control
-        bool hciEvent{false}; // interrupt IN read: an HCI event (traced under --hci-trace)
-        bool aclIn{false};    // bulk IN read: ACL data
-        bool proxy{false};    // the proxy's own ACL write: no USB/IP reply
+        bool hciEvent{false};   // interrupt IN read: an HCI event (traced under --hci-trace)
+        bool aclIn{false};      // bulk IN read: ACL data
+        bool proxy{false};      // the proxy's own ACL write: no USB/IP reply
+        bool hciCommand{false}; // control OUT 0x20/0x00: an HCI command
+        int64_t issuedMs{0};    // when an HCI command was handed to WinUSB
         WINUSB_INTERFACE_HANDLE pipeHandle{}; // for reading again (bulk and interrupt)
         uint8_t pipeAddress{};
 
@@ -204,6 +209,30 @@ private:
     void ReissueReadLocked(PendingMap::node_type node);
     void InjectorTimerLoop();
 
+    // An HCI command the gate holds back: everything needed to issue it later.
+    struct HeldCommand {
+        std::unique_ptr<PendingUrb> urb;
+        WINUSB_INTERFACE_HANDLE handle{};
+        WINUSB_SETUP_PACKET packet{};
+    };
+    // Caller holds _mutex. Issues a command the gate released.
+    void IssueCommandLocked(uint32_t seqnum);
+    // Caller holds _mutex.
+    void FlushGateLogLocked();
+    void GateTimerLoop();
+    // Caller holds _mutex. Answers an IN transfer from data that arrived for a read the host
+    // had cancelled. False when there is none for that endpoint.
+    bool AnswerFromOrphanLocked(const PendingUrb &urb, uint8_t address);
+    // Caller holds _mutex. One diagnostic line, up to a limit per session.
+    template <class... Args>
+    void DiagLocked(std::format_string<Args...> fmt, Args &&...args)
+    {
+        if (_diagLines < kDiagLines) {
+            ++_diagLines;
+            Log(fmt, std::forward<Args>(args)...);
+        }
+    }
+
     // Feeds one described HCI packet to the tracer and logs what it returns.
     void TraceHci(const Hci::Described &d);
     // Feeds the L2CAP signaling metadata of one ACL bulk transfer to the tracer.
@@ -277,6 +306,23 @@ private:
     AapPipe::ReplayCache _replay;
     bool _publishedUp{false};
     bool _publishedPeer{false};
+
+    // HCI command flow control (HciCommandGate.h). Under _mutex.
+    Hci::CommandGate _gate;
+    std::unordered_map<uint32_t, HeldCommand> _heldCommands;
+    std::thread _gateThread;
+    std::condition_variable _gateWake;
+    bool _gateStallLogged{false};
+
+    // IN data that arrived for a read the host had already cancelled, per endpoint address,
+    // oldest first. It was taken from the device, so it goes to the host's next read. Under
+    // _mutex.
+    std::unordered_map<uint8_t, std::deque<std::vector<uint8_t>>> _orphanIn;
+
+    // Diagnostics for the idle and wake of the virtual radio (AapAccess.md 8.33). Under _mutex.
+    static constexpr uint32_t kDiagLines = 400;
+    uint32_t _diagLines{0};
+    int64_t _eventReadCancelledMs{-1}; // the host cancelled its event read and has no other
 
     std::mutex _traceMutex; // commands are traced on the session thread, events on completion
     Hci::Tracer _tracer;

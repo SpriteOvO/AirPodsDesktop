@@ -157,6 +157,10 @@ UsbIpServer::~UsbIpServer()
         _injectorWake.notify_all();
         _injectorThread.join();
     }
+    if (_gateThread.joinable()) {
+        _gateWake.notify_all();
+        _gateThread.join();
+    }
     if (_isoReleaseThread.joinable()) {
         SetEvent(_isoWake);
         _isoReleaseThread.join();
@@ -207,6 +211,7 @@ bool UsbIpServer::Start(std::string &error)
         return false;
     }
     _isoReleaseThread = std::thread([this] { IsoReleaseLoop(); });
+    _gateThread = std::thread([this] { GateTimerLoop(); });
 
     // The caller's socket (LoopbackListener.h): bound for the life of the process, so the port
     // is not free for another program between two sessions.
@@ -272,6 +277,7 @@ void UsbIpServer::Stop()
         shutdown(_client, SD_BOTH); // unblocks recv() in the session
     }
     _injectorWake.notify_all();
+    _gateWake.notify_all();
     if (_isoWake != nullptr) {
         SetEvent(_isoWake);
     }
@@ -391,6 +397,12 @@ void UsbIpServer::RunUrbSession(SOCKET s)
         _outPacer.Reset();
         ResetScoDiagnosticsLocked();
         _heldIso.clear();
+        _gate.Reset();
+        _heldCommands.clear();
+        _orphanIn.clear();
+        _diagLines = 0;
+        _eventReadCancelledMs = -1;
+        _gateStallLogged = false;
         if (_injector) {
             _injector->Reset();
         }
@@ -474,6 +486,9 @@ void UsbIpServer::RunUrbSession(SOCKET s)
             Log("{} transfer(s) did not complete after cancel", _pending.size());
         }
         _heldIso.clear(); // answers for a client that is gone
+        _heldCommands.clear();
+        _gate.Reset();
+        _orphanIn.clear();
         _client = INVALID_SOCKET;
     }
 }
@@ -544,6 +559,20 @@ void UsbIpServer::HandleSubmit(
         return;
     }
     if (cmd.base.direction == UsbIp::kDirIn) {
+        {
+            std::lock_guard lock(_mutex);
+            if (raw->hciEvent && _eventReadCancelledMs >= 0) {
+                DiagLocked(
+                    "seq {}: the host reads events again, {} ms after it cancelled its read",
+                    cmd.base.seqnum, NowMs() - _eventReadCancelledMs);
+                _eventReadCancelledMs = -1;
+                _gate.Extend(NowMs()); // the answer could not arrive while nobody read
+                _gateWake.notify_all();
+            }
+            if (AnswerFromOrphanLocked(*raw, address)) {
+                return;
+            }
+        }
         IssueOrFail(std::move(urb), "ReadPipe", [=](OVERLAPPED *ov) {
             return WinUsb_ReadPipe(handle, address, raw->buffer.data(), length, nullptr, ov);
         });
@@ -948,6 +977,20 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
     packet.Index = setup.index;
     packet.Length = setup.length;
 
+    // SET_FEATURE / CLEAR_FEATURE(DEVICE_REMOTE_WAKEUP): the host does this around a selective
+    // suspend of the virtual radio. USB/IP carries no suspend, so the physical radio only sees
+    // the request; logged because the failures of 8.33 start on the wake after such an idle.
+    constexpr uint8_t kReqClearFeature = 0x01, kReqSetFeature = 0x03;
+    constexpr uint16_t kFeatureRemoteWakeup = 0x0001;
+    if (setup.requestType == 0x00 && setup.value == kFeatureRemoteWakeup &&
+        (setup.request == kReqSetFeature || setup.request == kReqClearFeature))
+    {
+        std::lock_guard lock(_mutex);
+        DiagLocked(
+            "seq {}: the host {} remote wakeup on the virtual radio", cmd.base.seqnum,
+            setup.request == kReqSetFeature ? "armed" : "disarmed");
+    }
+
     // HCI commands are the class request bmRequestType 0x20 / bRequest 0x00 (Bluetooth Core,
     // Vol 4, Part B). Traced when issued: the data stage is already here.
     if (_options.hciTrace && setup.requestType == 0x20 && setup.request == 0x00) {
@@ -981,10 +1024,109 @@ void UsbIpServer::HandleControl(std::unique_ptr<PendingUrb> urb, const UsbIp::Cm
             cmd.base.seqnum, packet.RequestType, packet.Request, setup.value, setup.index,
             setup.length);
     }
+    raw->hciCommand = hciCommand;
+    if (hciCommand) {
+        // One command at a time at the controller (HciCommandGate.h): a command that arrives
+        // while an earlier one is unanswered waits here until the answer is read.
+        std::lock_guard lock(_mutex);
+        const bool sendNow = _gate.Submit(cmd.base.seqnum, raw->buffer, NowMs());
+        FlushGateLogLocked();
+        if (!sendNow) {
+            _heldCommands.emplace(cmd.base.seqnum, HeldCommand{std::move(urb), handle, packet});
+            _gateWake.notify_all();
+            return;
+        }
+    }
+    raw->issuedMs = NowMs();
     IssueOrFail(std::move(urb), "ControlTransfer", [=](OVERLAPPED *ov) {
         return WinUsb_ControlTransfer(
             handle, packet, length ? raw->buffer.data() : nullptr, length, nullptr, ov);
     });
+}
+
+void UsbIpServer::IssueCommandLocked(uint32_t seqnum)
+{
+    auto node = _heldCommands.extract(seqnum);
+    if (node.empty()) {
+        return;
+    }
+    auto held = std::move(node.mapped());
+    auto *raw = held.urb.get();
+    const auto handle = held.handle;
+    const auto packet = held.packet;
+    const auto length = static_cast<ULONG>(raw->buffer.size());
+    raw->issuedMs = NowMs();
+    IssueLocked(std::move(held.urb), "ControlTransfer", [=](OVERLAPPED *ov) {
+        return WinUsb_ControlTransfer(
+            handle, packet, length ? raw->buffer.data() : nullptr, length, nullptr, ov);
+    });
+}
+
+void UsbIpServer::FlushGateLogLocked()
+{
+    for (const auto &line : _gate.TakeLog()) {
+        Log("{}", line);
+    }
+}
+
+void UsbIpServer::GateTimerLoop()
+{
+    std::unique_lock lock(_mutex);
+    while (!_stopping) {
+        const auto deadline = _gate.NextDeadline();
+        const int64_t wait =
+            deadline ? std::clamp<int64_t>(*deadline - NowMs(), 0, 1000) : int64_t{1000};
+        _gateWake.wait_for(lock, std::chrono::milliseconds(wait));
+        if (_stopping) {
+            break;
+        }
+        if (_client == INVALID_SOCKET || _sessionBroken || _gate.Held() == 0) {
+            _gateStallLogged = false;
+            continue;
+        }
+        // The answer comes as an event, and the bridge reads events only for the host's own
+        // reads. While the host has none pending the answer cannot arrive, so the wait does not
+        // run out: sending the next command then is exactly the overlap the gate exists to
+        // prevent.
+        const bool reading = std::any_of(_pending.begin(), _pending.end(), [](const auto &entry) {
+            return entry.second->hciEvent && !entry.second->unlinked;
+        });
+        if (!reading) {
+            _gate.Extend(NowMs());
+            if (!_gateStallLogged) {
+                _gateStallLogged = true;
+                Log("HCI gate: {} command(s) held and the host has no event read pending; "
+                    "waiting for it to read",
+                    _gate.Held());
+            }
+            continue;
+        }
+        _gateStallLogged = false;
+        for (const auto seqnum : _gate.Tick(NowMs())) {
+            IssueCommandLocked(seqnum);
+        }
+        FlushGateLogLocked();
+    }
+}
+
+bool UsbIpServer::AnswerFromOrphanLocked(const PendingUrb &urb, uint8_t address)
+{
+    const auto it = _orphanIn.find(address);
+    if (it == _orphanIn.end() || it->second.empty()) {
+        return false;
+    }
+    auto &data = it->second.front();
+    const size_t take = std::min(data.size(), urb.buffer.size());
+    UsbIp::RetSubmit ret{urb.seqnum,          0, static_cast<uint32_t>(take), urb.startFrame,
+                         urb.numberOfPackets, 0};
+    SendLocked(UsbIp::EncodeRetSubmit(ret, std::span<const uint8_t>(data.data(), take)));
+    if (take < data.size()) {
+        data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(take));
+    }
+    else {
+        it->second.pop_front();
+    }
+    return true;
 }
 
 void UsbIpServer::IssueOrFail(
@@ -1088,6 +1230,14 @@ void UsbIpServer::HandleUnlink(const UsbIp::CmdUnlink &cmd)
         SendLocked(UsbIp::EncodeRetUnlink({cmd.base.seqnum, UsbIp::Errno::kConnReset}));
         return;
     }
+    if (const auto command = _heldCommands.find(cmd.unlinkSeqnum); command != _heldCommands.end()) {
+        // Held by the gate and never issued: cancelled as is.
+        _gate.Remove(cmd.unlinkSeqnum);
+        _heldCommands.erase(command);
+        Log("HCI gate: the host cancelled a held command (seq {})", cmd.unlinkSeqnum);
+        SendLocked(UsbIp::EncodeRetUnlink({cmd.base.seqnum, UsbIp::Errno::kConnReset}));
+        return;
+    }
     const auto it = _pending.find(cmd.unlinkSeqnum);
     if (it == _pending.end()) {
         // Already completed and answered; the unlink itself succeeds with status 0.
@@ -1104,6 +1254,22 @@ void UsbIpServer::HandleUnlink(const UsbIp::CmdUnlink &cmd)
     // The completion answers with RET_UNLINK instead of RET_SUBMIT.
     urb.unlinked = true;
     urb.unlinkSeqnum = cmd.base.seqnum;
+    if (urb.hciEvent) {
+        const bool another = std::any_of(_pending.begin(), _pending.end(), [](const auto &entry) {
+            return entry.second->hciEvent && !entry.second->unlinked;
+        });
+        if (!another) {
+            _eventReadCancelledMs = NowMs();
+            DiagLocked(
+                "seq {}: the host cancelled its event read (the virtual radio is going "
+                "idle?); nothing reads events until it asks again",
+                cmd.unlinkSeqnum);
+        }
+    }
+    else if (urb.hciCommand) {
+        Log("seq {}: the host cancelled an HCI command {} ms after it was issued", cmd.unlinkSeqnum,
+            NowMs() - urb.issuedMs);
+    }
     CancelIoEx(_device.FileHandle(), &urb.slot.ov);
 }
 
@@ -1150,6 +1316,11 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
     if (urb.traced && status == 0) {
         Log("seq {}: control done actual {}", seqnum, bytes);
     }
+    if (urb.hciCommand && NowMs() - urb.issuedMs >= 200) {
+        // Normally under a millisecond: the controller was slow to take the command.
+        Log("seq {}: the HCI command transfer took {} ms (win32 {})", seqnum,
+            NowMs() - urb.issuedMs, error);
+    }
     if (_options.verbose || (status != 0 && !urb.unlinked && !urb.iso)) {
         Log("seq {}: done ep {:02x} {} status {} (win32 {}) actual {}", seqnum, urb.ep,
             DirName(urb.direction), status, error, bytes);
@@ -1176,7 +1347,9 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
         return;
     }
 
-    if (urb.hciEvent && status == 0 && !urb.unlinked) {
+    // Also for a read the host cancelled, when the cancel lost the race and the read completed:
+    // the event was taken from the controller and is real.
+    if (urb.hciEvent && status == 0) {
         const auto n = std::min<size_t>(bytes, urb.buffer.size());
         const std::span<const uint8_t> event(urb.buffer.data(), n);
         if (_options.hciTrace) {
@@ -1218,10 +1391,15 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
             SendProxyReadyLocked();
             FlushInjectorLogLocked();
         }
+        // A Command_Complete or Command_Status lets the next held command go.
+        for (const auto next : _gate.OnEvent(event, NowMs())) {
+            IssueCommandLocked(next);
+        }
+        FlushGateLogLocked();
     }
 
     uint32_t actual = std::min<uint32_t>(bytes, static_cast<uint32_t>(urb.buffer.size()));
-    if (urb.aclIn && status == 0 && !urb.unlinked) {
+    if (urb.aclIn && status == 0) {
         if (_options.hciTrace) {
             TraceAcl(std::span<const uint8_t>(urb.buffer.data(), actual), false);
         }
@@ -1230,7 +1408,7 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
                 _injector->OnControllerAcl(std::span<uint8_t>(urb.buffer.data(), actual), NowMs()));
             SendProxyReadyLocked();
             FlushInjectorLogLocked();
-            if (actual == 0) {
+            if (actual == 0 && !urb.unlinked) {
                 // Everything in it was the proxy's: read again for the host instead of
                 // answering with an empty transfer.
                 ReissueReadLocked(std::move(node));
@@ -1240,7 +1418,22 @@ void UsbIpServer::OnCompleted(OVERLAPPED *ov, DWORD error, DWORD bytes)
     }
 
     if (urb.unlinked) {
-        SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, status}));
+        if (status == 0 && actual > 0 && (urb.hciEvent || urb.aclIn)) {
+            // The host cancelled this read, but it had already completed with data. The host
+            // will not take data for a cancelled transfer, and on a real bus the data would
+            // still be in the device. Dropping it here lost an HCI event or an ACL packet for
+            // good, so it is kept for the host's next read of this endpoint.
+            _orphanIn[urb.pipeAddress].emplace_back(
+                urb.buffer.begin(), urb.buffer.begin() + static_cast<std::ptrdiff_t>(actual));
+            DiagLocked(
+                "seq {}: {} byte(s) arrived on ep {:02x} for a read the host had "
+                "cancelled; kept for its next read",
+                seqnum, actual, urb.pipeAddress);
+            SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, UsbIp::Errno::kConnReset}));
+        }
+        else {
+            SendLocked(UsbIp::EncodeRetUnlink({urb.unlinkSeqnum, status}));
+        }
     }
     else {
         UsbIp::RetSubmit ret{seqnum, status, actual, urb.startFrame, urb.numberOfPackets, 0};

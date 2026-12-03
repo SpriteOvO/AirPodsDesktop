@@ -1625,6 +1625,36 @@ AirPods 連到 iPhone 時會先斷開 Windows 的 ACL（每次都是 reason 0x14
 
 復原：停 bridge 後 `detach --all` 才跑完，再啟動工作，只剩一個 Port，09:54:52 收到 HCI Reset，AirPods 與 AAP 恢復。stash 仍有兩筆，要在只剩一個 Port 時以系統管理員再跑一次 `usbip port --stash`。修正 `Install-BridgeTask.ps1`：換掉已安裝的 bridge 前，先趁它還在時 `detach --all`（最多等 15 秒），結束它之後等到 `usbip port` 不再列出 radio（最多 60 秒，否則要求重開機、不換 bridge）；stash 前要求 radio 恰好在一個 Port 上，stash 後要求恰好一筆。bridge 對第二條連線不回應這點尚未修改。
 
+### 8.33 指令重疊讓控制器的控制端點卡死（2026-12-03）
+
+**症狀。** 藍牙每隔一段時間消失：System log 出現 BTHUSB 事件 3（「傳送給介面卡的命令已等候逾時」）兩次，接著事件 17（驅動程式被卸載），虛擬 radio 變成 `CM_PROB_FAILED_POST_START`。當天 12:14、15:04、16:25 各一次（bridge 為 09:31 的建置）。
+
+**三次的開頭完全相同**（`bridge.log`）：
+
+| 時間 | `0x2039` 的回應 | 之後 |
+|---|---|---|
+| 12:14:21.347 | 1934 ms 後 | 12:14:22.685 同一毫秒收到 `0x203C` 與 `0x2036`，兩者都沒有回應 |
+| 15:04:22.671 | 1252 ms 後 | 15:04:23.840 同一毫秒收到 `0x203C` 與 `0x2036`，兩者都沒有回應 |
+| 16:25:36.521 | 沒有回應 | 16:25:41.571 同一毫秒收到 `0x203C` 與 `0x2036`，兩者都沒有回應 |
+
+- `0x2039`（LE Set Extended Advertising Enable）是 Windows 每 10 分鐘輪替 LE 廣播的第一個指令；正常時整組 `2039 → 203C → 2036 → 2037 → 2035 → 2039` 每個指令 1–3 ms 內回應（例如 16:15:30）。
+- 回應慢到 1.2 s 以上時，Windows 不再等，直接送出後面的指令。整份 log 的 5878 個指令裡，「前一個還沒回應就送下一個」只有這三次，三次之後指令通道都不再回應。
+- 之後每個指令隔 5 s 逾時一次，control OUT 以 `status -110 (win32 121)` 結束；事件與 ACL 照常流動，所以使用者要等到 Windows 送 `Reset` 也逾時（約 20–60 分鐘後）才看到裝置消失。
+
+**卡住的是實體 radio 的控制端點，不是 bridge。** 15:31 以 `Restart-BridgeTask.ps1` 重啟 bridge（全新行程、重新開啟裝置）後，15:38 連 `GET_DESCRIPTOR(DEVICE)` 都以 win32 121 逾時，Windows 顯示「無法識別的 USB 裝置」。15:43:59 `pnputil /restart-device` 重新列舉實體 radio，15:44:45 bridge 重新 listen，15:45:01 client 自己重連，立刻恢復。推論：AX211 的韌體在一個指令未回應時收到下一個指令，控制端點就停止回應，只有重新列舉能恢復。原生驅動下回應永遠是毫秒級，所以不會重疊。
+
+**回應為什麼會慢：還沒查明。** 三次都發生在 radio 閒置一段時間之後的第一個指令（15:04 那次，LE 廣播回報在 15:03:58 左右無預警停止，24 s 後才有這個指令；16:25 那次之前 6 分半鐘完全沒有任何事件），跡象指向虛擬 radio 閒置後被喚醒的那一刻，但當時的 log 沒有記錄主機何時取消、何時重新掛上事件讀取，無法證實。`MSPower_DeviceEnable` 當時是 `False`（8.15 的 `Set-VirtualRadioAwake.ps1` 已套用），`Device Parameters\DeviceSelectiveSuspended` 是 1。
+
+**修正（bridge）。**
+
+1. **指令閘門**（`HciCommandGate.*`）：控制器還沒以 `Command_Complete`／`Command_Status` 回應前一個指令時，後面的指令留在 bridge，回應讀到後才送出；不丟、不改順序。standard 指令最多等 10 s，vendor 指令 250 ms（Intel 的 `0xFC01` 不回 `Command_Complete`），`Host_Number_Of_Completed_Packets` 不經過閘門。主機沒有掛著事件讀取時回應不可能到，所以那段時間不計入等待。測試重播了 15:04 的時序。
+2. **不丟棄已讀到的資料**：主機取消一個讀取、但該讀取其實已經帶著資料完成時，bridge 原本只回 `RET_UNLINK` 並把資料丟掉（可能是一個 HCI event）。現在保留下來，交給主機對同一個 endpoint 的下一次讀取。
+3. **診斷紀錄**（每個 session 最多 400 行）：主機取消事件讀取、隔多久重新讀取；`SET_FEATURE`／`CLEAR_FEATURE(DEVICE_REMOTE_WAKEUP)`；HCI 指令的 control transfer 超過 200 ms；主機取消一個 HCI 指令；閘門扣留與放行。下次回應變慢時，這些能分辨是主機沒在讀事件、還是控制器收指令慢。
+
+**還原方式的修正。** 這個故障要重啟的是實體 radio，重啟 bridge 沒有用。`Restart-BridgeTask.ps1` 預設做 `pnputil /restart-device`（bridge 自己處理移除與恢復，client 因為是斷線而不是被 detach，會自己重連）；`-RestartBridge` 才另外重啟工作。另外記錄到：明確 `usbip detach --all` 之後 client 不會自己重連（15:31–15:36 bridge listen 了五分鐘沒有任何連線），stash 的項目只在驅動載入時 attach，所以 detach 之後要 `usbip attach ... --once`。
+
+**尚未驗證。** 上述修正只跑過單元測試，還沒有部署到實體 radio 上。閘門只處理「重疊」這個致命的後果；回應變慢的原因要靠新的診斷紀錄確認。
+
 [M1]: https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
 [M2]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-driver-stack
 [M3]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview
