@@ -1,0 +1,9 @@
+; The finish page's "Run @PROJECT_NAME@" checkbox. The installer runs elevated, and a program it
+; starts directly inherits the administrator token: the app would then write its log, download
+; updates and launch them with rights the user never granted it. Ask the shell to start it
+; instead; Explorer runs as the logged-on user, so the app gets that user's ordinary token.
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION ApdRunUnelevated
+Function ApdRunUnelevated
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\@PROJECT_NAME@.exe"'
+FunctionEnd

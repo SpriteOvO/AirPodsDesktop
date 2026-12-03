@@ -665,9 +665,10 @@ if (APD_GENERATE_INSTALLER)
         set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL OFF)
         set(CPACK_NSIS_URL_INFO_ABOUT ${CMAKE_PROJECT_HOMEPAGE_URL})
         set(CPACK_NSIS_EXECUTABLES_DIRECTORY "./")
-        set(CPACK_NSIS_MUI_FINISHPAGE_RUN "./${PROJECT_NAME}.exe")
         set(CPACK_NSIS_BRANDING_TEXT "${PROJECT_NAME} installer")
-        foreach (APD_NSIS_SNIPPET InstallerCloseRunningApp InstallerMigration)
+        foreach (
+            APD_NSIS_SNIPPET InstallerCloseRunningApp InstallerMigration InstallerRunUnelevated
+        )
             configure_file(
                 "${CMAKE_CURRENT_SOURCE_DIR}/CMake/${APD_NSIS_SNIPPET}.nsh.in"
                 "${CMAKE_CURRENT_BINARY_DIR}/${APD_NSIS_SNIPPET}.nsh"
@@ -686,6 +687,9 @@ if (APD_GENERATE_INSTALLER)
             CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS
             "${APD_NSIS_InstallerCloseRunningApp_COMMANDS}${APD_NSIS_InstallerMigration_COMMANDS}"
         )
+        # The finish page starts the app through the shell, not with the installer's elevated
+        # token. CPACK_NSIS_MUI_FINISHPAGE_RUN would start it directly, so it stays unset.
+        set(CPACK_NSIS_DEFINES "${APD_NSIS_InstallerRunUnelevated_COMMANDS}")
         string(REPLACE "/" "\\\\" ICON_FILEPATH ${ICON_FILEPATH})
         set(CPACK_NSIS_MUI_ICON ${ICON_FILEPATH})
 

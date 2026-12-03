@@ -32,6 +32,11 @@ Sleep 250
 Goto apd_close_check
 
 apd_close_failed:
+; The mutex is a machine-wide name that any account's process can hold. If it is still there but
+; no @PROJECT_NAME@.exe is running, nothing locks the files: go on instead of refusing to install.
+nsExec::Exec '"$SYSDIR\cmd.exe" /c ""$SYSDIR\tasklist.exe" /FI "IMAGENAME eq @PROJECT_NAME@.exe" /NH | "$SYSDIR\find.exe" /I "@PROJECT_NAME@.exe""'
+Pop $R2
+StrCmp $R2 1 apd_close_done
 MessageBox MB_RETRYCANCEL|MB_ICONSTOP \
   "@PROJECT_NAME@ could not be closed. Exit it from its tray icon, then click Retry." \
   /SD IDCANCEL IDRETRY apd_close_retry
