@@ -147,24 +147,35 @@ inline bool SingleInstance(const QString &instanceName)
 #if !defined APD_OS_WIN
     #error "Need to port."
 #endif
-    HANDLE mutex = CreateMutexW(
-        nullptr, false, ("Global\\" + instanceName + "_InstanceMutex").toStdWString().c_str());
+    const auto name = (instanceName + "_InstanceMutex").toStdWString();
+
+    // The mutex that decides lives in this logon session's namespace. It used to be `Global\`,
+    // which every account on the PC shares: any other user's process holding that name made this
+    // user's app exit at once, without a word.
+    HANDLE mutex = CreateMutexW(nullptr, false, (L"Local\\" + name).c_str());
     uint32_t lastError = GetLastError();
 
     if (mutex == nullptr) {
-        // The mutex lives in the `Global\` namespace with the creator's default DACL. When the
-        // running instance was started elevated (e.g. by the installer's "Run AirPodsDesktop"
-        // checkbox), a non-elevated process may not open it and gets `ERROR_ACCESS_DENIED`. That
+        // The mutex has the creator's default DACL. When the running instance was started
+        // elevated, a non-elevated process may not open it and gets `ERROR_ACCESS_DENIED`. That
         // still means an instance is already running, so exit quietly like `ERROR_ALREADY_EXISTS`.
         if (lastError == ERROR_ACCESS_DENIED) {
             return false;
         }
         FatalError(std::format("Create instance mutex failed.\nErrorCode: {}", lastError), false);
     }
+    if (lastError == ERROR_ALREADY_EXISTS) {
+        return false;
+    }
 
-    // No need to close the handle
+    // The old machine-wide name stays as a marker only: Setup, and every release since v0.2.0,
+    // looks for it to tell that a copy is running. Whether it can be created says nothing about
+    // this session any more, so the result is not looked at.
+    CreateMutexW(nullptr, false, (L"Global\\" + name).c_str());
+
+    // No need to close the handles
     //
-    return lastError != ERROR_ALREADY_EXISTS;
+    return true;
 }
 
 inline void AttachConsole()

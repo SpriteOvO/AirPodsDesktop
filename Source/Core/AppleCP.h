@@ -99,6 +99,26 @@ constexpr uint16_t VendorId = 76;
 //      one earphone is working and the other is charging (lid opened), the Bluetooth device in
 //      both earphones is made discoverable, and the battery of the case is sent and synced.
 //
+//
+// About trusting this packet:
+//
+//      Nothing in it proves who sent it. The model id, battery, in-ear, lid and case fields are
+//      cleartext that any sender chooses, the advertiser address is random and can be copied,
+//      and the encrypted tail cannot be checked without keys that only an AAP connection gives.
+//
+//      The checks around it (the bound model, `rssi_min`, the battery and RSSI plausibility
+//      rules in `StateManager`) only tell a likely packet from an unlikely one. A sender in
+//      Bluetooth range that copies the real AirPods' fields passes them.
+//
+//      What follows from that is limited, and accepted: such a sender can change the state the
+//      app shows and, with automatic ear detection on, pause the user's media or resume what
+//      the app itself paused. It cannot do more, and a limit on how often that happens would
+//      not stop it (one packet pauses) while it would also swallow real ear changes.
+//
+//      When the HCI bridge has an AAP channel open, the in-ear state comes from that channel
+//      instead (`Manager::WithAap`). The link behind it is encrypted with the pairing's link
+//      key, so advertisements no longer decide ear detection there.
+//
 class AirPods : Header
 {
 public:

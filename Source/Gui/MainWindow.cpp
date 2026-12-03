@@ -772,7 +772,7 @@ void MainWindow::FitDeviceLabelFont(const QString &text)
     _ui.deviceLabel->setGeometry(left, top, availableWidth, textHeight);
     _ui.deviceLabel->setText(displayText);
     _ui.deviceLabel->setAccessibleName(text);
-    _ui.deviceLabel->setToolTip(displayText == text ? QString{} : text);
+    _ui.deviceLabel->setToolTip(displayText == text ? QString{} : Utils::Qt::PlainToolTip(text));
 }
 
 void MainWindow::OnAppStateChanged(Qt::ApplicationState state)

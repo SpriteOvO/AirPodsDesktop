@@ -20,7 +20,7 @@
 
 #include <QDir>
 #include <spdlog/sinks/sink.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/pattern_formatter.h>
 
@@ -43,6 +43,9 @@ QDir GetLogFilePath()
     return result.value();
 }
 
+// One current file and one rotated file of this size are kept at most.
+constexpr size_t kMaxLogFileBytes = 8 * 1024 * 1024;
+
 bool Initialize(bool enableTrace)
 {
 #if defined APD_DEBUG
@@ -55,7 +58,11 @@ bool Initialize(bool enableTrace)
         // clang-format off
         auto logger = std::make_shared<spdlog::logger>(
             "Main", std::initializer_list<spdlog::sink_ptr>{
-                std::make_shared<spdlog::sinks::basic_file_sink_mt>(logFilePath, true),
+                // Starts a new file at every launch, as before, and now also when the file
+                // reaches the limit: a nearby Bluetooth sender decides how many lines a long
+                // session writes, and nothing bounded the file.
+                std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+                    logFilePath, kMaxLogFileBytes, 1, true),
                 std::make_shared<spdlog::sinks::stdout_color_sink_mt>()
             }
         );

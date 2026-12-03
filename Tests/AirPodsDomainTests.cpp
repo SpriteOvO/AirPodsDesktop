@@ -1947,7 +1947,7 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     // non-elevated launch may not open its mutex and gets ERROR_ACCESS_DENIED instead of
     // ERROR_ALREADY_EXISTS. A DACL that only grants SYSTEM access stands in for that here.
     const auto deniedName = QString{"AirPodsDesktopTests_Denied_%1"}.arg(pid);
-    const auto deniedMutexName = ("Global\\" + deniedName + "_InstanceMutex").toStdWString();
+    const auto deniedMutexName = ("Local\\" + deniedName + "_InstanceMutex").toStdWString();
 
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -1962,6 +1962,22 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     QVERIFY(!Utils::Process::SingleInstance(deniedName));
 
     CloseHandle(owner);
+
+    // The machine-wide name is only a marker. Another account's process that holds it, with a
+    // DACL this process may not open, must not stop this session's app from starting.
+    const auto squattedName = QString{"AirPodsDesktopTests_Squatted_%1"}.arg(pid);
+    const auto squattedMutexName = ("Global\\" + squattedName + "_InstanceMutex").toStdWString();
+    QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        L"D:P(A;;GA;;;SY)", SDDL_REVISION_1, &descriptor, nullptr));
+    SECURITY_ATTRIBUTES squattedAttributes{sizeof(squattedAttributes), descriptor, FALSE};
+    HANDLE squatter = CreateMutexW(&squattedAttributes, FALSE, squattedMutexName.c_str());
+    LocalFree(descriptor);
+    QVERIFY(squatter != nullptr);
+
+    QVERIFY(Utils::Process::SingleInstance(squattedName));
+    QVERIFY(!Utils::Process::SingleInstance(squattedName));
+
+    CloseHandle(squatter);
 }
 
 // AAP byte layouts: Docs/Research/AapAccess.md 3.1 and the AirPods 5 capture in 8.21.

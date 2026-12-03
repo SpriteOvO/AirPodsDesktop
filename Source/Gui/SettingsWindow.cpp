@@ -734,14 +734,18 @@ QWidget *SettingsWindow::BuildAirPodsInfo()
     card->setObjectName("cardAirPodsInfo");
 
     _nameValue = MakeLabel("secondary", nullptr, "lbAirPodsName");
+    // The three values come from the AirPods themselves: never lay them out as markup.
+    _nameValue->setTextFormat(Qt::PlainText);
     _nameValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
     card->layout()->addWidget(MakeRow(card, _nameTitle, nullptr, _nameValue));
     card->layout()->addWidget(MakeDivider(card));
     _modelValue = MakeLabel("secondary", nullptr, "lbAirPodsModel");
+    _modelValue->setTextFormat(Qt::PlainText);
     _modelValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
     card->layout()->addWidget(MakeRow(card, _modelTitle, nullptr, _modelValue));
     card->layout()->addWidget(MakeDivider(card));
     _firmwareValue = MakeLabel("secondary", nullptr, "lbAirPodsFirmware");
+    _firmwareValue->setTextFormat(Qt::PlainText);
     _firmwareValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
     card->layout()->addWidget(MakeRow(card, _firmwareTitle, nullptr, _firmwareValue));
     layout->addWidget(card);

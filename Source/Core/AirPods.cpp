@@ -157,6 +157,7 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
     std::lock_guard<std::mutex> lock{_mutex};
 
     _requestedDeviceAddress = address;
+    ++_boundDeviceGeneration; // a late event of the device dropped here is ignored
     _boundDevice.reset();
     _boundModel = Model::Unknown;
     _deviceName.clear();
@@ -219,10 +220,16 @@ void Manager::CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetoot
             ? QString{}
             : Details::ResolveDisplayName(_deviceName, _boundModel));
 
-    _boundDevice->CbConnectionStatusChanged() += [this](auto &&...args) {
-        std::lock_guard<std::mutex> lock{_mutex};
-        OnBoundDeviceConnectionStateChanged(std::forward<decltype(args)>(args)...);
-    };
+    _boundDevice->CbConnectionStatusChanged() +=
+        [this, generation = _boundDeviceGeneration](auto &&...args) {
+            std::lock_guard<std::mutex> lock{_mutex};
+            // The device's event handlers can outlive it (Bluetooth_win.cpp). An event from a
+            // device that is no longer the bound one must not change this one's state.
+            if (generation != _boundDeviceGeneration) {
+                return;
+            }
+            OnBoundDeviceConnectionStateChanged(std::forward<decltype(args)>(args)...);
+        };
 
     OnBoundDeviceConnectionStateChanged(_boundDevice->GetConnectionState());
 }

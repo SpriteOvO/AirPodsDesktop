@@ -190,7 +190,7 @@ void TaskbarStatus::UpdateState(const Core::AirPods::State &state)
 
 void TaskbarStatus::SetToolTip(const QString &text)
 {
-    setToolTip(text);
+    setToolTip(Utils::Qt::PlainToolTip(text));
 }
 
 void TaskbarStatus::ApplyTheme()

@@ -284,6 +284,8 @@ private:
     Details::LidTracker _lidTracker;
     Details::EarDetectionTracker _earDetection;
     std::optional<Bluetooth::Device> _boundDevice;
+    // Counts bindings; a device's callback carries the value it was registered under.
+    uint64_t _boundDeviceGeneration{0};
     QString _deviceName;
     Model _boundModel{Model::Unknown};
     bool _deviceConnected{false};

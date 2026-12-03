@@ -19,6 +19,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include "../Helper.h"
 
@@ -49,16 +50,30 @@ public:
 
     inline auto &CbConnectionStatusChanged()
     {
-        return _cbConnectionStatusChanged;
+        return _callbacks->connectionStatusChanged;
     }
     inline auto &CbNameChanged()
     {
-        return _cbNameChanged;
+        return _callbacks->nameChanged;
+    }
+
+protected:
+    struct Callbacks {
+        Helper::Callback<FnConnectionStatusChanged> connectionStatusChanged;
+        Helper::Callback<FnNameChanged> nameChanged;
+    };
+
+    // Shared with the platform's event handlers, which run on other threads and may still be
+    // running, or yet to run, when the device object is destroyed or moved from. A handler holds
+    // this and nothing of the device itself, so it never touches a destroyed object. Whoever
+    // registers a callback must be ready for one late call after it dropped the device.
+    inline const std::shared_ptr<Callbacks> &SharedCallbacks() const
+    {
+        return _callbacks;
     }
 
 private:
-    Helper::Callback<FnConnectionStatusChanged> _cbConnectionStatusChanged;
-    Helper::Callback<FnNameChanged> _cbNameChanged;
+    std::shared_ptr<Callbacks> _callbacks{std::make_shared<Callbacks>()};
 };
 
 template <class ConcreteDeviceT>

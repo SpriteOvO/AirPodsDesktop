@@ -95,9 +95,6 @@ private:
     }
 
     winrt::hstring GetAepId() const;
-
-    void OnConnectionStatusChanged(const WinrtBluetooth::BluetoothDevice &sender);
-    void OnNameChanged(const WinrtBluetooth::BluetoothDevice &sender);
 };
 
 namespace DeviceManager {

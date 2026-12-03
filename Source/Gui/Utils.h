@@ -23,6 +23,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QKeyEvent>
+#include <QTextDocument>
 #include <QTimer>
 #include <QWidget>
 
@@ -83,6 +84,15 @@ inline void Dispatch(std::function<void()> callback)
 inline void QuitApplicationSafely()
 {
     QMetaObject::invokeMethod(qApp, [] { QCoreApplication::exit(0); }, ::Qt::QueuedConnection);
+}
+
+// Tooltip text for a string the app does not control (a device's name, for example). Qt shows a
+// tooltip as rich text whenever the string looks like markup, so a name such as `<img src=...>`
+// would be laid out and its resources loaded. Markup-looking text is escaped and wrapped so it
+// is still rich text, but renders as the literal characters.
+inline QString PlainToolTip(const QString &text)
+{
+    return ::Qt::mightBeRichText(text) ? "<qt>" + text.toHtmlEscaped() + "</qt>" : text;
 }
 
 } // namespace Utils::Qt

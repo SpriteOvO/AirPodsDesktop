@@ -108,11 +108,23 @@ void Device::RegisterHandlers()
 {
     UnregisterHandlers();
 
+    // No `this` in the handlers. Removing a token does not wait for a handler that is already
+    // running on a WinRT thread, and this object is destroyed and moved from under the
+    // manager's mutex, which the callbacks take: waiting for a handler there would deadlock,
+    // and not waiting would let it run on a destroyed object. The handlers keep the callback
+    // lists alive instead and read the state from the sender.
     _tokenConnectionStatusChanged = _device->ConnectionStatusChanged(
-        [this](const BluetoothDevice &sender, IInspectable) { OnConnectionStatusChanged(sender); });
+        [callbacks = SharedCallbacks()](const BluetoothDevice &sender, IInspectable) {
+            callbacks->connectionStatusChanged.Invoke(
+                sender.ConnectionStatus() == BluetoothConnectionStatus::Connected
+                    ? DeviceState::Connected
+                    : DeviceState::Disconnected);
+        });
 
     _tokenNameChanged = _device->NameChanged(
-        [this](const BluetoothDevice &sender, IInspectable) { OnNameChanged(sender); });
+        [callbacks = SharedCallbacks()](const BluetoothDevice &sender, IInspectable) {
+            callbacks->nameChanged.Invoke(winrt::to_string(sender.Name()));
+        });
 }
 
 void Device::UnregisterHandlers()
@@ -175,16 +187,6 @@ const std::optional<DeviceInformation> &Device::GetInfo() const
     }}.join();
 
     return _info;
-}
-
-void Device::OnConnectionStatusChanged(const BluetoothDevice &sender)
-{
-    CbConnectionStatusChanged().Invoke(GetConnectionState());
-}
-
-void Device::OnNameChanged(const BluetoothDevice &sender)
-{
-    CbNameChanged().Invoke(GetName());
 }
 
 //////////////////////////////////////////////////
