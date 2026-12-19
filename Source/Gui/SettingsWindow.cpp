@@ -225,6 +225,17 @@ SettingsWindow::SettingsWindow(
             }
         });
 
+    connect(_ui.pbBindQuickConnectDevice, &QPushButton::clicked, this, [this] {
+        const auto fields = GetCurrent();
+        const auto address =
+            _quickConnect.DeviceFor(fields.tray_quick_connect_device_id).airPodsAddress;
+        if (address != 0 && address != fields.device_address) {
+            ModifiableAccess()->device_address = address;
+            _ui.pbUnbind->setEnabled(true);
+            _ui.pbBindQuickConnectDevice->hide();
+        }
+    });
+
     connect(_ui.cbLowAudioLatency, &QCheckBox::toggled, this, [this](bool checked) {
         if (_trigger) {
             On_cbLowAudioLatency_toggled(checked);
@@ -486,7 +497,15 @@ void SettingsWindow::UpdateQuickConnectDevices(const Fields &fields)
     _ui.cbTrayQuickConnectEnabled->setEnabled(true);
     _ui.cbTrayQuickConnectDevice->setEnabled(_ui.cbTrayQuickConnectDevice->count() > 0);
 
+    UpdateBindingButton(fields);
     _trigger = previousTrigger;
+}
+
+void SettingsWindow::UpdateBindingButton(const Fields &fields)
+{
+    const auto address =
+        _quickConnect.DeviceFor(fields.tray_quick_connect_device_id).airPodsAddress;
+    _ui.pbBindQuickConnectDevice->setVisible(address != 0 && address != fields.device_address);
 }
 
 void SettingsWindow::UpdateAdvOverride()
@@ -558,12 +577,14 @@ void SettingsWindow::On_cbTrayQuickConnectDevice_currentIndexChanged(int index)
 {
     const auto id = _ui.cbTrayQuickConnectDevice->itemData(index).toString();
     ModifiableAccess()->tray_quick_connect_device_id = id;
+    UpdateBindingButton(GetCurrent());
 }
 
 void SettingsWindow::On_pbUnbind_clicked()
 {
     _ui.pbUnbind->setDisabled(true);
     ModifiableAccess()->device_address = 0;
+    UpdateBindingButton(GetCurrent());
 }
 
 void SettingsWindow::On_cbDisplayBatteryOnTrayIcon_toggled(TrayIconBatteryBehavior behavior)

@@ -224,6 +224,7 @@ class AirPodsDomainTests : public QObject
 
 private Q_SLOTS:
     void RejectsMalformedPackets();
+    void RecognizesAirPodsPro3();
     void RecognizesAirPods5();
     void ResolvesAirPods5DisplayName();
     void RecognizesAirPodsMaxUsbC();
@@ -298,6 +299,22 @@ void AirPodsDomainTests::RejectsMalformedPackets()
     packet = MakePacket(0x2014, Side::Left, 8, 7, 5);
     packet[1] = 24;
     QVERIFY(!Core::AppleCP::AirPods::IsValid(packet));
+}
+
+void AirPodsDomainTests::RecognizesAirPodsPro3()
+{
+    QCOMPARE(Core::AppleCP::AirPods::GetModel(0x2027), Model::AirPods_Pro_3);
+    QCOMPARE(Helper::ToString(Model::AirPods_Pro_3), QString{"AirPods Pro 3"});
+
+    for (const auto side : {Side::Left, Side::Right}) {
+        const Advertisement adv{MakeAdvertisementData(0x1234, -45, side, 8, 7, 5, 0x2027)};
+        const auto &state = adv.GetAdvState();
+        QCOMPARE(state.model, Model::AirPods_Pro_3);
+        QCOMPARE(state.pods.left.battery.Value(), 80u);
+        QCOMPARE(state.pods.right.battery.Value(), 70u);
+        QCOMPARE(state.caseBox.battery.Value(), 50u);
+        QVERIFY(state.caseBox.isLidOpened);
+    }
 }
 
 void AirPodsDomainTests::RecognizesAirPods5()

@@ -12,6 +12,7 @@
 #include <QListWidget>
 #include <QRawFont>
 #include <QRadioButton>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTest>
@@ -173,6 +174,63 @@ private Q_SLOTS:
         QVERIFY(!tray->isChecked());
         QVERIFY(Core::Settings::GetCurrent().audio_auto_connect_enabled);
         automatic->setChecked(false);
+    }
+
+    void QuickConnectCanBindAirPodsPro3WithoutChangingOtherDevices()
+    {
+        using namespace Core::QuickConnect;
+        class PairedDevices final : public Backend
+        {
+        public:
+            std::vector<Device> ListDevices(std::stop_token) override
+            {
+                return {
+                    {"{A}", "AirPods Pro", false, 0x1111},
+                    {"{B}", "AirPods Pro", false, 0x2222},
+                    {"{C}", "Speakers", false}};
+            }
+            bool RequestReconnect(const QString &, std::stop_token) override
+            {
+                return false;
+            }
+        };
+
+        const auto previous = Core::Settings::GetCurrent();
+        const auto restore = qScopeGuard([&] { Core::Settings::Save(previous); });
+        {
+            auto fields = Core::Settings::ModifiableAccess();
+            fields->device_address = 0x1111;
+            fields->tray_quick_connect_device_id = "{B}";
+        }
+        Controller controller{std::make_shared<PairedDevices>()};
+        Gui::SettingsWindow settings{[] { return 0; }, controller};
+        auto *combo = settings.findChild<QComboBox *>("cbTrayQuickConnectDevice");
+        auto *bind = settings.findChild<QPushButton *>("pbBindQuickConnectDevice");
+        auto *unbind = settings.findChild<QPushButton *>("pbUnbind");
+        QVERIFY(combo && bind && unbind);
+        QVERIFY(bind->isHidden()); // Saved device is unavailable before enumeration.
+        controller.RefreshDevices();
+        QTRY_COMPARE(combo->count(), 3);
+        QCOMPARE(combo->currentData().toString(), QString{"{B}"});
+        QVERIFY(!bind->isHidden());
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0x1111});
+
+        combo->setCurrentIndex(2);
+        QVERIFY(bind->isHidden());
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0x1111});
+        combo->setCurrentIndex(1);
+        QVERIFY(!bind->isHidden());
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0x1111});
+        bind->click();
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0x2222});
+        QCOMPARE(Core::Settings::GetCurrent().tray_quick_connect_device_id, QString{"{B}"});
+        QVERIFY(bind->isHidden());
+        unbind->click();
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0});
+        QVERIFY(!bind->isHidden());
+        bind->click();
+        QVERIFY(unbind->isEnabled());
+        QCOMPARE(Core::Settings::GetCurrent().device_address, uint64_t{0x2222});
     }
 
     void ConnectionSuccessOpensBatteryWindowAndDismissesNotification()

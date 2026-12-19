@@ -1169,6 +1169,19 @@
               </item>
              </layout>
             </item>
+            <item alignment="Qt::AlignRight">
+             <widget class="QPushButton" name="pbBindQuickConnectDevice">
+              <property name="text">
+               <string>Use this device for battery status</string>
+              </property>
+              <property name="toolTip">
+               <string>Switch battery status, case popups and ear detection to this device where supported.</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+             </widget>
+            </item>
            </layout>
           </widget>
          </item>

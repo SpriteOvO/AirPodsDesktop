@@ -136,6 +136,22 @@ class QuickConnectTests : public QObject
 private slots:
     void initTestCase();
 
+    void resolvesOnlySupportedAirPodsAddresses()
+    {
+        using Core::QuickConnect::ResolveAirPodsAddress;
+
+        QCOMPARE(ResolveAirPodsAddress(0x004C, 0x2027, "00112233aaBB"), uint64_t{0x00112233AABB});
+        QCOMPARE(ResolveAirPodsAddress(0x004C, 0x200E, "AABBCCDDEEFF"), uint64_t{0xAABBCCDDEEFF});
+        QCOMPARE(ResolveAirPodsAddress(0x0000, 0x2027, "00112233AABB"), uint64_t{0});
+        QCOMPARE(ResolveAirPodsAddress(0x004C, 0xFFFF, "00112233AABB"), uint64_t{0});
+        for (const auto invalid :
+             {"", "000000000000", "00112233AAB", "00112233AABBG", "00112233AABG", " 0112233AABB",
+              "0x112233AABB"})
+        {
+            QCOMPARE(ResolveAirPodsAddress(0x004C, 0x2027, invalid), uint64_t{0});
+        }
+    }
+
     void nativePlaybackProbeDetectsExternalPlayback()
     {
         if (!qEnvironmentVariableIsSet("APD_RUN_AUDIO_SMOKE_TEST")) {
