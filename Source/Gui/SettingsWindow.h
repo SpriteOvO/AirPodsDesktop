@@ -63,6 +63,7 @@ private:
     void RestoreDefaults();
     void Update(const Fields &fields, bool trigger);
     void UpdateQuickConnectDevices(const Fields &fields);
+    void UpdateBindingButton(const Fields &fields);
     void UpdateDescriptions();
     void UpdateStandardButtonTexts();
     void UpdateAdvOverride();

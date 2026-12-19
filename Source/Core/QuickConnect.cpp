@@ -19,11 +19,13 @@
 #include "QuickConnect.h"
 
 #include <algorithm>
+#include <charconv>
 #include <utility>
 
 #include <QMetaObject>
 
 #include "../Assert.h"
+#include "AppleCP.h"
 
 namespace Core::QuickConnect {
 namespace {
@@ -38,6 +40,23 @@ QString NormalizeId(QString id)
 }
 
 } // namespace
+
+uint64_t ResolveAirPodsAddress(uint16_t vendorId, uint16_t productId, const QString &address)
+{
+    // Windows reports System.DeviceInterface.Bluetooth.DeviceAddress as 12 hex digits.
+    // Quick connect also lists ordinary audio devices, which must never replace a binding.
+    if (vendorId != AppleCP::VendorId ||
+        AppleCP::AirPods::GetModel(productId) == AirPods::Model::Unknown || address.size() != 12)
+    {
+        return 0;
+    }
+
+    const auto hex = address.toLatin1();
+    const auto end = hex.constData() + hex.size();
+    uint64_t value{};
+    const auto result = std::from_chars(hex.constData(), end, value, 16);
+    return result.ec == std::errc{} && result.ptr == end ? value : 0;
+}
 
 void Backend::SetController(Controller *controller)
 {
@@ -146,12 +165,12 @@ std::vector<Device> Controller::Devices()
     return _devices;
 }
 
-QString Controller::DeviceNameFor(const QString &id) const
+Device Controller::DeviceFor(const QString &id) const
 {
     const auto iter = std::find_if(_devices.begin(), _devices.end(), [&](const Device &device) {
         return NormalizeId(device.id) == NormalizeId(id);
     });
-    return iter != _devices.end() ? iter->name : QString{};
+    return iter != _devices.end() ? *iter : Device{};
 }
 
 void Controller::RefreshDevices()
@@ -198,7 +217,7 @@ Outcome Controller::Request(bool automatic)
     }
 
     if (_requestRunning) {
-        EmitOutcome(Outcome::RequestStarted, DeviceNameFor(_requestingDeviceId));
+        EmitOutcome(Outcome::RequestStarted, DeviceFor(_requestingDeviceId).name);
         return Outcome::RequestStarted;
     }
 

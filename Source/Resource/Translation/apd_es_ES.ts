@@ -416,6 +416,14 @@ Primero debes emparejar tus AirPods en la configuración de Bluetooth de Windows
         <translation>El dispositivo de audio Bluetooth emparejado que se conecta al hacer clic en el icono de la bandeja.</translation>
     </message>
     <message>
+        <source>Use this device for battery status</source>
+        <translation>Usar este dispositivo para mostrar la batería</translation>
+    </message>
+    <message>
+        <source>Switch battery status, case popups and ear detection to this device where supported.</source>
+        <translation>Muestra la batería y los avisos del estuche y usa la detección de oído de este dispositivo si es compatible.</translation>
+    </message>
+    <message>
         <source>Connect automatically when audio starts playing</source>
         <translation>Conectar automáticamente al empezar a reproducir audio</translation>
     </message>

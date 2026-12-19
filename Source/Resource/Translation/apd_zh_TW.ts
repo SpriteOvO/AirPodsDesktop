@@ -416,6 +416,14 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>深色</translation>
     </message>
     <message>
+        <source>Use this device for battery status</source>
+        <translation>顯示此裝置的電量</translation>
+    </message>
+    <message>
+        <source>Switch battery status, case popups and ear detection to this device where supported.</source>
+        <translation>切換至此裝置以顯示電量、充電盒彈出視窗並使用入耳偵測（需裝置支援）。</translation>
+    </message>
+    <message>
         <source>Connect automatically when audio starts playing</source>
         <translation>音訊開始播放時自動連線</translation>
     </message>

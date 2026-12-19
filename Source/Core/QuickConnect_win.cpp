@@ -38,6 +38,9 @@ namespace Core::QuickConnect {
 namespace {
 
 constexpr auto kPropertyAepContainerId = L"System.Devices.Aep.ContainerId";
+constexpr auto kPropertyVendorId = L"System.DeviceInterface.Bluetooth.VendorId";
+constexpr auto kPropertyProductId = L"System.DeviceInterface.Bluetooth.ProductId";
+constexpr auto kPropertyAddress = L"System.DeviceInterface.Bluetooth.DeviceAddress";
 
 struct EndpointInfo {
     QString id;
@@ -281,6 +284,9 @@ std::map<QString, Device> EnumeratePairedBluetoothDevices(std::stop_token stopTo
     try {
         auto properties = winrt::single_threaded_vector<winrt::hstring>();
         properties.Append(kPropertyAepContainerId);
+        properties.Append(kPropertyVendorId);
+        properties.Append(kPropertyProductId);
+        properties.Append(kPropertyAddress);
 
         const auto operation = WinrtDevices::DeviceInformation::FindAllAsync(
             WinrtBluetooth::BluetoothDevice::GetDeviceSelectorFromPairingState(true), properties);
@@ -312,7 +318,16 @@ std::map<QString, Device> EnumeratePairedBluetoothDevices(std::stop_token stopTo
                 name = containerId;
             }
 
-            devices.try_emplace(containerKey, Device{containerId, name, false});
+            const auto values = info.Properties();
+            const auto vendorId =
+                winrt::unbox_value_or<uint16_t>(values.TryLookup(kPropertyVendorId), 0);
+            const auto productId =
+                winrt::unbox_value_or<uint16_t>(values.TryLookup(kPropertyProductId), 0);
+            const auto address = winrt::unbox_value_or<winrt::hstring>(
+                values.TryLookup(kPropertyAddress), winrt::hstring{});
+            const auto airPodsAddress = ResolveAirPodsAddress(
+                vendorId, productId, QString::fromWCharArray(address.c_str()));
+            devices.try_emplace(containerKey, Device{containerId, name, false, airPodsAddress});
         }
     }
     catch (const OS::Windows::Winrt::Exception &ex) {

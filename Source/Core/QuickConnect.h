@@ -52,7 +52,10 @@ struct Device {
     QString id;
     QString name;
     bool connected{};
+    uint64_t airPodsAddress{}; // Zero for devices that cannot be bound for monitoring.
 };
+
+uint64_t ResolveAirPodsAddress(uint16_t vendorId, uint16_t productId, const QString &address);
 
 class Backend
 {
@@ -110,6 +113,7 @@ public:
     void OnPlaybackStateChanged(bool playing);
     void SetDeviceId(QString id);
     std::vector<Device> Devices();
+    Device DeviceFor(const QString &id) const;
     void RefreshDevices();
     Outcome Request();
     Outcome OnEndpointStateChanged(const QString &id, bool connected);
@@ -154,7 +158,6 @@ private:
     static void
     PostToController(const std::shared_ptr<Link> &link, std::function<void(Controller &)> work);
 
-    QString DeviceNameFor(const QString &id) const;
     Outcome Request(bool automatic);
     Outcome Complete(Outcome outcome);
     void EmitOutcome(Outcome outcome, const QString &deviceName);
