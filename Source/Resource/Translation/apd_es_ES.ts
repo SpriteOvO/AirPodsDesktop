@@ -405,7 +405,7 @@ Primero debes emparejar tus AirPods en la configuración de Bluetooth de Windows
     </message>
     <message>
         <source>Connect the selected device on a tray icon click</source>
-        <translation>Conectar el dispositivo seleccionado al hacer clic en el icono de la bandeja</translation>
+        <translation>Conectar el dispositivo al pulsar el icono de la bandeja</translation>
     </message>
     <message>
         <source>Device</source>
