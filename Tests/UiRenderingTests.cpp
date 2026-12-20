@@ -175,6 +175,30 @@ private Q_SLOTS:
         automatic->setChecked(false);
     }
 
+    void RestoringDefaultsKeepsTheChosenDevices()
+    {
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::SettingsWindow settings{[] { return 0; }, quickConnect};
+        const auto original = Core::Settings::GetCurrent();
+        {
+            auto access = Core::Settings::ModifiableAccess();
+            access->device_address = 0x1234;
+            access->tray_quick_connect_device_id = "{device}";
+            access->popup_on_lid_open = false;
+        }
+
+        auto *buttonBox = settings.findChild<QDialogButtonBox *>("buttonBox");
+        QVERIFY(buttonBox != nullptr);
+        buttonBox->button(QDialogButtonBox::RestoreDefaults)->click();
+
+        const auto restored = Core::Settings::GetCurrent();
+        Core::Settings::Save(original);
+        QCOMPARE(restored.device_address, uint64_t{0x1234});
+        QCOMPARE(restored.tray_quick_connect_device_id, QString{"{device}"});
+        QVERIFY(restored.popup_on_lid_open);
+    }
+
     void BindingReplacesTheWaitingTrayStatus()
     {
         Core::QuickConnect::Controller quickConnect{

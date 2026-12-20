@@ -408,7 +408,13 @@ void SettingsWindow::InitCreditsText()
 
 void SettingsWindow::RestoreDefaults()
 {
-    Save(GetDefault());
+    // The chosen devices are not preferences; "Unbind" is the way to let go of the AirPods.
+    const auto current = GetCurrent();
+    auto fields = GetDefault();
+    fields.device_address = current.device_address;
+    fields.tray_quick_connect_device_id = current.tray_quick_connect_device_id;
+
+    Save(std::move(fields));
     Update(GetCurrent(), false);
 }
 
