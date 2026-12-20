@@ -40,6 +40,8 @@
 
 using json = nlohmann::json;
 
+constexpr auto kDownloadDirPrefix = CONFIG_PROGRAM_NAME "-update-";
+
 namespace Core::Update {
 
 // TODO: Write a test for this function
@@ -237,6 +239,12 @@ std::optional<ReleaseInfo> ParseMultipleReleasesResponseFirst(const std::string 
     }
 }
 
+bool IsPortableInstallation(const QDir &applicationDir)
+{
+    // Only the NSIS installer writes this file; the portable ZIP does not contain it.
+    return !applicationDir.exists("Uninstall.exe");
+}
+
 std::ofstream OpenFileForDownload(const QString &filePath)
 {
     // A narrow path is read in the ANSI code page, which breaks user names with umlauts.
@@ -371,12 +379,24 @@ QVersionNumber GetLocalVersion()
 
 //////////////////////////////////////////////////
 
+void RemoveDownloadedInstallers(const QDir &tempDir)
+{
+    const auto entries = tempDir.entryInfoList(
+        {QString{kDownloadDirPrefix} + "*"}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+    for (const auto &entry : entries) {
+        // An installer that still runs cannot be deleted; the next launch tries again.
+        if (!QDir{entry.absoluteFilePath()}.removeRecursively()) {
+            LOG(Info, "Update: Unable to remove '{}' yet.", entry.absoluteFilePath());
+        }
+    }
+}
+
 std::optional<ReleaseInfo> FetchUpdateRelease()
 {
     const auto isCurrentPreRelease = Details::IsCurrentPreRelease();
     LOG(Info, "Update: isCurrentPreRelease: '{}'", isCurrentPreRelease);
 
-    const auto optInfo = Details::FetchLatestRelease(isCurrentPreRelease);
+    auto optInfo = Details::FetchLatestRelease(isCurrentPreRelease);
     if (!optInfo.has_value()) {
         LOG(Warn, "Update: FetchLatestRelease() returned nullopt.");
         return std::nullopt;
@@ -397,6 +417,14 @@ std::optional<ReleaseInfo> FetchUpdateRelease()
         LOG(Info, "Update: User skipped this new version. Ignore.");
         return std::nullopt;
     }
+
+    if (Details::IsPortableInstallation(QDir{QCoreApplication::applicationDirPath()})) {
+        // The installer would add a second copy beside the portable one, so without a file to
+        // install the update window opens the release page instead.
+        LOG(Info, "Update: Portable copy, leave the download to the user.");
+        optInfo->fileName.clear();
+        optInfo->downloadUrl.clear();
+    }
     return optInfo;
 }
 
@@ -411,7 +439,7 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
         return false;
     }
 
-    QTemporaryDir tempPath;
+    QTemporaryDir tempPath{QDir::temp().filePath(QString{kDownloadDirPrefix} + "XXXXXX")};
     if (!tempPath.isValid()) {
         auto errorString = tempPath.errorString();
         LOG(Warn, "DownloadInstall: QTemporaryDir construct failed. error: '{}'", errorString);
@@ -463,8 +491,6 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
         return false;
     }
 
-    tempPath.setAutoRemove(false);
-
     // Download succeeded
     //
     LOG(Info, "Download: Downloaded succeeded. filePath: '{}', size: {}", filePath,
@@ -474,6 +500,9 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
         LOG(Warn, "DownloadInstall: Start installer failed.");
         return false;
     }
+
+    // The installer runs from this directory. `RemoveDownloadedInstallers` cleans it up later.
+    tempPath.setAutoRemove(false);
 
     return true;
 }

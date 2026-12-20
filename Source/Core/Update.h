@@ -53,6 +53,7 @@ namespace Details {
 std::optional<ReleaseInfo> ParseSingleReleaseResponse(const std::string &text);
 std::optional<ReleaseInfo> ParseMultipleReleasesResponseFirst(const std::string &text);
 bool IsCompatibleInstallerAsset(const QString &fileName, const QString &systemName);
+bool IsPortableInstallation(const QDir &applicationDir);
 std::ofstream OpenFileForDownload(const QString &filePath);
 bool VerifyFileSha256(const QString &filePath, const QString &expectedSha256);
 
@@ -61,6 +62,9 @@ bool VerifyFileSha256(const QString &filePath, const QString &expectedSha256);
 QVersionNumber ToVersionNumber(QString str);
 
 QVersionNumber GetLocalVersion();
+
+// Removes the installers that earlier updates left in the temporary directory.
+void RemoveDownloadedInstallers(const QDir &tempDir = QDir::temp());
 
 std::optional<ReleaseInfo> FetchUpdateRelease();
 bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback);

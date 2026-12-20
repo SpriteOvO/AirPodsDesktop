@@ -272,6 +272,8 @@ private Q_SLOTS:
     void RejectsUpdateAssetsWithoutDigest();
     void VerifiesUpdateFileDigest();
     void DownloadsToNonAsciiPaths();
+    void RemovesDownloadedInstallers();
+    void DetectsPortableInstallations();
     void PresentsMainWindowLifecycleStates();
     void PresentsMainWindowDeviceState();
     void PresentsMainWindowCaseBattery();
@@ -1353,6 +1355,33 @@ void AirPodsDomainTests::DownloadsToNonAsciiPaths()
 
     QVERIFY(Core::Update::Details::VerifyFileSha256(
         filePath, "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"));
+}
+
+void AirPodsDomainTests::RemovesDownloadedInstallers()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QDir tempDir{root.path()};
+    const auto leftover = QString{CONFIG_PROGRAM_NAME} + "-update-abc123";
+    QVERIFY(tempDir.mkpath(leftover + "/nested"));
+    QVERIFY(tempDir.mkpath("unrelated"));
+
+    Core::Update::RemoveDownloadedInstallers(tempDir);
+
+    QVERIFY(!tempDir.exists(leftover));
+    QVERIFY(tempDir.exists("unrelated"));
+}
+
+void AirPodsDomainTests::DetectsPortableInstallations()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(Core::Update::Details::IsPortableInstallation(QDir{root.path()}));
+
+    QFile uninstaller{root.filePath("Uninstall.exe")};
+    QVERIFY(uninstaller.open(QIODevice::WriteOnly));
+    uninstaller.close();
+    QVERIFY(!Core::Update::Details::IsPortableInstallation(QDir{root.path()}));
 }
 
 void AirPodsDomainTests::PresentsMainWindowLifecycleStates()

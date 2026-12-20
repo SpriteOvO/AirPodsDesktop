@@ -172,6 +172,7 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     LOG(Info, "Opts: {}", opts);
 
     Logger::CleanUpOldLogFiles();
+    Core::Update::RemoveDownloadedInstallers();
 
     if (!Gui::RegisterAnimationResources()) {
         LOG(Warn, "Animations.rcc could not be loaded. The popup will show no device picture.");
