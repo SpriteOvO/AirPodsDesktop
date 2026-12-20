@@ -20,6 +20,7 @@
 
 #include <format>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 
 #include <QDesktopServices>
@@ -40,7 +41,9 @@ void WriteStackTraceFile()
     using namespace boost;
 
     auto workspace = Utils::File::GetWorkspace();
-    std::ofstream file{workspace.absoluteFilePath(kStackTraceFileName).toStdString()};
+    // A narrow path is read in the ANSI code page, which breaks user names such as with umlauts.
+    std::ofstream file{
+        std::filesystem::path{workspace.absoluteFilePath(kStackTraceFileName).toStdWString()}};
 
     file << stacktrace::stacktrace();
 }

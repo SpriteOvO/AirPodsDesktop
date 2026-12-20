@@ -19,6 +19,7 @@
 #include "Update.h"
 
 #include <array>
+#include <filesystem>
 #include <optional>
 
 #include <QCryptographicHash>
@@ -236,6 +237,12 @@ std::optional<ReleaseInfo> ParseMultipleReleasesResponseFirst(const std::string 
     }
 }
 
+std::ofstream OpenFileForDownload(const QString &filePath)
+{
+    // A narrow path is read in the ANSI code page, which breaks user names with umlauts.
+    return std::ofstream{std::filesystem::path{filePath.toStdWString()}, std::ios::binary};
+}
+
 bool VerifyFileSha256(const QString &filePath, const QString &expectedSha256)
 {
     if (expectedSha256.size() != 64) {
@@ -417,7 +424,12 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
 
     // Begin download
 
-    std::ofstream outFile{filePath.toStdString(), std::ios::binary};
+    auto outFile = Details::OpenFileForDownload(filePath);
+    if (!outFile.is_open()) {
+        LOG(Warn, "DownloadInstall: Unable to create '{}'.", filePath);
+        return false;
+    }
+
     auto response = cpr::Download(
         outFile, cpr::Url{info.downloadUrl},
         cpr::ProgressCallback{[&](cpr::cpr_off_t downloadTotal, cpr::cpr_off_t downloadNow,
@@ -441,6 +453,10 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
     }
 
     outFile.close();
+    if (outFile.fail()) {
+        LOG(Warn, "DownloadInstall: Unable to write '{}'.", filePath);
+        return false;
+    }
 
     if (!Details::VerifyFileSha256(filePath, info.sha256)) {
         LOG(Warn, "DownloadInstall: Downloaded file SHA-256 mismatch.");

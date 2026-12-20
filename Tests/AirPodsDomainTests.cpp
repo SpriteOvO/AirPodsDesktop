@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 
 #include <Config.h>
@@ -270,6 +271,7 @@ private Q_SLOTS:
     void RejectsReleaseMetadataFromAnotherRepository();
     void RejectsUpdateAssetsWithoutDigest();
     void VerifiesUpdateFileDigest();
+    void DownloadsToNonAsciiPaths();
     void PresentsMainWindowLifecycleStates();
     void PresentsMainWindowDeviceState();
     void PresentsMainWindowCaseBattery();
@@ -1332,6 +1334,25 @@ void AirPodsDomainTests::VerifiesUpdateFileDigest()
     QVERIFY(Core::Update::Details::VerifyFileSha256(file.fileName(), expected));
     QVERIFY(!Core::Update::Details::VerifyFileSha256(
         file.fileName(), "0000000000000000000000000000000000000000000000000000000000000000"));
+}
+
+void AirPodsDomainTests::DownloadsToNonAsciiPaths()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    // "Müller" and a CJK name: the latter is not representable in a Western ANSI code page.
+    const QDir directory{
+        root.filePath(QString::fromUtf8("M\xC3\xBCller \xE7\x94\xA8\xE6\x88\xB7"))};
+    QVERIFY(directory.mkpath("."));
+    const auto filePath = directory.filePath("installer.exe");
+
+    auto file = Core::Update::Details::OpenFileForDownload(filePath);
+    QVERIFY(file.is_open());
+    file << "test";
+    file.close();
+
+    QVERIFY(Core::Update::Details::VerifyFileSha256(
+        filePath, "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"));
 }
 
 void AirPodsDomainTests::PresentsMainWindowLifecycleStates()

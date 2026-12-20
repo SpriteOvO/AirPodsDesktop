@@ -18,9 +18,11 @@
 
 #pragma once
 
+#include <fstream>
 #include <string>
 #include <optional>
 
+#include <QDir>
 #include <QString>
 #include <QVersionNumber>
 
@@ -51,6 +53,7 @@ namespace Details {
 std::optional<ReleaseInfo> ParseSingleReleaseResponse(const std::string &text);
 std::optional<ReleaseInfo> ParseMultipleReleasesResponseFirst(const std::string &text);
 bool IsCompatibleInstallerAsset(const QString &fileName, const QString &systemName);
+std::ofstream OpenFileForDownload(const QString &filePath);
 bool VerifyFileSha256(const QString &filePath, const QString &expectedSha256);
 
 } // namespace Details
