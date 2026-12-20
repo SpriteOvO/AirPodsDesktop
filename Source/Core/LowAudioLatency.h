@@ -22,6 +22,7 @@
 #include <memory>
 
 #include <QAudioOutput>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QTimer>
 
@@ -45,6 +46,8 @@ private:
     constexpr static inline auto kRetryInterval = 30s;
     std::unique_ptr<QMediaPlayer> _mediaPlayer;
     std::unique_ptr<QAudioOutput> _audioOutput;
+    // Created on first use, so the multimedia backend stays unloaded while the feature is off.
+    std::unique_ptr<QMediaDevices> _mediaDevices;
     QTimer _initTimer;
     bool _inited{false}, _enabled{false}, _deviceConnected{false};
 
@@ -53,6 +56,8 @@ private:
     void ResetAudio();
     void Control(bool enable);
     void SetDeviceConnected(bool connected);
+
+    void OnAudioOutputsChanged();
 
     void Start();
     void Stop();

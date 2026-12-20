@@ -19,7 +19,6 @@
 #include "LowAudioLatency.h"
 
 #include <QAudioDevice>
-#include <QMediaDevices>
 #include <QUrl>
 
 #include "../Logger.h"
@@ -76,6 +75,13 @@ bool Controller::Initialize()
 
 bool Controller::StartWhenReady()
 {
+    if (!_mediaDevices) {
+        _mediaDevices = std::make_unique<QMediaDevices>();
+        connect(
+            _mediaDevices.get(), &QMediaDevices::audioOutputsChanged, this,
+            &Controller::OnAudioOutputsChanged);
+    }
+
     if (!_inited && !Initialize()) {
         if (!_initTimer.isActive()) {
             _initTimer.start();
@@ -135,6 +141,30 @@ void Controller::SetDeviceConnected(bool connected)
 
     LOG(Info, "LowAudioLatency: Bound device connected; starting the compatible media stream.");
     StartWhenReady();
+}
+
+// `QAudioOutput` keeps the device that was the default when it was created. The AirPods usually
+// become the default a moment after they connect, so follow the default device.
+//
+void Controller::OnAudioOutputsChanged()
+{
+    if (!_enabled || !_deviceConnected) {
+        return;
+    }
+
+    if (!_inited) {
+        StartWhenReady();
+        return;
+    }
+
+    const auto defaultDevice = QMediaDevices::defaultAudioOutput();
+    if (defaultDevice.isNull() || _audioOutput->device() == defaultDevice) {
+        return;
+    }
+
+    LOG(Info, "LowAudioLatency: Default audio output changed; moving the stream.");
+    _audioOutput->setDevice(defaultDevice);
+    Start();
 }
 
 void Controller::Start()
