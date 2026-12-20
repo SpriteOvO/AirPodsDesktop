@@ -124,7 +124,6 @@ public:
     void UpdateState(const Core::AirPods::State &state);
     void Unavailable();
     void Disconnect();
-    void Unbind();
     void SetToolTip(const QString &text);
 
 Q_SIGNALS:
@@ -147,6 +146,7 @@ private:
     bool _isWin11OrGreater{false}, _isActuallyEnabled{false}, _isStateReady{false},
         _isFirstTimeout{false};
     int _cachedLength{0};
+    HWND _hAttachedTo{nullptr};
     QTimer _updateTimer;
     std::optional<Core::AirPods::State> _airPodsState;
     Status _status{Status::Unavailable};
@@ -158,6 +158,7 @@ private:
     void UpdateVisible();
     bool Enable();
     bool Disable();
+    bool IsAttachedTo(const TaskBarInfo &info) const;
     void UpdatePos(const TaskBarInfo &info, bool enable);
     void Repaint();
 

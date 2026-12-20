@@ -256,6 +256,7 @@ bool TaskbarStatus::Enable()
 
     winId(); // makes `windowHandle()` have a value
     windowHandle()->setParent(QWindow::fromWinId(reinterpret_cast<WId>(info.hReBarWindow32)));
+    _hAttachedTo = info.hReBarWindow32;
     setAttribute(Qt::WA_TranslucentBackground);
     UpdatePos(info, true);
     _isFirstTimeout = true;
@@ -277,6 +278,11 @@ bool TaskbarStatus::Disable()
     _updateTimer.stop();
     UpdatePos(info, false);
     return true;
+}
+
+bool TaskbarStatus::IsAttachedTo(const TaskBarInfo &info) const
+{
+    return _hAttachedTo == info.hReBarWindow32 && IsWindow(reinterpret_cast<HWND>(internalWinId()));
 }
 
 void TaskbarStatus::UpdatePos(const TaskBarInfo &info, bool enable)
@@ -323,13 +329,6 @@ void TaskbarStatus::Unavailable()
 void TaskbarStatus::Disconnect()
 {
     _status = Status::Disconnected;
-    _airPodsState.reset();
-    Repaint();
-}
-
-void TaskbarStatus::Unbind()
-{
-    _status = Status::Unbind;
     _airPodsState.reset();
     Repaint();
 }
@@ -416,6 +415,16 @@ void TaskbarStatus::OnUpdateTimer()
         return;
     }
     const auto &info = optInfo.value();
+
+    if (!IsAttachedTo(info)) {
+        // Explorer restarted. Its old taskbar took our native child window with it, so create a
+        // new one inside the new taskbar.
+        LOG(Info, "The taskbar was recreated, status window needs to be attached again");
+        hide();
+        destroy();
+        Enable();
+        return;
+    }
 
     bool taskbarResized = _cachedLength != (info.isHorizontal ? info.rectReBarWindow32.width()
                                                               : info.rectReBarWindow32.height());
