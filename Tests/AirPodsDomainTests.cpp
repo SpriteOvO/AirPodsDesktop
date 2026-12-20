@@ -286,6 +286,7 @@ private Q_SLOTS:
     void MapsMainWindowAnimationResources();
     void ConvertsTaskbarGeometryAcrossDpiBoundaries();
     void TreatsInaccessibleInstanceMutexAsRunning();
+    void StopsTimersPromptly();
 };
 
 void AirPodsDomainTests::RejectsMalformedPackets()
@@ -1994,6 +1995,19 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     QVERIFY(!Utils::Process::SingleInstance(deniedName));
 
     CloseHandle(owner);
+}
+
+void AirPodsDomainTests::StopsTimersPromptly()
+{
+    // A stop request right before the thread starts to wait must not be lost; otherwise `Stop()`
+    // blocks for the whole interval.
+    const auto begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < 500; ++i) {
+        Helper::Timer timer;
+        timer.Start(1h, [] {});
+        timer.Stop();
+    }
+    QVERIFY(std::chrono::steady_clock::now() - begin < 30s);
 }
 
 QTEST_GUILESS_MAIN(AirPodsDomainTests)

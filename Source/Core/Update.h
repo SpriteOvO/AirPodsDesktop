@@ -21,6 +21,7 @@
 #include <fstream>
 #include <string>
 #include <optional>
+#include <stop_token>
 
 #include <QDir>
 #include <QString>
@@ -66,7 +67,7 @@ QVersionNumber GetLocalVersion();
 // Removes the installers that earlier updates left in the temporary directory.
 void RemoveDownloadedInstallers(const QDir &tempDir = QDir::temp());
 
-std::optional<ReleaseInfo> FetchUpdateRelease();
+std::optional<ReleaseInfo> FetchUpdateRelease(std::stop_token stopToken = {});
 bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback);
 
 class AsyncChecker
@@ -85,6 +86,8 @@ private:
     constexpr static auto kInterval = 1h;
 
     FnCallback _callback;
+    // Declared before the timer, whose thread reads it.
+    std::stop_source _stopSource;
     Helper::Timer _timer;
     bool _isFirst = true;
 

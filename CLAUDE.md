@@ -141,7 +141,7 @@ queues the work onto the GUI thread. **Never touch a widget directly from a work
 `*Safely` signal instead.** Custom types crossing a queued connection need `qRegisterMetaType` (see
 `Core::AirPods::State` in `ApdApplication::Prepare`).
 
-Shared primitives live in `Source/Helper.h`: `Helper::Timer`, `Helper::ConWorker`, `Helper::Callback`,
+Shared primitives live in `Source/Helper.h`: `Helper::Timer`, `Helper::Callback`,
 `Helper::Sides<T>` (a left/right pair), `Helper::Singleton`, `Helper::ToString<T>`.
 
 Logging is `LOG(Info, "fmt {}", args)` (spdlog, compiled in at trace level; `--trace` enables it at

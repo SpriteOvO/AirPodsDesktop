@@ -22,7 +22,6 @@
 #include <vector>
 #include <chrono>
 #include <thread>
-#include <future>
 #include <functional>
 #include <condition_variable>
 
@@ -110,12 +109,6 @@ template <class T>
 using MemberPointerType = typename Impl::MemberPointerType<T>::Type;
 
 //////////////////////////////////////////////////
-
-template <class T>
-inline bool IsFutureReady(const std::future<T> &future)
-{
-    return future.wait_for(0s) == std::future_status::ready;
-}
 
 //////////////////////////////////////////////////
 
@@ -229,65 +222,6 @@ private:
     std::vector<std::pair<CbHandle, Function>> _callbacks;
 };
 
-class ConWorker
-{
-public:
-    using FnCallback = std::function<bool()>;
-
-    ConWorker() = default;
-
-    inline ConWorker(std::chrono::milliseconds interval, FnCallback callback)
-    {
-        Start(std::move(interval), std::move(callback));
-    }
-
-    inline ~ConWorker()
-    {
-        Stop();
-    }
-
-    inline void Start(std::chrono::milliseconds interval, FnCallback callback)
-    {
-        Stop();
-        _interval = std::move(interval);
-        _callback = std::move(callback);
-        _thread = std::jthread{[this](std::stop_token stopToken) { Thread(stopToken); }};
-    }
-
-    inline void Stop()
-    {
-        _thread.request_stop();
-        Notify();
-        if (_thread.joinable()) {
-            _thread.join();
-        }
-    }
-
-    inline void Notify()
-    {
-        _destroyConVar.notify_all();
-    }
-
-private:
-    std::chrono::milliseconds _interval{};
-    FnCallback _callback;
-    std::jthread _thread;
-    std::mutex _mutex;
-    std::condition_variable _destroyConVar;
-
-    void Thread(std::stop_token stopToken)
-    {
-        while (!stopToken.stop_requested()) {
-            if (!_callback()) {
-                break;
-            }
-            std::unique_lock<std::mutex> lock{_mutex};
-            _destroyConVar.wait_for(
-                lock, _interval, [&stopToken] { return stopToken.stop_requested(); });
-        }
-    }
-};
-
 class Timer
 {
 public:
@@ -319,8 +253,9 @@ public:
 
     inline void Stop()
     {
+        // Wakes the thread as well: it waits with the stop token, so unlike a plain notification
+        // this cannot get lost between the thread's last check and its wait.
         _thread.request_stop();
-        _destroyConVar.notify_all();
         if (_thread.joinable()) {
             _thread.join();
         }
@@ -328,11 +263,8 @@ public:
 
     inline void Reset()
     {
-        {
-            std::lock_guard<std::mutex> lock{_mutex};
-            _deadline = Clock::now() + _interval.load();
-        }
-        _destroyConVar.notify_all();
+        // The deadline only ever moves back, so the thread can keep sleeping until the old one.
+        _deadline = Clock::now() + _interval.load();
     }
 
 private:
@@ -340,7 +272,7 @@ private:
     using TimePoint = Clock::time_point;
 
     std::mutex _mutex;
-    std::condition_variable _destroyConVar;
+    std::condition_variable_any _stopConVar;
     std::atomic<std::chrono::milliseconds> _interval;
     std::atomic<TimePoint> _deadline;
     std::jthread _thread;
@@ -355,8 +287,7 @@ private:
 
         while (true) {
             std::unique_lock<std::mutex> lock{_mutex};
-            _destroyConVar.wait_until(
-                lock, _deadline.load(), [&stopToken] { return stopToken.stop_requested(); });
+            _stopConVar.wait_until(lock, stopToken, _deadline.load(), [] { return false; });
             lock.unlock();
 
             if (stopToken.stop_requested()) {

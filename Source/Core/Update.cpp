@@ -274,11 +274,21 @@ bool VerifyFileSha256(const QString &filePath, const QString &expectedSha256)
     return actualSha256.compare(expectedSha256, Qt::CaseInsensitive) == 0;
 }
 
-std::optional<ReleaseInfo> FetchLatestStableRelease()
+// Every request is bounded and stops early once `stopToken` is triggered, because quitting the
+// application waits for the thread that runs it.
+cpr::Response GetFromApi(const std::string &path, const std::stop_token &stopToken)
 {
-    const cpr::Response response = cpr::Get(
-        cpr::Url{std::string{Config::ApiRepository} + "/releases/latest"},
-        cpr::Header{{"Accept", "application/vnd.github.v3+json"}});
+    return cpr::Get(
+        cpr::Url{std::string{Config::ApiRepository} + path},
+        cpr::Header{{"Accept", "application/vnd.github.v3+json"}},
+        cpr::ConnectTimeout{std::chrono::milliseconds{5s}},
+        cpr::Timeout{std::chrono::milliseconds{15s}},
+        cpr::ProgressCallback{[&stopToken](auto &&...) { return !stopToken.stop_requested(); }});
+}
+
+std::optional<ReleaseInfo> FetchLatestStableRelease(const std::stop_token &stopToken)
+{
+    const cpr::Response response = GetFromApi("/releases/latest", stopToken);
 
     if (response.status_code != 200) {
         LOG(Warn,
@@ -291,7 +301,8 @@ std::optional<ReleaseInfo> FetchLatestStableRelease()
     return Details::ParseSingleReleaseResponse(response.text);
 }
 
-std::optional<ReleaseInfo> FetchReleaseByVersion(const QVersionNumber &version)
+std::optional<ReleaseInfo>
+FetchReleaseByVersion(const QVersionNumber &version, const std::stop_token &stopToken)
 {
     // Repositories differ on whether release tags carry a `v` prefix, and one repository can
     // hold both forms across its history, so try each rather than assuming a convention.
@@ -299,9 +310,11 @@ std::optional<ReleaseInfo> FetchReleaseByVersion(const QVersionNumber &version)
     const std::array<std::string, 2> tags{"v" + plain, plain};
 
     for (const auto &tag : tags) {
-        const cpr::Response response = cpr::Get(
-            cpr::Url{std::string{Config::ApiRepository} + "/releases/tags/" + tag},
-            cpr::Header{{"Accept", "application/vnd.github.v3+json"}});
+        if (stopToken.stop_requested()) {
+            return std::nullopt;
+        }
+
+        const cpr::Response response = GetFromApi("/releases/tags/" + tag, stopToken);
 
         if (response.status_code == 200) {
             return Details::ParseSingleReleaseResponse(response.text);
@@ -315,13 +328,12 @@ std::optional<ReleaseInfo> FetchReleaseByVersion(const QVersionNumber &version)
     return std::nullopt;
 }
 
-std::optional<ReleaseInfo> FetchLatestRelease(bool includePreRelease)
+std::optional<ReleaseInfo>
+FetchLatestRelease(bool includePreRelease, const std::stop_token &stopToken)
 {
     if (includePreRelease) {
 
-        const cpr::Response response = cpr::Get(
-            cpr::Url{std::string{Config::ApiRepository} + "/releases"},
-            cpr::Header{{"Accept", "application/vnd.github.v3+json"}});
+        const cpr::Response response = GetFromApi("/releases", stopToken);
 
         if (response.status_code != 200) {
             LOG(Warn,
@@ -333,13 +345,13 @@ std::optional<ReleaseInfo> FetchLatestRelease(bool includePreRelease)
         return Details::ParseMultipleReleasesResponseFirst(response.text);
     }
     else {
-        return FetchLatestStableRelease();
+        return FetchLatestStableRelease(stopToken);
     }
 }
 
-bool IsCurrentPreRelease()
+bool IsCurrentPreRelease(const std::stop_token &stopToken)
 {
-    const auto optInfo = Details::FetchReleaseByVersion(GetLocalVersion());
+    const auto optInfo = Details::FetchReleaseByVersion(GetLocalVersion(), stopToken);
     if (!optInfo.has_value()) {
         LOG(Warn, "IsCurrentPreRelease: FetchReleaseByVersion() failed.");
         return false;
@@ -391,12 +403,16 @@ void RemoveDownloadedInstallers(const QDir &tempDir)
     }
 }
 
-std::optional<ReleaseInfo> FetchUpdateRelease()
+std::optional<ReleaseInfo> FetchUpdateRelease(std::stop_token stopToken)
 {
-    const auto isCurrentPreRelease = Details::IsCurrentPreRelease();
+    const auto isCurrentPreRelease = Details::IsCurrentPreRelease(stopToken);
     LOG(Info, "Update: isCurrentPreRelease: '{}'", isCurrentPreRelease);
 
-    auto optInfo = Details::FetchLatestRelease(isCurrentPreRelease);
+    if (stopToken.stop_requested()) {
+        return std::nullopt;
+    }
+
+    auto optInfo = Details::FetchLatestRelease(isCurrentPreRelease, stopToken);
     if (!optInfo.has_value()) {
         LOG(Warn, "Update: FetchLatestRelease() returned nullopt.");
         return std::nullopt;
@@ -459,7 +475,9 @@ bool DownloadInstall(const ReleaseInfo &info, const FnProgress &progressCallback
     }
 
     auto response = cpr::Download(
-        outFile, cpr::Url{info.downloadUrl},
+        outFile, cpr::Url{info.downloadUrl}, cpr::ConnectTimeout{std::chrono::milliseconds{15s}},
+        // Give up on a stalled transfer, but not on a slow one: under 1 KiB/s for 30 seconds.
+        cpr::LowSpeed{1024, 30},
         cpr::ProgressCallback{[&](cpr::cpr_off_t downloadTotal, cpr::cpr_off_t downloadNow,
                                   cpr::cpr_off_t uploadTotal, cpr::cpr_off_t uploadNow,
                                   intptr_t userdata) {
@@ -518,6 +536,7 @@ AsyncChecker::~AsyncChecker()
 
 void AsyncChecker::Start()
 {
+    _stopSource = {};
     // clang-format off
     _timer.Start(kInterval, [this] { Checker(); }, true);
     // clang-format on
@@ -525,6 +544,7 @@ void AsyncChecker::Start()
 
 void AsyncChecker::Stop()
 {
+    _stopSource.request_stop();
     _timer.Stop();
 }
 
@@ -533,7 +553,7 @@ void AsyncChecker::Checker()
     LOG(Info, "Checking update...");
 
     do {
-        const auto optReleaseInfo = Core::Update::FetchUpdateRelease();
+        const auto optReleaseInfo = Core::Update::FetchUpdateRelease(_stopSource.get_token());
         if (!optReleaseInfo.has_value()) {
             break;
         }
