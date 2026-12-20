@@ -22,6 +22,10 @@ It only affects the version link in the Settings window; the updater's release l
 forms, so a repository whose history mixes them still resolves. Releases before v0.5.0 are tagged
 without the prefix, and the workflow's tag check accepts either.
 
+Only installed copies, recognized by `Uninstall.exe` beside the executable, update themselves.
+Portable copies open the release page instead. Downloaded installers are kept in
+`%TEMP%\AirPodsDesktop-update-*` and removed at the next start.
+
 ## Prepare a Release
 
 1. Update the same semantic version in `CMakeLists.txt` and `vcpkg.json`.

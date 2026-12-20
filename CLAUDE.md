@@ -179,6 +179,7 @@ the `--print-all-locales` launch option.
 from any other repository, selects the `.exe` release asset matching the compiled CPack architecture,
 and verifies its SHA-256 against the release digest before executing it. `AsyncChecker` polls hourly.
 Qt 6 builds select `win64`; legacy clients select the signed `win32-bridge` alias.
+Portable copies (no `Uninstall.exe` beside the executable) are sent to the release page instead.
 
 The version must be identical in `project(... VERSION ...)` in `CMakeLists.txt` and `version-string`
 in `vcpkg.json`; a `v*.*.*` tag must match both. CI fails the build otherwise. Full process is in
