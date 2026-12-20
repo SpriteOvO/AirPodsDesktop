@@ -1,0 +1,20 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=5120]
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+        files: ^(Source|Tests|Docs)/.*\.(cpp|h|md)$
+      - id: trailing-whitespace
+        files: ^(Source|Tests)/.*\.(cpp|h)$
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v18.1.8
+    hooks:
+      - id: clang-format
+        files: ^(Source|Tests)/.*\.(cpp|h)$
+        exclude: ^Source/Resource/Resource\.h$

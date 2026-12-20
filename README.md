@@ -21,7 +21,7 @@
         <img src="https://img.shields.io/badge/license-GPLv3-yellow.svg"/>
     </a>
 </p>
-<p align="center">🌎 English | 🌏 <a href="/README-CN.md">简体中文</a> | 🌏 <a href="/README-TW.md">繁體中文</a></p>
+<p align="center">🌎 English | 🌏 <a href="/README-CN.md">简体中文</a> | 🌏 <a href="/README-TW.md">繁體中文</a> | 🌏 <a href="/README.de.md">Deutsch</a></p>
 
 ## 🔍 Preview
 
@@ -54,7 +54,7 @@ See the [Build Instructions](/Docs/Build.md) for Windows prerequisites, build co
 * [Submit a PR](https://github.com/SpriteOvO/AirPodsDesktop/compare) to fix bugs, improve documentation, or add features.
 * [Translate to other languages](/CONTRIBUTING.md#-translation-guide) or [improve existing translations](/CONTRIBUTING.md#-translation-guide).
 
-Keep `README.md`, `README-CN.md`, and `README-TW.md` aligned in section order, features, commands, links, and credits when updating project documentation.
+Keep `README.md`, `README.de.md`, `README-CN.md`, and `README-TW.md` aligned in section order, features, commands, links, and credits when updating project documentation.
 
 ## 💎 Third-party dependencies
 
