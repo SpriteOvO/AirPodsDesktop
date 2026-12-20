@@ -294,41 +294,56 @@ Q_DECLARE_OPERATORS_FOR_FLAGS(MediaProgramThroughVirtualKeyAbstract::WindowMatch
 class UniversalSystemSession final : public MediaProgramAbstract
 {
 public:
-    UniversalSystemSession() = default;
+    explicit UniversalSystemSession(GlobalSystemMediaTransportControlsSession session)
+        : _session{std::move(session)}
+    {
+    }
+
+    // One program per media session, so that e.g. a browser and a music player are both handled.
+    static std::vector<std::unique_ptr<MediaProgramAbstract>> GetAll()
+    {
+        std::vector<std::unique_ptr<MediaProgramAbstract>> result;
+
+        try {
+            const auto sessions = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+                                      .get()
+                                      .GetSessions();
+            for (const auto &session : sessions) {
+                result.emplace_back(std::make_unique<UniversalSystemSession>(session));
+            }
+        }
+        catch (const OS::Windows::Winrt::Exception &ex) {
+            LOG(Warn, "UniversalSystemSession get sessions failed. {}", Helper::ToString(ex));
+        }
+
+        return result;
+    }
 
     bool IsAvailable() override
     {
-        try {
-            _currentSession = GetCurrentSession();
-        }
-        catch (const OS::Windows::Winrt::Exception &ex) {
-            LOG(Warn, "UniversalSystemSession get current session failed. Code: {:#x}, Message: {}",
-                ex.code(), winrt::to_string(ex.message()));
-            return false;
-        }
-
-        if (!_currentSession.value()) {
-            _currentSession.reset();
-            LOG(Trace, "UniversalSystemSession current session is unavailable.");
-            return false;
-        }
-
         return true;
     }
 
     bool IsPlaying() const override
     {
-        return IsPlaying(_currentSession.value());
+        try {
+            return _session.GetPlaybackInfo().PlaybackStatus() ==
+                   GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+        }
+        catch (const OS::Windows::Winrt::Exception &ex) {
+            LOG(Warn, "UniversalSystemSession Get playback status failed. {}",
+                Helper::ToString(ex));
+            return false;
+        }
     }
 
     bool Play() override
     {
         try {
-            _currentSession->TryPlayAsync().get();
-            return true;
+            return _session.TryPlayAsync().get();
         }
         catch (const OS::Windows::Winrt::Exception &ex) {
-            LOG(Warn, "_currentSession->TryPlayAsync() failed. {}", Helper::ToString(ex));
+            LOG(Warn, "TryPlayAsync() failed. {}", Helper::ToString(ex));
             return false;
         }
     }
@@ -336,11 +351,10 @@ public:
     bool Pause() override
     {
         try {
-            _currentSession->TryPauseAsync().get();
-            return true;
+            return _session.TryPauseAsync().get();
         }
         catch (const OS::Windows::Winrt::Exception &ex) {
-            LOG(Warn, "_currentSession->TryPauseAsync() failed. {}", Helper::ToString(ex));
+            LOG(Warn, "TryPauseAsync() failed. {}", Helper::ToString(ex));
             return false;
         }
     }
@@ -357,42 +371,7 @@ protected:
     }
 
 private:
-    std::optional<GlobalSystemMediaTransportControlsSession> _currentSession;
-
-    static GlobalSystemMediaTransportControlsSession GetCurrentSession()
-    {
-        return GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-            .get()
-            .GetCurrentSession();
-    }
-
-    static auto GetSessions()
-    {
-        auto sessions =
-            GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get().GetSessions();
-
-        std::vector<GlobalSystemMediaTransportControlsSession> result;
-        result.reserve(sessions.Size());
-
-        for (size_t i = 0; i < sessions.Size(); ++i) {
-            result.emplace_back(sessions.GetAt(i));
-        }
-
-        return result;
-    }
-
-    static bool IsPlaying(const GlobalSystemMediaTransportControlsSession &gsmtcs)
-    {
-        try {
-            return gsmtcs.GetPlaybackInfo().PlaybackStatus() ==
-                   GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-        }
-        catch (const OS::Windows::Winrt::Exception &ex) {
-            LOG(Warn, "UniversalSystemSession Get playback status failed. Code: {:#x}, Message: {}",
-                ex.code(), winrt::to_string(ex.message()));
-            return false;
-        }
-    }
+    GlobalSystemMediaTransportControlsSession _session;
 };
 
 class QQMusic final : public MediaProgramThroughVirtualKeyAbstract
@@ -478,7 +457,7 @@ protected:
 
 auto GetAvailablePrograms()
 {
-    std::vector<std::unique_ptr<MediaProgramAbstract>> result;
+    auto result = UniversalSystemSession::GetAll();
 
 #define PUSH_IF_AVAILABLE(type)                                                                    \
     {                                                                                              \
@@ -488,7 +467,6 @@ auto GetAvailablePrograms()
         }                                                                                          \
     }
 
-    PUSH_IF_AVAILABLE(UniversalSystemSession);
     PUSH_IF_AVAILABLE(QQMusic);
     PUSH_IF_AVAILABLE(NeteaseMusic);
     PUSH_IF_AVAILABLE(KuGouMusic);
