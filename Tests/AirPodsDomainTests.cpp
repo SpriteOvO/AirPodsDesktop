@@ -1980,7 +1980,7 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     // non-elevated launch may not open its mutex and gets ERROR_ACCESS_DENIED instead of
     // ERROR_ALREADY_EXISTS. A DACL that only grants SYSTEM access stands in for that here.
     const auto deniedName = QString{"AirPodsDesktopTests_Denied_%1"}.arg(pid);
-    const auto deniedMutexName = ("Global\\" + deniedName + "_InstanceMutex").toStdWString();
+    const auto deniedMutexName = ("Local\\" + deniedName + "_InstanceMutex").toStdWString();
 
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -1995,6 +1995,15 @@ void AirPodsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     QVERIFY(!Utils::Process::SingleInstance(deniedName));
 
     CloseHandle(owner);
+
+    // The installer marker of another user's session must not keep this user from starting.
+    const auto otherName = QString{"AirPodsDesktopTests_OtherSession_%1"}.arg(pid);
+    const auto otherMutexName = ("Global\\" + otherName + "_InstanceMutex").toStdWString();
+    HANDLE other = CreateMutexW(nullptr, FALSE, otherMutexName.c_str());
+    QVERIFY(other != nullptr);
+    QVERIFY(Utils::Process::SingleInstance(otherName));
+
+    CloseHandle(other);
 }
 
 void AirPodsDomainTests::StopsTimersPromptly()

@@ -138,24 +138,28 @@ inline bool OpenFileLocation(const QDir &directory)
 } // namespace File
 
 namespace Process {
-//
-// Retained for backward compatibility with v0.2.0 and before.
-// TODO: Remove this function in [v1.0.0]
+// Returns whether this is the first instance in the current Windows session. Users that are signed
+// in at the same time each get their own instance.
 //
 inline bool SingleInstance(const QString &instanceName)
 {
 #if !defined APD_OS_WIN
     #error "Need to port."
 #endif
-    HANDLE mutex = CreateMutexW(
+    // Only a marker: the installer looks for it to find a running copy in any session. Another
+    // user's instance may already own it, so the result does not matter here.
+    (void)CreateMutexW(
         nullptr, false, ("Global\\" + instanceName + "_InstanceMutex").toStdWString().c_str());
+
+    HANDLE mutex = CreateMutexW(
+        nullptr, false, ("Local\\" + instanceName + "_InstanceMutex").toStdWString().c_str());
     uint32_t lastError = GetLastError();
 
     if (mutex == nullptr) {
-        // The mutex lives in the `Global\` namespace with the creator's default DACL. When the
-        // running instance was started elevated (e.g. by the installer's "Run AirPodsDesktop"
-        // checkbox), a non-elevated process may not open it and gets `ERROR_ACCESS_DENIED`. That
-        // still means an instance is already running, so exit quietly like `ERROR_ALREADY_EXISTS`.
+        // The mutex has the creator's default DACL. When the running instance was started elevated
+        // (e.g. by the installer's "Run AirPodsDesktop" checkbox), a non-elevated process may not
+        // open it and gets `ERROR_ACCESS_DENIED`. That still means an instance is already running,
+        // so exit quietly like `ERROR_ALREADY_EXISTS`.
         if (lastError == ERROR_ACCESS_DENIED) {
             return false;
         }
