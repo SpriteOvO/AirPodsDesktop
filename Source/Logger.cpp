@@ -20,7 +20,7 @@
 
 #include <QDir>
 #include <spdlog/sinks/sink.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/pattern_formatter.h>
 
@@ -32,6 +32,15 @@
 #include "Core/OS/Windows.h"
 
 namespace Logger {
+
+namespace {
+
+// The log of the current run is limited in size and the previous ones are kept for bug reports,
+// as `<name>.1.log` and `<name>.2.log`.
+constexpr size_t kMaxLogFileSize = 5 * 1024 * 1024;
+constexpr size_t kMaxOldLogFiles = 2;
+
+} // namespace
 
 QDir GetLogFilePath()
 {
@@ -55,7 +64,8 @@ bool Initialize(bool enableTrace)
         // clang-format off
         auto logger = std::make_shared<spdlog::logger>(
             "Main", std::initializer_list<spdlog::sink_ptr>{
-                std::make_shared<spdlog::sinks::basic_file_sink_mt>(logFilePath, true),
+                std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+                    logFilePath, kMaxLogFileSize, kMaxOldLogFiles, true),
                 std::make_shared<spdlog::sinks::stdout_color_sink_mt>()
             }
         );
@@ -83,7 +93,8 @@ void CleanUpOldLogFiles()
 {
     auto workspace = Utils::File::GetWorkspace();
 
-    for (size_t i = 1; i < 10000; ++i) {
+    // The first ones belong to the rotating log.
+    for (size_t i = kMaxOldLogFiles + 1; i < 10000; ++i) {
         auto logFile = QString{CONFIG_PROGRAM_NAME ".%1.log"}.arg(i);
 
         if (!workspace.exists(logFile)) {
