@@ -22,6 +22,9 @@
     #error "This file shouldn't be compiled."
 #endif
 
+#include <memory>
+#include <shared_mutex>
+
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
@@ -122,13 +125,24 @@ public:
 private:
     static constexpr inline auto kRetryInterval = 3s;
 
+    // WinRT does not wait for running handlers when a handler is revoked, so handlers reach the
+    // watcher through this guard. The destructor clears `owner`, which first waits for them.
+    struct HandlerGuard {
+        std::shared_mutex mutex;
+        AdvertisementWatcher *owner{nullptr};
+    };
+
     WinrtBluetoothAdv::BluetoothLEAdvertisementWatcher _bleWatcher;
     std::mutex _mutex;
 
-    std::atomic<bool> _stop{false}, _destroy{false};
+    std::atomic<bool> _stop{false};
     std::atomic<std::chrono::steady_clock::time_point> _lastStartTime;
     std::mutex _conVarMutex;
-    std::condition_variable _stopConVar, _destroyConVar;
+    std::condition_variable _stopConVar;
+    std::shared_ptr<HandlerGuard> _handlerGuard = std::make_shared<HandlerGuard>();
+    winrt::event_token _tokenReceived, _tokenStopped;
+
+    bool StartWatcher();
 
     void OnReceived(const WinrtBluetoothAdv::BluetoothLEAdvertisementReceivedEventArgs &args);
     void OnStopped(const WinrtBluetoothAdv::BluetoothLEAdvertisementWatcherStoppedEventArgs &args);
