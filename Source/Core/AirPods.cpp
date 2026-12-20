@@ -53,6 +53,11 @@ void Details::EarDetectionTracker::Reset()
 
 Manager::Manager(QObject *parent) : QObject{parent}
 {
+    _deviceLookupRetryTimer.setSingleShot(true);
+    _deviceLookupRetryTimer.setInterval(kDeviceLookupRetryInterval);
+    _deviceLookupRetryTimer.callOnTimeout(
+        this, [this] { StartBoundDeviceLookup(_requestedDeviceAddress); });
+
     _stateMgr.SetOnDiscardState([this] {
         _lidTracker.OnLost(Details::LidTracker::Clock::now());
         QMetaObject::invokeMethod(this, [this] { emit Disconnected(); }, Qt::QueuedConnection);
@@ -135,6 +140,7 @@ void Manager::OnAutomaticEarDetectionChanged(bool enable)
 
 void Manager::OnBoundDeviceAddressChanged(uint64_t address)
 {
+    _deviceLookupRetryTimer.stop();
     _deviceLookupThread.request_stop();
     if (_deviceLookupThread.joinable()) {
         _deviceLookupThread.join();
@@ -158,7 +164,11 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
     }
 
     LOG(Info, "Bind a new device.");
+    StartBoundDeviceLookup(address);
+}
 
+void Manager::StartBoundDeviceLookup(uint64_t address)
+{
     _deviceLookupThread = std::jthread{[this, address](std::stop_token stopToken) {
         OS::Windows::Winrt::Initialize();
         auto device = Bluetooth::DeviceManager::FindDevice(address);
@@ -185,8 +195,8 @@ void Manager::CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetoot
     }
 
     if (!device.has_value()) {
-        LOG(Warn, "The bound device address is no longer available.");
-        emit BoundDeviceUnavailable();
+        LOG(Warn, "The bound device is not available right now. Look for it again later.");
+        _deviceLookupRetryTimer.start();
         return;
     }
 

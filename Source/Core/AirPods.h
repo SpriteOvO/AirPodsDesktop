@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <QObject>
+#include <QTimer>
 
 #include "Bluetooth.h"
 #include "AppleCP.h"
@@ -254,11 +255,16 @@ private:
     bool _automaticEarDetection{false};
     uint64_t _requestedDeviceAddress{0};
     std::jthread _deviceLookupThread;
+    // A saved device can be missing only for a moment, e.g. while the Bluetooth adapter is off or
+    // not enumerated yet right after logon. Keep looking instead of dropping the binding.
+    static constexpr std::chrono::seconds kDeviceLookupRetryInterval{30};
+    QTimer _deviceLookupRetryTimer;
 
     // Declared last so that it is destroyed first: its destructor stops the watcher and waits
     // for in-flight callbacks, which reach `_stateMgr` and `_mutex` above.
     Bluetooth::AdvertisementWatcher _adWatcher;
 
+    void StartBoundDeviceLookup(uint64_t address);
     void CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetooth::Device> device);
     void OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state);
     void OnStateChanged(Details::StateManager::UpdateEvent updateEvent);
@@ -270,7 +276,6 @@ private:
 
 Q_SIGNALS:
     void StateUpdated(const Core::AirPods::State &newState);
-    void BoundDeviceUnavailable();
     void Disconnected();
     void LidToggled(bool opened);
     void ScannerAvailabilityChanged(bool available);

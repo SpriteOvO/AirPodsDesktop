@@ -75,7 +75,8 @@ Bluetooth radio or a window. Animation and UI rendering tests additionally link 
 4. `Details::StateManager::OnAdvReceived` merges the two sides, applies the `rssi_min` floor, and
    arms 10s "lost" / per-side reset timers. It emits an `UpdateEvent { oldState, newState }`.
 5. `Manager` raises Qt signals — `StateUpdated`, `Disconnected`, `LidToggled`,
-   `ScannerAvailabilityChanged`, `BoundDeviceUnavailable`.
+   `ScannerAvailabilityChanged`. A bound device that cannot be found is looked up again every 30s;
+   the binding itself is only removed by the user.
 6. `ApdApplication::ConnectAirPodsManager()` is the single fan-out point: it wires those signals to
    `MainWindow`, `TrayIcon`, and `TaskbarStatus`. Look there first to trace any UI update.
 7. Ear detection: `Manager::OnBothInEar` calls `Core::GlobalMedia::Play()` / `Pause()` (Windows

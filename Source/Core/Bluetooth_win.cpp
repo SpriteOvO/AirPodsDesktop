@@ -234,6 +234,10 @@ public:
 
                 try {
                     auto device = BluetoothDevice::FromIdAsync(deviceInfo.Id()).get();
+                    if (!device) {
+                        LOG(Warn, "BluetoothDevice::FromIdAsync() returned no device.");
+                        continue;
+                    }
                     result.emplace_back(std::move(device));
                 }
                 catch (const OS::Windows::Winrt::Exception &ex) {
@@ -244,6 +248,7 @@ public:
             return result;
         }
         catch (const OS::Windows::Winrt::Exception &ex) {
+            LOG(Warn, "Bluetooth device enumeration failed. {}", Helper::ToString(ex));
             return result;
         }
     }
