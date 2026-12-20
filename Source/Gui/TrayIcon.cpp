@@ -94,6 +94,14 @@ void TrayIcon::Disconnect()
     Repaint();
 }
 
+void TrayIcon::Bind()
+{
+    // Unlike `Disconnect()` this also leaves the "Waiting for Binding" state.
+    _status = Status::Disconnected;
+    _airPodsState.reset();
+    Repaint();
+}
+
 void TrayIcon::Unbind()
 {
     _status = Status::Unbind;

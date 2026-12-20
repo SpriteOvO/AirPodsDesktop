@@ -49,6 +49,7 @@ public:
     void UpdateState(const Core::AirPods::State &state);
     void Unavailable();
     void Disconnect();
+    void Bind();
     void Unbind();
     void VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
     void ShowContextMenu(const QPoint &position);

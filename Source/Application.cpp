@@ -432,7 +432,7 @@ void ApdApplication::OnDeviceAddressChanged(uint64_t address)
     }
     else {
         emit _mainWindow->BindSafely();
-        _trayIcon->Disconnect();
+        _trayIcon->Bind();
         _taskbarStatus->Disconnect();
     }
 

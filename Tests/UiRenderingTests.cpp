@@ -175,6 +175,24 @@ private Q_SLOTS:
         automatic->setChecked(false);
     }
 
+    void BindingReplacesTheWaitingTrayStatus()
+    {
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::TrayIcon tray{[] { return 0; }, quickConnect};
+        auto *icon = tray.findChild<QSystemTrayIcon *>();
+        QVERIFY(icon != nullptr);
+
+        tray.Unbind();
+        const auto waiting = icon->toolTip();
+        // The scanner reports itself available on every start; that alone binds nothing.
+        tray.Disconnect();
+        QCOMPARE(icon->toolTip(), waiting);
+
+        tray.Bind();
+        QVERIFY(icon->toolTip() != waiting);
+    }
+
     void ConnectionSuccessOpensBatteryWindowAndDismissesNotification()
     {
         Core::QuickConnect::Controller quickConnect{
