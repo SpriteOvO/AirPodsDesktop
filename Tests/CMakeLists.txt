@@ -23,6 +23,13 @@ target_compile_definitions(
 
 add_test(NAME AirPodsDomainTests COMMAND AirPodsDomainTests)
 
+if(WIN32)
+    add_executable(AudioProfilesTests AudioProfilesTests.cpp)
+    target_include_directories(AudioProfilesTests PRIVATE "${CMAKE_SOURCE_DIR}")
+    target_link_libraries(AudioProfilesTests PRIVATE apd_profiles)
+    add_test(NAME AudioProfilesTests COMMAND AudioProfilesTests)
+endif()
+
 add_executable(QuickConnectTests QuickConnectTests.cpp)
 
 target_link_libraries(
@@ -37,6 +44,10 @@ target_link_libraries(
 target_include_directories(QuickConnectTests PRIVATE "${CMAKE_SOURCE_DIR}")
 
 add_test(NAME QuickConnectTests COMMAND QuickConnectTests)
+if(WIN32)
+    # Both suites exercise the same Windows cross-process reservation.
+    set_tests_properties(AudioProfilesTests QuickConnectTests PROPERTIES RESOURCE_LOCK apd_audio)
+endif()
 
 add_executable(AnimationViewTests AnimationViewTests.cpp)
 

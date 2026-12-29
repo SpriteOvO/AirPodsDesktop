@@ -17,6 +17,11 @@
 //
 
 #include "TrayIcon.h"
+#include "../Core/AudioProfiles.h"
+#include <QInputDialog>
+#include <QScopeGuard>
+#include <QDir>
+#include <QThread>
 #include "Theme.h"
 #include "Utils.h"
 
@@ -56,6 +61,19 @@ TrayIcon::TrayIcon(
 
     _menu->addAction(_actionNewVersion);
     _menu->addSeparator();
+#ifdef Q_OS_WIN
+    connect(_actionConnect, &QAction::triggered, this, [this] { ChangeAudioProfiles(false); });
+    connect(_actionPause, &QAction::triggered, this, [this] { ChangeAudioProfiles(true); });
+    connect(_menu, &QMenu::aboutToShow, this, [this] {
+        _actionConnect->setText(tr("Connect AirPods"));
+        _actionPause->setText(tr("Disconnect and block reconnection"));
+        _actionConnect->setEnabled(!_quickConnect.IsBusy());
+        _actionPause->setEnabled(!_quickConnect.IsBusy());
+    });
+    _menu->addAction(_actionConnect);
+    _menu->addAction(_actionPause);
+    _menu->addSeparator();
+#endif
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
     _menu->addSeparator();
@@ -382,6 +400,106 @@ void TrayIcon::OnAboutClicked()
     _settingsWindow.raise();
 }
 
+#ifdef Q_OS_WIN
+void TrayIcon::ChangeAudioProfiles(bool pause)
+{
+    ChangeAudioProfiles(
+        pause, Core::AudioProfiles::Devices(), Core::Settings::GetCurrent().device_address);
+}
+
+void TrayIcon::ChangeAudioProfiles(
+    bool pause, const std::vector<Core::AudioProfiles::Device> &devices, uint64_t boundAddress)
+{
+    using namespace Core::AudioProfiles;
+    if (_quickConnect.IsBusy()) {
+        return;
+    }
+
+    // The modal picker pumps playback notifications and tray activations.
+    // Reserve before entering its nested event loop and release on every early exit.
+    _quickConnect.SetProfileChangePending(true);
+    auto release = qScopeGuard([this] { _quickConnect.SetProfileChangePending(false); });
+    const auto title = pause ? _actionPause->text() : _actionConnect->text();
+    auto index = PreferredDevice(devices, boundAddress);
+    if (!index && !devices.empty()) {
+        QStringList labels;
+        for (const auto &device : devices) {
+            auto name = QString::fromStdWString(device.name);
+            if (name.isEmpty()) {
+                name = tr("Apple headphones");
+            }
+            labels << QString("%1. %2").arg(labels.size() + 1).arg(name);
+        }
+        bool ok{};
+        const auto prompt =
+            boundAddress ? tr("Saved headphones unavailable. Choose headphones for this action.")
+                         : tr("Choose headphones");
+        const auto choice = QInputDialog::getItem(nullptr, title, prompt, labels, 0, false, &ok);
+        if (!ok) {
+            return;
+        }
+        const auto chosen = labels.indexOf(choice);
+        if (chosen >= 0) {
+            index = static_cast<size_t>(chosen);
+        }
+    }
+    if (!index) {
+        ShowMessage(
+            title, tr("Check Bluetooth and the selected AirPods pairing."),
+            QSystemTrayIcon::Warning);
+        return;
+    }
+    const auto id = devices[*index].id;
+    const auto helper = QDir::toNativeSeparators(
+                            QCoreApplication::applicationDirPath() + "/AirPodsAudioControl.exe")
+                            .toStdWString();
+    auto result = std::make_shared<Result>(Result::Failed);
+    auto *worker =
+        QThread::create([id, pause, helper, result] { *result = Request(id, pause, helper); });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &QThread::finished, this, [this, title, id, pause, result] {
+        _quickConnect.SetProfileChangePending(false);
+        _quickConnect.RefreshDevices();
+        if (*result == Result::Cancelled) {
+            ShowMessage(title, tr("Cancelled. No changes were made."));
+        }
+        else if (*result == Result::MissingProfiles) {
+            ShowMessage(
+                title, tr("Incomplete audio services. Check Bluetooth and try again."),
+                QSystemTrayIcon::Warning);
+        }
+        else if (*result == Result::TimedOut || *result == Result::Busy) {
+            ShowMessage(
+                title,
+                *result == Result::TimedOut
+                    ? tr("Switch timed out. It may still be running. Check Bluetooth before "
+                         "retrying.")
+                    : tr("A previous switch is still running. Please wait."),
+                QSystemTrayIcon::Warning);
+        }
+        else if (*result == Result::Incomplete) {
+            ShowMessage(
+                title,
+                tr("Some profiles may still be disabled. Choose Connect AirPods to restore them."),
+                QSystemTrayIcon::Warning);
+        }
+        else if (*result != Result::Ok) {
+            ShowMessage(
+                title, tr("Could not switch audio profiles. Check Bluetooth and try again."),
+                QSystemTrayIcon::Warning);
+        }
+        else if (pause) {
+            ShowMessage(title, tr("PC audio paused. Choose Connect AirPods to resume."));
+        }
+        else {
+            _quickConnect.RequestDevice(QString::fromStdWString(id));
+        }
+    });
+    worker->start();
+    release.dismiss();
+}
+#endif
+
 void TrayIcon::OnIconClicked(QSystemTrayIcon::ActivationReason reason)
 {
     ExecuteTrayActivation(GetTrayActivationAction(reason, _quickConnect.IsEnabled()));
@@ -405,6 +523,10 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
     QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information;
 
     switch (outcome) {
+    case Core::QuickConnect::Outcome::ProfileBusy:
+        text = tr("A previous switch is still running. Please wait.");
+        icon = QSystemTrayIcon::Warning;
+        break;
     case Core::QuickConnect::Outcome::Disabled:
         text = tr("Quick connection is disabled.");
         break;
@@ -425,7 +547,8 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
         text = tr("Connecting to %1...").arg(deviceName);
         break;
     case Core::QuickConnect::Outcome::TimedOut:
-        text = tr("Connection to %1 timed out.").arg(deviceName);
+        text = deviceName.isEmpty() ? tr("Connection timed out.")
+                                    : tr("Connection to %1 timed out.").arg(deviceName);
         icon = QSystemTrayIcon::Warning;
         break;
     case Core::QuickConnect::Outcome::Failed:

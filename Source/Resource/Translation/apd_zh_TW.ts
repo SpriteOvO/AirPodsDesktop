@@ -92,6 +92,62 @@ Enjoy it all.</source>
 <context>
     <name>Gui::TrayIcon</name>
     <message>
+        <source>Connect AirPods</source>
+        <translation>連接 AirPods</translation>
+    </message>
+    <message>
+        <source>Disconnect and block reconnection</source>
+        <translation>中斷並防止自動重新連線</translation>
+    </message>
+    <message>
+        <source>Apple headphones</source>
+        <translation>Apple 耳機</translation>
+    </message>
+    <message>
+        <source>Saved headphones unavailable. Choose headphones for this action.</source>
+        <translation>原耳機無法使用。請選擇本次要操作的耳機。</translation>
+    </message>
+    <message>
+        <source>Incomplete audio services. Check Bluetooth and try again.</source>
+        <translation>耳機音訊服務不完整，未執行切換。請檢查藍牙後重試。</translation>
+    </message>
+    <message>
+        <source>Switch timed out. It may still be running. Check Bluetooth before retrying.</source>
+        <translation>切換逾時，背景可能仍在執行。請檢查藍牙狀態後再試。</translation>
+    </message>
+    <message>
+        <source>A previous switch is still running. Please wait.</source>
+        <translation>上一次切換尚未完成，請稍候。</translation>
+    </message>
+    <message>
+        <source>Connection timed out.</source>
+        <translation>連線逾時。</translation>
+    </message>
+    <message>
+        <source>Choose headphones</source>
+        <translation>選擇耳機</translation>
+    </message>
+    <message>
+        <source>Check Bluetooth and the selected AirPods pairing.</source>
+        <translation>請檢查藍牙是否開啟，以及所選 AirPods 是否已配對。</translation>
+    </message>
+    <message>
+        <source>Cancelled. No changes were made.</source>
+        <translation>操作已取消，未變更設定。</translation>
+    </message>
+    <message>
+        <source>Some profiles may still be disabled. Choose Connect AirPods to restore them.</source>
+        <translation>部分功能可能仍停用。請選擇「連接 AirPods」恢復。</translation>
+    </message>
+    <message>
+        <source>Could not switch audio profiles. Check Bluetooth and try again.</source>
+        <translation>無法切換耳機功能，請檢查藍牙後再試。</translation>
+    </message>
+    <message>
+        <source>PC audio paused. Choose Connect AirPods to resume.</source>
+        <translation>已暫停電腦音訊並保留配對。選擇「連接 AirPods」即可恢復。</translation>
+    </message>
+    <message>
         <source>Left</source>
         <translation>左</translation>
     </message>
