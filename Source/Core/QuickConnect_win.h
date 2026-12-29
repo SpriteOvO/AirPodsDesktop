@@ -37,12 +37,10 @@ namespace Core::QuickConnect {
 class WindowsBackend final : public Backend, public IMMNotificationClient
 {
 public:
-    WindowsBackend();
-    ~WindowsBackend() override;
-
     void SetController(Controller *controller) override;
     std::vector<Device> ListDevices(std::stop_token stopToken) override;
-    bool RequestReconnect(const QString &id, std::stop_token stopToken) override;
+    bool IsConnected(const QString &id, std::stop_token stopToken) override;
+    bool RequestReconnect(const QString &id, ReconnectToken stopToken) override;
     void StopObserving() override;
 
     ULONG STDMETHODCALLTYPE AddRef() override;

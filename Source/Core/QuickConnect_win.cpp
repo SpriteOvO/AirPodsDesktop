@@ -200,7 +200,7 @@ std::optional<QString> GetEndpointContainerId(IMMDevice &endpoint)
     return containerId;
 }
 
-std::vector<EndpointInfo> EnumerateAudioEndpoints(std::stop_token stopToken)
+std::vector<EndpointInfo> EnumerateAudioEndpoints(const auto &stopToken)
 {
     ScopedComApartment apartment;
 
@@ -286,6 +286,7 @@ std::map<QString, Device> EnumeratePairedBluetoothDevices(std::stop_token stopTo
             WinrtBluetooth::BluetoothDevice::GetDeviceSelectorFromPairingState(true), properties);
         std::stop_callback cancelOperation{stopToken, [operation]() mutable noexcept {
                                                try {
+                                                   OS::Windows::Winrt::Initialize();
                                                    operation.Cancel();
                                                }
                                                catch (...) {
@@ -324,7 +325,8 @@ std::map<QString, Device> EnumeratePairedBluetoothDevices(std::stop_token stopTo
     return devices;
 }
 
-HRESULT RequestEndpointReconnect(const QString &endpointId, std::stop_token stopToken)
+HRESULT
+RequestEndpointReconnect(const QString &endpointId, const Backend::ReconnectToken &stopToken)
 {
     ScopedComApartment apartment;
 
@@ -435,9 +437,6 @@ HRESULT RequestEndpointReconnect(const QString &endpointId, std::stop_token stop
             MaskDeviceId(endpointId), result);
         return result;
     }
-    if (stopToken.stop_requested()) {
-        return HRESULT_FROM_WIN32(ERROR_CANCELLED);
-    }
 
     KSPROPERTY property{
         KSPROPSETID_BtAudio,
@@ -445,6 +444,9 @@ HRESULT RequestEndpointReconnect(const QString &endpointId, std::stop_token stop
         KSPROPERTY_TYPE_GET,
     };
     ULONG returned{};
+    if (stopToken.stop_requested()) {
+        return HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    }
     result = ksControl->KsProperty(
         reinterpret_cast<PKSPROPERTY>(&property), sizeof(property), nullptr, 0, &returned);
     if (FAILED(result)) {
@@ -456,34 +458,35 @@ HRESULT RequestEndpointReconnect(const QString &endpointId, std::stop_token stop
 
 } // namespace
 
-WindowsBackend::WindowsBackend()
+void WindowsBackend::SetController(Controller *controller)
 {
+    // Attach and detach on the controller thread. A detached request may own
+    // the last backend reference, so its destructor cannot release this apartment.
+    {
+        std::lock_guard<std::mutex> lock{_controllerMutex};
+        if (_controller == controller) {
+            return;
+        }
+        _controller = controller;
+    }
+
+    // Never hold _controllerMutex while waiting for a notification callback.
+    if (!controller) {
+        UnregisterNotifications();
+        StopObserving();
+        if (_comInitialized) {
+            CoUninitialize();
+            _comInitialized = false;
+        }
+        return;
+    }
+
     const HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     _comInitialized = SUCCEEDED(result);
     if (FAILED(result) && result != RPC_E_CHANGED_MODE) {
         LOG(Warn, "WindowsBackend COM initialization failed. HRESULT: {:#x}", result);
     }
-
     RegisterNotifications();
-}
-
-WindowsBackend::~WindowsBackend()
-{
-    // Stop new callbacks first, then drop the snapshot, so a callback that is already past the
-    // unregister point finds nothing to observe and returns without touching the Controller.
-    UnregisterNotifications();
-    StopObserving();
-    SetController(nullptr);
-
-    if (_comInitialized) {
-        CoUninitialize();
-    }
-}
-
-void WindowsBackend::SetController(Controller *controller)
-{
-    std::lock_guard<std::mutex> lock{_controllerMutex};
-    _controller = controller;
 }
 
 void WindowsBackend::StopObserving()
@@ -526,7 +529,22 @@ std::vector<Device> WindowsBackend::ListDevices(std::stop_token stopToken)
     return devices;
 }
 
-bool WindowsBackend::RequestReconnect(const QString &id, std::stop_token stopToken)
+bool WindowsBackend::IsConnected(const QString &id, std::stop_token stopToken)
+{
+    // Endpoint ids may change when PnP restores the profiles. Check all endpoints
+    // in the target container without repeating the WinRT paired-device query.
+    const auto key = NormalizeContainerId(id);
+    for (const auto &endpoint : EnumerateAudioEndpoints(stopToken)) {
+        if (endpoint.state == DEVICE_STATE_ACTIVE &&
+            NormalizeContainerId(endpoint.containerId) == key)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool WindowsBackend::RequestReconnect(const QString &id, ReconnectToken stopToken)
 {
     if (stopToken.stop_requested()) {
         return false;

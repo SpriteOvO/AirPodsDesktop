@@ -525,7 +525,13 @@ target_link_libraries(
 )
 
 if (WIN32)
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser)
+    add_library(apd_profiles STATIC Source/Core/AudioProfiles_win.cpp)
+    target_link_libraries(apd_profiles PUBLIC Cfgmgr32 Ole32 Shell32 User32 Uuid)
+    add_executable(AirPodsAudioControl WIN32 Source/AudioControl_win.cpp)
+    target_link_libraries(AirPodsAudioControl PRIVATE apd_profiles)
+    set_target_properties(apd_profiles AirPodsAudioControl PROPERTIES
+        AUTOMOC OFF AUTOUIC OFF AUTORCC OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser PUBLIC apd_profiles)
 endif()
 
 target_link_libraries(
@@ -557,6 +563,9 @@ add_executable(
 )
 
 add_dependencies(${PROJECT_NAME} apd_translations apd_animations)
+if(WIN32)
+    add_dependencies(${PROJECT_NAME} AirPodsAudioControl)
+endif()
 
 foreach (APD_TARGET ${APD_INTERNAL_TARGETS} ${PROJECT_NAME})
     set(APD_HEADER_DEFINITION_VISIBILITY PRIVATE)

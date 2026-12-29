@@ -21,6 +21,7 @@
 #include <QAbstractButton>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QInputDialog>
 #include <QSignalSpy>
 #include <QStyleOptionComboBox>
 #include <QTextLayout>
@@ -32,6 +33,7 @@
 #include <magic_enum.hpp>
 
 #include "Source/Core/QuickConnect.h"
+#include "Source/Core/AudioProfiles.h"
 #include "Source/Core/SettingsRepository.h"
 #include "Source/Gui/MainWindow.h"
 #include "Source/Gui/Widget/ActivityIndicator.h"
@@ -144,6 +146,99 @@ class UiRenderingTests : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+#ifdef Q_OS_WIN
+    void HeadphonePickerGuardsPlaybackAndReleasesOnCancel()
+    {
+        class TestTray : public Gui::TrayIcon
+        {
+        public:
+            using Gui::TrayIcon::TrayIcon;
+            void Pick()
+            {
+                ChangeAudioProfiles(true, {{L"invalid", L"Mock", 1}}, 0);
+            }
+        };
+        class Backend : public Core::QuickConnect::Backend
+        {
+        public:
+            std::atomic<int> calls{};
+            std::vector<Core::QuickConnect::Device> ListDevices(std::stop_token) override
+            {
+                return {{"{A}", "Mock", false}};
+            }
+            bool RequestReconnect(const QString &, ReconnectToken) override
+            {
+                ++calls;
+                return false;
+            }
+        };
+        auto backend = std::make_shared<Backend>();
+        Core::QuickConnect::Controller controller{backend};
+        TestTray tray{[] { return 0; }, controller};
+        controller.SetEnabled(true);
+        controller.SetDeviceId("{A}");
+        controller.SetAudioAutoConnectEnabled(true);
+        QSignalSpy outcomes{&controller, &Core::QuickConnect::Controller::OutcomeChanged};
+        bool protectedDuringPicker = false;
+        QTimer::singleShot(0, &tray, [&] {
+            auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            if (dialog) {
+                protectedDuringPicker = controller.IsBusy();
+                controller.OnPlaybackStateChanged(true);
+                controller.Request();
+                dialog->reject();
+            }
+        });
+        QTimer::singleShot(2000, &tray, [] {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                dialog->reject();
+            }
+        });
+        tray.Pick();
+        QVERIFY(protectedDuringPicker);
+        QVERIFY(!controller.IsBusy());
+        QCOMPARE(backend->calls.load(), 0);
+        QCOMPARE(outcomes.count(), 0);
+    }
+
+    void ManualConnectionMenuGuardsPendingRequests()
+    {
+        QTranslator translator;
+        QVERIFY(translator.load(
+            QLocale{"zh_CN"}, "apd", "_",
+            QCoreApplication::applicationDirPath() + "/translations"));
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        Core::QuickConnect::Controller controller{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::TrayIcon tray{[] { return 0; }, controller};
+        auto *icon = tray.findChild<QSystemTrayIcon *>();
+        QVERIFY(icon);
+        auto *menu = icon->contextMenu();
+        QVERIFY(menu);
+        const auto actions = menu->actions();
+        const auto findAction = [&](const QString &name) {
+            return std::find_if(actions.begin(), actions.end(), [&](auto *action) {
+                return action->text() == name;
+            });
+        };
+        const auto resume = findAction(QStringLiteral("连接 AirPods"));
+        const auto pause = findAction(QStringLiteral("断开并阻止自动回连"));
+        QVERIFY(resume != actions.end() && pause != actions.end());
+        for (const bool pending : {false, true, false}) {
+            controller.SetProfileChangePending(pending);
+            menu->aboutToShow();
+            QCOMPARE((*resume)->isEnabled(), !pending);
+            QCOMPARE((*pause)->isEnabled(), !pending);
+        }
+        menu->ensurePolished();
+        menu->resize(menu->sizeHint());
+        QVERIFY(QDir{}.mkpath(QStringLiteral(APD_BINARY_DIR "/UiValidation")));
+        QVERIFY(
+            menu->grab().save(QStringLiteral(APD_BINARY_DIR "/UiValidation/tray-audio-zh.png")));
+        QCoreApplication::removeTranslator(&translator);
+    }
+#endif
+
     void TrayQuitExitsWithBatteryWindowVisible()
     {
         QProcess child;

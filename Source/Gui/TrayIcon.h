@@ -32,6 +32,10 @@
 #include "SettingsWindow.h"
 #include "NotificationWindow.h"
 
+namespace Core::AudioProfiles {
+struct Device;
+}
+
 namespace Gui {
 
 class TrayIcon : public QWidget
@@ -70,6 +74,8 @@ private:
 
     QSystemTrayIcon *_tray = new QSystemTrayIcon{this};
     QMenu *_menu = new QMenu{this};
+    QAction *_actionConnect = new QAction{tr("Connect AirPods"), this};
+    QAction *_actionPause = new QAction{tr("Disconnect and block reconnection"), this};
     QAction *_actionNewVersion = new QAction{tr("New version available!"), this};
     QAction *_actionLowAudioLatency = new QAction{tr("Low audio latency (may cause hiss)"), this};
     QAction *_actionSettings = new QAction{tr("Settings"), this};
@@ -92,6 +98,7 @@ private:
     static std::optional<QImage>
     GenerateIcon(int size, const std::optional<QString> &optText, const std::optional<QColor> &dot);
 
+    void ChangeAudioProfiles(bool pause);
     void OnNewVersionClicked();
     void OnSettingsClicked();
     void OnAboutClicked();
@@ -101,6 +108,10 @@ private:
     void OnLowAudioLatencyChanged(bool enabled);
 
 protected:
+#ifdef Q_OS_WIN
+    void ChangeAudioProfiles(
+        bool pause, const std::vector<Core::AudioProfiles::Device> &devices, uint64_t boundAddress);
+#endif
     SettingsWindow _settingsWindow;
 
     UTILS_QT_REGISTER_LANGUAGECHANGE(QWidget, [this] { Repaint(); });
